@@ -23,12 +23,12 @@
 
 # ── Step 1: Derive existence flag and UUID ────────────────────────────────────
 - name: "Derive exists / id  | {{ netconf_config.description }}"
-  set_fact:
+  ansible.builtin.set_fact:
     _nc_exists: "{{ netconf_config.description in netconf_id_map }}"
     _nc_id:     "{{ netconf_id_map.get(netconf_config.description, '') }}"
 
 - name: "DEBUG | Step 1 — exists={{ _nc_exists }}  id={{ _nc_id }}"
-  debug:
+  ansible.builtin.debug:
     msg:
       description: "{{ netconf_config.description }}"
       exists:      "{{ _nc_exists }}"
@@ -44,7 +44,7 @@
   when: _nc_exists
 
 - name: "DEBUG | DELETE result  | {{ netconf_config.description }}"
-  debug:
+  ansible.builtin.debug:
     var: _nc_delete
   when:
     - catc_debug | default(false) | bool
