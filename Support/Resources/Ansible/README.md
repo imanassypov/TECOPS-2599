@@ -10,7 +10,7 @@ This document describes the end-to-end Ansible automation suite for provisioning
 
 ## Getting Started
 
-> **Platform:** Ubuntu 22.04 or 24.04 (required — the setup script uses `apt` and the `deadsnakes` PPA)
+> **Platform:** Ubuntu 20.04, 22.04 or 24.04 (required — the setup script uses `apt`, and builds Python 3.10 from source if it is missing)
 > **Privileges:** A regular user account with `sudo` access
 
 ### 1. Clone the Repository
@@ -33,15 +33,18 @@ What the script does:
 
 | Step | Action |
 |------|--------|
-| 0 | Restores system `python3` → `python3.8` for `apt` compatibility (Ubuntu 20.04 only) |
+| 0 | Checks that system `python3` is the distro default (3.8 on 20.04, 3.10 on 22.04, 3.12 on 24.04). It repairs the link only if the base image repointed it, for example to 3.9 |
 | 1 | Updates `apt` package lists |
-| 2 | Installs Python 3.9 from the `deadsnakes` PPA |
-| 3 | Creates an isolated virtual environment at `~/tecops-venv` and appends activation to `~/.bashrc` |
-| 4 | Installs `ansible>=8.0` (ansible-core 2.15) into the venv |
+| 2 | Builds Python 3.10 from source if `python3.10` is missing. It is called as `python3.10`; no `python` or `python3` alternative is registered |
+| 3 | Creates an isolated virtual environment at `~/tecops-venv`, appends activation to `~/.bashrc`, and restricts `pip` to the venv |
+| 4 | Installs `ansible>=9.0,<10` (ansible-core 2.16) into the venv |
 | 5 | Installs Python SDKs: `catalystcentersdk`, `dnacentersdk`, `github-clone` |
 | 6 | Installs Ansible Galaxy collections: `cisco.catalystcenter`, `cisco.dnac`, `ansible.utils`, `community.general`, `cisco.ios`, `cisco.nxos` |
 | 7 | Checks for `~/.vault_pass` and enforces `600` permissions |
-| 8 | Prints a verification summary of all installed components |
+| 8 | Prints a verification summary of all installed components, and fails the run if system `python3` is no longer the distro default or cannot import `apt_pkg`/`netifaces` |
+
+> [!WARNING]
+> Never repoint `/usr/bin/python3` (for example with `update-alternatives`) and never `pip install` lab dependencies into the system Python. Ubuntu's own tools (`apt`, `add-apt-repository`, the login motd, `unattended-upgrades`) import compiled modules built only for the distro default Python, and fail with `No module named 'apt_pkg'` under any other version. Run lab tooling from `~/tecops-venv` or call `python3.10` explicitly.
 
 After the script completes, activate the venv in your current shell:
 

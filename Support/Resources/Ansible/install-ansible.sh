@@ -17,23 +17,70 @@ echo "============================================================"
 echo "  TECOPS-2599 — Ansible Environment Setup"
 echo "============================================================"
 
-# ── 0. Preflight: restore system python3 for apt compatibility ────────────────
-# On Ubuntu 20.04 (focal), apt_pkg and add-apt-repository are compiled for
-# python3.8. If a previous script run used update-alternatives to point
-# /usr/bin/python3 at python3.9, every subsequent apt command breaks with
-# "No module named 'apt_pkg'". Restore it here before touching apt.
-# Also remove any stale 'alias python=python3.x' lines that would shadow the
-# venv's python binary and the update-alternatives setting.
+# ── 0. Preflight: keep the system python3 at the distro default ───────────────
+# Ubuntu's own tools (apt, add-apt-repository, update-motd, unattended-upgrades,
+# hwe-support-status, landscape-sysinfo) run /usr/bin/python3 and import
+# compiled modules such as apt_pkg and netifaces. Those are built only for the
+# distro's default Python: 3.8 on 20.04, 3.10 on 22.04, 3.12 on 24.04.
+#
+# Rule: this script NEVER repoints /usr/bin/python3 and never registers a
+# python or python3 alternative. Lab tooling uses python3.10 explicitly and
+# runs from the venv created in step 3.
+#
+# Some base images arrive with /usr/bin/python3 repointed (for example to
+# python3.9 via update-alternatives), which breaks the tools above with
+# "No module named 'apt_pkg'". The block below repairs only that case; on a
+# correct system it changes nothing. The same check runs again in step 8.
+
+# Prints the distro default interpreter, e.g. /usr/bin/python3.8
+system_python_default() {
+    local ver
+    ver=$(sed -n 's/^default-version *= *//p' /usr/share/python3/debian_defaults 2>/dev/null)
+    if [ -n "$ver" ] && [ -x "/usr/bin/$ver" ]; then
+        readlink -f "/usr/bin/$ver"
+    fi
+}
+
+pkg_installed() {
+    dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'ok installed'
+}
+
+# Succeeds when /usr/bin/python3 resolves to the distro default and can import
+# the distro's compiled modules (only those whose packages are installed).
+system_python_ok() {
+    local mods=()
+    [ "$(readlink -f /usr/bin/python3)" = "$SYSTEM_PY" ] || return 1
+    pkg_installed python3-apt && mods+=(apt_pkg)
+    pkg_installed python3-netifaces && mods+=(netifaces)
+    if [ ${#mods[@]} -gt 0 ]; then
+        /usr/bin/python3 -c "import $(IFS=,; echo "${mods[*]}")" 2>/dev/null || return 1
+    fi
+}
+
 echo ""
-echo "[ 0/9 ] Preflight: ensuring system python3 points to python3.8..."
+echo "[ 0/9 ] Preflight: checking that system python3 is the distro default..."
+# Remove stale 'alias python=python3.x' lines that would shadow the venv python
 sed -i "/alias python=/d" ~/.bashrc ~/.bash_aliases 2>/dev/null || true
 unalias python 2>/dev/null || true
-if [ -f /usr/bin/python3.8 ]; then
-    sudo update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.8 10 2>/dev/null || true
-    sudo update-alternatives --set python3 /usr/bin/python3.8 2>/dev/null || true
-    echo "  /usr/bin/python3 → $(python3 --version 2>&1) (apt compatibility restored)"
+
+SYSTEM_PY=$(system_python_default)
+if [ -z "$SYSTEM_PY" ]; then
+    echo "  Cannot determine the distro default python3 — leaving /usr/bin/python3 unchanged"
+elif system_python_ok; then
+    echo "  /usr/bin/python3 → $SYSTEM_PY (distro default) — no change needed"
 else
-    echo "  python3.8 not found — skipping (not Ubuntu 20.04 focal)"
+    CURRENT_PY=$(readlink -f /usr/bin/python3)
+    if [ "$CURRENT_PY" != "$SYSTEM_PY" ]; then
+        echo "  /usr/bin/python3 → ${CURRENT_PY:-missing}; restoring distro default $SYSTEM_PY..."
+        sudo update-alternatives --install /usr/bin/python3 python3 "$SYSTEM_PY" 2
+        sudo update-alternatives --set python3 "$SYSTEM_PY"
+    fi
+    if ! system_python_ok; then
+        echo "  ERROR: system python3 ($SYSTEM_PY) cannot import the distro's compiled modules."
+        echo "         Check: /usr/bin/python3 -c 'import apt_pkg, netifaces'"
+        exit 1
+    fi
+    echo "  /usr/bin/python3 → $SYSTEM_PY (distro default restored)"
 fi
 
 # ── 1. System update ──────────────────────────────────────────────────────────
@@ -71,13 +118,10 @@ else
     rm -rf "${TMP_SRC}"
 fi
 
-# Verify the python3.10 binary is available — do NOT change python3 system default
-# (apt_pkg is compiled for python3.8; touching python3 alternative breaks apt).
-# Register the unversioned 'python' command → python3.10 so it survives reboots.
+# Verify the python3.10 binary is available. Do NOT register it as python or
+# python3 through update-alternatives (see step 0): call python3.10 explicitly,
+# or use the venv, whose bin/ provides python and python3 once activated.
 python3.10 --version
-sudo update-alternatives --install /usr/bin/python python /usr/local/bin/python3.10 10
-sudo update-alternatives --set python /usr/local/bin/python3.10
-echo "  python → $(python --version)"
 
 # ── 3. Virtual environment ────────────────────────────────────────────────────
 echo ""
@@ -101,6 +145,10 @@ python3.10 -m venv "$VENV_DIR"
 source "$VENV_DIR/bin/activate"
 
 echo "  Virtual environment active: $(which python3) ($(python3 --version))"
+
+# Make pip refuse to install outside a venv, so lab dependencies can never land
+# in the system Python (/usr/lib/python3/dist-packages, /usr/local/lib/python3.x)
+export PIP_REQUIRE_VIRTUALENV=1
 
 # Upgrade pip inside the venv
 python3 -m pip install --upgrade pip
@@ -218,6 +266,20 @@ pip show catalystcentersdk dnacentersdk ansible paramiko ansible-pylibssh | grep
 echo ""
 echo "--- Installed Ansible collections ---"
 ansible-galaxy collection list | grep -E 'cisco\.|ansible\.utils|community\.general'
+
+echo ""
+echo "--- System python3 (must stay at the distro default) ---"
+echo "  /usr/bin/python3 → $(readlink -f /usr/bin/python3)"
+if [ -z "$SYSTEM_PY" ]; then
+    echo "  Skipped: distro default python3 unknown"
+elif ! system_python_ok; then
+    echo "  ERROR: /usr/bin/python3 is not $SYSTEM_PY or cannot import apt_pkg/netifaces."
+    echo "         Ubuntu tools (apt, motd, unattended-upgrades) will fail. Re-run this script"
+    echo "         or restore it with: update-alternatives --set python3 $SYSTEM_PY"
+    exit 1
+else
+    echo "  OK"
+fi
 
 echo ""
 echo "============================================================"
