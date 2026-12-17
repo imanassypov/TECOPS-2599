@@ -14,7 +14,13 @@ cd TECOPS-2599/Support/Resources/Ansible
 ls
 ```
 
-You should see ten numbered playbook directories (`1.0-...` through `10.0-...`), an `install-ansible.sh` script, and a top-level `README.md`. The `README.md` here is the [as-built reference](../../../Resources/Ansible/README.md) we link to from every module — bookmark it.
+```text
+ansible.cfg     group_vars          playbooks   requirements.txt
+config-backups  install-ansible.sh  README.md   requirements.yml
+docs            inventory.yml       Recordings  roles
+```
+
+This folder is a single Ansible project. Every playbook shares the same `ansible.cfg`, `inventory.yml` and vault (under `group_vars/all/`). The numbered playbooks (`00_site_deploy.yml`, then `01_site_hierarchy.yml` through `10_backup_configs.yml`) live in `playbooks/`, each one runs a role from `roles/`, and the per-stage documentation lives in `docs/`. You will run every command in this lab from this folder. The `README.md` here is the [as-built reference](../../../Resources/Ansible/README.md) we link to from every module — bookmark it.
 
 ## Step 2 — Run the Bootstrap Script
 
@@ -66,7 +72,7 @@ ansible-galaxy collection list cisco.dnac
 
 ## Step 4 — Create the Vault Password File
 
-All playbooks use **Ansible Vault** to protect Catalyst Center and device credentials at rest. Every `vault.yml` in every playbook directory is encrypted with the same master password — that password lives in `~/.vault_pass`.
+All playbooks use **Ansible Vault** to protect Catalyst Center and device credentials at rest. They share one vault file, `group_vars/all/vault.yml`, which is encrypted with a master password — that password lives in `~/.vault_pass`. `ansible.cfg` points `vault_password_file` at `~/.vault_pass`, so you never pass `--vault-password-file` on the command line.
 
 Pick a password (anything will do for the lab; this is local to the Script Server). Then:
 
@@ -85,12 +91,12 @@ ls -l ~/.vault_pass
 Quick smoke test — without running it, ask Ansible to syntax-check the first playbook in the suite:
 
 ```bash
-cd ~/TECOPS-2599/Support/Resources/Ansible/1.0-Cisco-Catalyst-Center-Site-Hierarchy
-ansible-playbook --syntax-check site_hierarchy.yml -i inventory.yml
-# Expect: playbook: site_hierarchy.yml
+cd ~/TECOPS-2599/Support/Resources/Ansible
+ansible-playbook --syntax-check playbooks/01_site_hierarchy.yml
+# Expect: playbook: playbooks/01_site_hierarchy.yml
 ```
 
-If syntax check passes, the venv, collections, and inventory paths are all wired up correctly. We're ready to set up per-playbook credentials in the next section.
+If syntax check passes, the venv, collections, roles path, and inventory are all wired up correctly. We're ready to set up the shared vault credentials in the next section.
 
 ## Recap
 

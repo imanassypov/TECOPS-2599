@@ -1,4 +1,4 @@
-# DEMO 1 — Build Site Hierarchy with Ansible 1.0
+# DEMO 1 — Build Site Hierarchy with Ansible (Stage 01)
 ### Recording guide · Read on second monitor · Drive recording on primary
 
 > **Target length:** 3:15 – 4:00 (full) · 2:30 – 3:00 (conference cut)
@@ -10,7 +10,7 @@
 **⏱ 0:00 – 0:08**
 
 ▶ **DO:** Show title card or opening frame with text:
-> "Demo 1: Build Site Hierarchy with Ansible 1.0"
+> "Demo 1: Build Site Hierarchy with Ansible, stage 01"
 
 🎙 **SAY:**
 > "In this demo, I'm building the Catalyst Center site hierarchy directly from structured data."
@@ -65,10 +65,10 @@ Global/PODS/POD 0/Building P0/Floor 1
 
 ---
 
-## SHOT 5 — Playbook Glance (site_hierarchy.yml)
+## SHOT 5 — Playbook Glance (01_site_hierarchy.yml)
 **⏱ 0:42 – 0:52**
 
-▶ **DO:** Switch to editor. Open `site_hierarchy.yml`. Slowly scroll from top — show it reads `settings.json` and builds hierarchy paths. This is a brief credibility shot, not a code walkthrough. 5–8 seconds is enough.
+▶ **DO:** Switch to editor. Open `playbooks/01_site_hierarchy.yml`, then its role `roles/site_hierarchy/tasks/main.yml`. Slowly scroll the role from the top — show it reads `settings.json` and builds hierarchy paths. This is a brief credibility shot, not a code walkthrough. 5–8 seconds is enough.
 
 🎙 **SAY:**
 > "The playbook reads the hierarchy definition, expands every intermediate path, and prepares ordered API payloads — one per site object."
@@ -78,10 +78,10 @@ Global/PODS/POD 0/Building P0/Floor 1
 ## SHOT 6 — Run the Playbook
 **⏱ 0:52 – 1:00**
 
-▶ **DO:** Switch to the terminal. Navigate to the 1.0 directory and run:
+▶ **DO:** Switch to the terminal. Navigate to the Ansible folder and run:
 
 ```bash
-cd "Support/Resources/Ansible/1.0-Cisco-Catalyst-Center-Site-Hierarchy" && ansible-playbook -i inventory.yml site_hierarchy.yml --vault-password-file .vault_pass
+cd "Support/Resources/Ansible" && ansible-playbook playbooks/01_site_hierarchy.yml
 ```
 
 ▶ **DO:** Hit Enter. Let it start. Keep the terminal visible.

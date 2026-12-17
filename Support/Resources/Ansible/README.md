@@ -4,7 +4,7 @@
 > **Authors:** Igor Manassypov — Systems Engineer (imanassy@cisco.com)
 > **Copyright © 2024–2026 Cisco Systems, Inc. All rights reserved.**
 
-This document describes the end-to-end Ansible automation suite for provisioning a Cisco Catalyst Center (formerly DNA Center) managed network fabric. The suite consists of nine sequentially-ordered provisioning playbooks plus one standalone backup utility (10.0) that collectively automate the full device onboarding lifecycle — from initial site hierarchy creation through Day-N template deployment.
+This document describes the end-to-end Ansible automation suite for provisioning a Cisco Catalyst Center (formerly DNA Center) managed network fabric. The suite is a single Ansible project: nine sequentially-ordered provisioning playbooks (`playbooks/01_…` to `playbooks/09_…`) plus one standalone backup utility (`playbooks/10_backup_configs.yml`) and a reset playbook (`playbooks/11_reset.yml`) that undoes stages 01–09. Each playbook runs one role from `roles/`, and all of them share one `ansible.cfg`, one `inventory.yml` and one vault. Together they automate the full device onboarding lifecycle — from initial site hierarchy creation through Day-N template deployment.
 
 ---
 
@@ -15,6 +15,8 @@ This document describes the end-to-end Ansible automation suite for provisioning
 
 ### 1. Clone the Repository
 
+On a dCloud pod that already has `~/TECOPS-2599`, use that checkout. Clone the repository only if it is not already present:
+
 ```bash
 git clone https://github.com/kebaldwi/TECOPS-2599.git
 cd TECOPS-2599/Support/Resources/Ansible
@@ -22,19 +24,19 @@ cd TECOPS-2599/Support/Resources/Ansible
 
 ### 2. Run the Setup Script
 
-`install-ansible.sh` bootstraps the complete Ansible environment in a single step:
+To install Ansible **without registering a Workflows Remote**, use the command for your copy of the installer:
 
-```bash
-chmod +x install-ansible.sh
-./install-ansible.sh
-```
+- **Preloaded dCloud Script Server installer with `--register-workflows-remote`:** run `./install-ansible.sh` with no arguments.
+- **Installer in this repository:** run `./install-ansible.sh --skip-workflows-remote`. With no arguments this version also attempts Remote registration, which requires a compatible host and staged packages.
+
+Run the command from `Support/Resources/Ansible`. See [Connect a dCloud pod to Cisco Workflows](#connect-a-dcloud-pod-to-cisco-workflows) if the lab also needs a Remote.
 
 What the script does:
 
 | Step | Action |
 |------|--------|
 | 0 | Checks that system `python3` is the distro default (3.8 on 20.04, 3.10 on 22.04, 3.12 on 24.04). It repairs the link only if the base image repointed it, for example to 3.9 |
-| 0a | Checks Cisco Workflows Remote prerequisites (Linux x86_64, Docker Engine and Compose, staged package and `remotePackage.zip`) before the long install starts. Skipped if this pod already has a Remote |
+| 0a | When registration is enabled in the repository installer, checks the platform, Docker Engine and Compose, and staged packages. Skips registration if the deployment directory already exists |
 | 1 | Updates `apt` package lists |
 | 1a | Installs Nginx and serves IOS-XE `.bin` files for Catalyst Center SWIM |
 | 2 | Builds Python 3.10 from source if `python3.10` is missing. It is called as `python3.10`; no `python` or `python3` alternative is registered |
@@ -43,7 +45,7 @@ What the script does:
 | 5 | Installs Python SDKs: `catalystcentersdk`, `dnacentersdk`, `github-clone` |
 | 6 | Installs Ansible Galaxy collections: `cisco.catalystcenter`, `cisco.dnac`, `ansible.utils`, `community.general`, `cisco.ios`, `cisco.nxos` |
 | 7 | Checks for `~/.vault_pass` and enforces `600` permissions |
-| 7a | Registers this pod as a Cisco Workflows Automation Remote and starts it with Docker Compose |
+| 7a | When registration is enabled in the repository installer, registers the Cisco Workflows Automation Remote and starts it with Docker Compose |
 | 8 | Prints a verification summary of all installed components, and fails the run if system `python3` is no longer the distro default or cannot import `apt_pkg`/`netifaces` |
 
 > [!WARNING]
@@ -59,59 +61,56 @@ source ~/tecops-venv/bin/activate
 
 #### Connect a dCloud pod to Cisco Workflows
 
-The Script Server (`198.18.134.28`) also hosts the Cisco Automation Remote.
-`install-ansible.sh` registers it by default, so each student connects the pod
-to their own Workflows dashboard as part of bootstrap. Docker Engine and the
-Compose plugin must already be on the pod.
-
-1. Stage the official `cisco-automation-remote-1.4.1-linux-amd64.tar.gz` in
-   `Support/Resources/Cisco Workflows/0.0-Workflows-Remote-Bootstrap/`. Every
-   `.tar.gz` and `.zip` in that folder is git-ignored, so provision it
-   separately on the Script Server.
+1. **Check the Linux host before staging anything.** The pinned 1.4.1 Linux
+   x86_64 package runs `register-remote` on the host, before Compose starts.
+   That binary requires glibc **2.34 or later**. Run `getconf GNU_LIBC_VERSION`
+   on the intended Remote host and confirm Docker Engine and its Compose
+   plugin are available. The Ubuntu 20.04 Script Server ships with glibc
+   2.31 and cannot run this package. If you see `GLIBC_2.32` or `GLIBC_2.34`
+   not found, do not upgrade glibc in place. Keep Ansible on the Script
+   Server and use a compatible Linux x86_64 host with network access to both
+   the Script Server and the Workflows tenant, or ask the pod administrator
+   for a compatible image.
 2. In your own Workflows dashboard, create a Remote under **Automation > Targets
-   > Remote Targets**, then select **Connect > Generate Package**. Save that
-   fresh `remotePackage.zip` in the same folder. Do not reuse a package from
-   another pod.
-3. From this directory on the Script Server, run the installer with no
-   arguments:
+   > Remote Targets**, then select **Connect > Generate Package**. On the
+   compatible host, stage the official
+   `cisco-automation-remote-1.4.1-linux-amd64.tar.gz` and the fresh
+   `remotePackage.zip` in
+   `Support/Resources/Cisco Workflows/0.0-Workflows-Remote-Bootstrap/`. The
+   packages are ignored by Git and must be transferred separately. Keep the
+   folder mode `0700` and the ZIP mode `0600`; never commit the ZIP or reuse one
+   generated for another Remote.
+3. Use the registration flow for your environment:
+   - **Compatible pod image with the preloaded registration-only installer:**
+     From `Support/Resources/Ansible`, run:
 
-   ```bash
-   chmod 600 "../Cisco Workflows/0.0-Workflows-Remote-Bootstrap/remotePackage.zip"
-   ./install-ansible.sh
-   ```
+     ```bash
+     ./install-ansible.sh --register-workflows-remote \
+       "../Cisco Workflows/0.0-Workflows-Remote-Bootstrap/remotePackage.zip"
+     ```
 
+     The flag registers and starts the Remote without reinstalling Ansible.
+   - **Compatible host using the installer in this repository:** Run
+     `./install-ansible.sh` from `Support/Resources/Ansible` to install Ansible
+     and register the Remote in the same run. Use `--remote-package <zip>` or
+     `--remote-archive <tar.gz>` to override the default paths.
+   - **Separate Remote host that does not need Ansible:** Follow
+     [Cisco's Docker Compose deployment instructions](https://documentation.meraki.com/Platform_Management/Workflows/Targets/Automation_Remote/Remote_Setup_and_Deployment#Deploy_a_Docker_Compose_Remote)
+     to register and start only the Remote.
 4. Confirm the Remote is **Connected** in your dashboard (allow up to 10 minutes),
-   then delete `remotePackage.zip`. If it does not connect, confirm outbound
-   TCP `5671` to your tenant's regional endpoint.
+   then remove the staged registration ZIP. If the containers started but the
+   Remote does not connect, check outbound TCP `5671` from the Remote host to
+   the tenant's regional endpoint.
 
-Arguments are needed only to override the defaults:
+The lab installers verify the archive's pinned SHA-256 digest. A failed
+attempt can leave the root-owned `/opt/tecops-workflows-remote` directory even
+if nothing registered. Neither installer overwrites that directory. Have the
+pod administrator inspect it before retrying or changing tenants. Build the
+reusable dCloud image without an active registration.
 
-| Option | Purpose |
-|--------|---------|
-| `--remote-package <zip>` | Use a `remotePackage.zip` from another location |
-| `--remote-archive <tar.gz>` | Use the 1.4.1 Compose package from another location |
-| `--skip-workflows-remote` | Install Ansible only, without registering a Remote |
-
-The installer checks the prerequisites before the long install starts, and
-stops if a file is missing or Docker is not running. If the pod already has a
-Remote (`/opt/tecops-workflows-remote` exists), it skips registration, so
-re-running the installer never replaces a registration. It also skips a
-registration that failed partway, so check the dashboard rather than relying on
-a clean re-run.
-
-The installer verifies the staged archive against the pinned SHA-256 digest,
-then uses Cisco's registration tool and starts Compose. Registration state is
-root-only under `/opt/tecops-workflows-remote`. If setup fails or the pod needs to
-change tenants, inspect the deployment and follow
-[Cisco's Docker Compose Remote recovery instructions](https://documentation.meraki.com/Platform_Management/Workflows/Targets/Automation_Remote/Remote_Setup_and_Deployment#Deploy_a_Docker_Compose_Remote)
-or reset the pod. To reuse a pod after deregistering, have the pod administrator
-move the old deployment directory out of the way before registering with a new
-package. This command never overwrites an existing deployment. Build the
-reusable dCloud image **without** an active registration.
-
-Registration connects the Remote only. A workflow that runs Ansible still
-needs a Unix/Linux Endpoint for `198.18.134.28` bound to this Remote and a
-separately provisioned SSH runner account.
+Bind a Unix/Linux Endpoint for the Script Server (`198.18.134.28`) to the
+connected Remote and configure its SSH runner account. This is required even
+when the Remote and Ansible run on the same host.
 
 #### Stage IOS-XE images for SWIM
 
@@ -128,86 +127,141 @@ The endpoint uses **unencrypted HTTP on the isolated dCloud lab network only**. 
 
 ### 3. Create the Vault Password File
 
-All playbooks use Ansible Vault to protect credentials at rest. Choose any password — this is the master key used to encrypt and decrypt every `vault.yml` in the suite.
+All playbooks use Ansible Vault to protect credentials at rest. Choose any password — this is the master key used to encrypt and decrypt the shared vault. `ansible.cfg` points `vault_password_file` at this file, so no `--vault-password-file` flag is needed.
 
 ```bash
 echo 'YourVaultPassword' > ~/.vault_pass && chmod 600 ~/.vault_pass
 ```
 
-### 4. Configure Credentials for Each Playbook
+### 4. Configure the Shared Vault
 
-Each playbook directory contains a `vault.yml.example` that documents all required variables. Copy it to `vault.yml`, fill in your values, and encrypt:
+One vault file, `group_vars/all/vault.yml`, holds the credentials for every playbook. Ansible loads it automatically. Copy the example, fill in your values, and encrypt it once:
 
 ```bash
-cd 1.0-Cisco-Catalyst-Center-Site-Hierarchy
-cp vault.yml.example vault.yml
-# Edit vault.yml with your Catalyst Center credentials
-ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# Edit group_vars/all/vault.yml with your credentials
+ansible-vault encrypt group_vars/all/vault.yml
 ```
 
-Required variables by playbook:
+| Vault Variable | Used By |
+|----------------|---------|
+| `catc_username`, `catc_password` | 01–09 (Catalyst Center API login) |
+| `vault_device_username`, `vault_device_password`, `vault_device_enable_password` | 10 Backup My Configs (lab device SSH login) |
+| `git_token` (optional) | 06 Template GitOps — only for a private repository or a higher GitHub API rate limit |
 
-| Playbook | Required Vault Variables |
-|----------|--------------------------|
-| 1.0 Site Hierarchy | `catc_username`, `catc_password` |
-| 2.0 Network Settings | `catc_username`, `catc_password` |
-| 3.0 Device Credentials | `catc_username`, `catc_password` |
-| 4.0 Device Discovery | `dnac_username`, `dnac_password` |
-| 5.0 Assign to Site | `dnac_username`, `dnac_password` |
-| 6.0 Template GitOps | `dnac_username`, `dnac_password` (+ optional `git_token` for private repos) |
-| 7.0 Network Profile | `dnac_username`, `dnac_password` |
-| 8.0 Provision Devices | `dnac_username`, `dnac_password` |
-| 9.0 Composite Deployment | `dnac_username`, `dnac_password` |
-| 10.0 Backup My Configs | `vault_device_username`, `vault_device_password`, `vault_device_enable_password` |
+Stages 04–09 use `dnac_*` connection variables. `inventory.yml` derives them from the `catc_*` values, so the vault needs no `dnac_username` or `dnac_password`. Use `ansible-vault edit group_vars/all/vault.yml` to change a value later.
 
 ### 5. Run the Playbooks in Order
 
-From each playbook directory:
+Run every playbook from this folder (`Support/Resources/Ansible`), so Ansible picks up `ansible.cfg`:
 
 ```bash
-ansible-playbook -i inventory.yml <playbook>.yml --vault-password-file ~/.vault_pass
+ansible-playbook playbooks/01_site_hierarchy.yml
+ansible-playbook playbooks/02_network_settings.yml
+# ... through playbooks/09_deploy_composite_template.yml
 ```
 
-See [Ordering and Dependencies](#ordering-and-dependencies) for the required execution sequence.
+Or run stages 01–09 in sequence with the orchestrator:
+
+```bash
+ansible-playbook playbooks/00_site_deploy.yml
+```
+
+Common options: `--check -v` for a dry run, `-e catc_debug=true` for verbose output, `-e state=deleted` to remove what stages 01 and 03 created.
+
+To return Catalyst Center to its state before stages 01–09, preview and then run the reset playbook (see [11 — Reset](#11--reset)):
+
+```bash
+ansible-playbook playbooks/11_reset.yml -e reset_plan_only=true
+ansible-playbook playbooks/11_reset.yml -e reset_confirm=RESET_OK
+``` See [Ordering and Dependencies](#ordering-and-dependencies) for the required execution sequence.
+
+### Project Layout
+
+```
+Support/Resources/Ansible/
+├── ansible.cfg                  # inventory, roles_path, vault_password_file
+├── inventory.yml                # catalyst_center host + lab_devices (iosxe, nxos)
+├── group_vars/all/
+│   └── vault.yml.example        # copy to vault.yml (git-ignored) and encrypt
+├── requirements.yml             # Galaxy collections for every playbook
+├── requirements.txt             # Python packages for every playbook
+├── install-ansible.sh
+├── playbooks/
+│   ├── 00_site_deploy.yml       # imports 01–09 in order
+│   ├── 01_site_hierarchy.yml
+│   ├── 02_network_settings.yml
+│   ├── 03_credentials.yml
+│   ├── 04_device_discovery.yml
+│   ├── 05_assign_to_site.yml
+│   ├── 06_sync_templates.yml
+│   ├── 07_network_profile.yml
+│   ├── 08_provision_devices.yml
+│   ├── 09_deploy_composite_template.yml
+│   ├── 10_backup_configs.yml
+│   └── 11_reset.yml             # DESTRUCTIVE: undoes 01–09 (needs -e reset_confirm=RESET_OK)
+├── roles/
+│   ├── catc_common/             # loads and validates settings.json (01–05, 07–09)
+│   ├── site_hierarchy/          # 01
+│   ├── network_settings/        # 02
+│   ├── device_credentials/      # 03
+│   ├── device_discovery/        # 04
+│   ├── site_assignment/         # 05
+│   ├── template_gitops/         # 06
+│   ├── network_profile/         # 07
+│   ├── device_provisioning/     # 08
+│   ├── composite_deployment/    # 09
+│   ├── config_backup/           # 10
+│   └── catc_cleanup/            # 11
+├── docs/                        # one document per stage + diagrams/
+├── config-backups/              # stage 10 output
+└── Recordings/
+```
+
+Each playbook keeps only the play definition, the `module_defaults` that pass the Catalyst Center login to the collection modules (every Catalyst Center stage except 08, which uses only REST calls), and its role list. The tasks live in `roles/<role>/tasks/`. Stage tunables such as polling intervals, template defaults and backup retention live in `roles/<role>/defaults/main.yml`; override them in `inventory.yml` or with `-e`. `settings_json_path` in `inventory.yml` is resolved from this folder, and so is a relative `-e settings_json_path=...` override.
 
 ---
 
 ## Table of Contents
 
-1. [Suite Overview](#suite-overview)
-2. [Provisioning Workflow](#provisioning-workflow)
-3. [Playbook Reference](#playbook-reference)
-   - [1.0 — Site Hierarchy](#10--site-hierarchy)
-   - [2.0 — Network Settings](#20--network-settings)
-   - [3.0 — Device Credentials](#30--device-credentials)
-   - [4.0 — Device Discovery](#40--device-discovery)
-   - [5.0 — Assign to Site](#50--assign-to-site)
-   - [6.0 — Template GitOps](#60--template-gitops)
-   - [7.0 — Network Profile](#70--network-profile)
-   - [8.0 — Provision Devices](#80--provision-devices)
-   - [9.0 — Composite Template Deployment](#90--composite-template-deployment)
-   - [10.0 — Backup My Configs](#100--backup-my-configs)
-4. [Ansible Module Reference](#ansible-module-reference)
-5. [Input Data Sources](#input-data-sources)
-6. [Compatibility Matrix](#compatibility-matrix)
-7. [Ordering and Dependencies](#ordering-and-dependencies)
+1. [Project Layout](#project-layout)
+2. [Suite Overview](#suite-overview)
+3. [Provisioning Workflow](#provisioning-workflow)
+4. [Playbook Reference](#playbook-reference)
+   - [01 — Site Hierarchy](#01--site-hierarchy)
+   - [02 — Network Settings](#02--network-settings)
+   - [03 — Device Credentials](#03--device-credentials)
+   - [04 — Device Discovery](#04--device-discovery)
+   - [05 — Assign to Site](#05--assign-to-site)
+   - [06 — Template GitOps](#06--template-gitops)
+   - [07 — Network Profile](#07--network-profile)
+   - [08 — Provision Devices](#08--provision-devices)
+   - [09 — Composite Template Deployment](#09--composite-template-deployment)
+   - [10 — Backup My Configs](#10--backup-my-configs)
+   - [11 — Reset](#11--reset)
+5. [Ansible Module Reference](#ansible-module-reference)
+6. [Input Data Sources](#input-data-sources)
+7. [Compatibility Matrix](#compatibility-matrix)
+8. [Ordering and Dependencies](#ordering-and-dependencies)
 
 ---
 
 ## Suite Overview
 
-| # | Playbook | File | Outcome in Catalyst Center |
-|---|----------|------|---------------------------|
-| 1.0 | [Site Hierarchy](1.0-Cisco-Catalyst-Center-Site-Hierarchy/) | `site_hierarchy.yml` | Areas, Buildings, and Floors created and fully named |
-| 2.0 | [Network Settings](2.0-Cisco-Catalyst-Center-Settings/) | `network_settings.yml` | DNS, NTP, Syslog, SNMP, AAA, and banner applied per-site |
-| 3.0 | [Device Credentials](3.0-Cisco-Catalyst-Center-Credentials/) | `credentials.yml` | CLI, SNMP v2c R/W, and NETCONF global credentials created and assigned to sites |
-| 4.0 | [Device Discovery](4.0-Cisco-Catalyst-Center-Device-Discovery/) | `device_discovery.yml` | Devices discovered and added to the CatC Device Inventory |
-| 5.0 | [Assign to Site](5.0-Cisco-Catalyst-Center-Assign-To-Site/) | `assign_to_site.yml` | Devices placed under their designated site in the hierarchy |
-| 6.0 | [Template GitOps](6.0-Cisco-Catalyst-Center-Templates-Github-integration/) | `ansible-git-catc.yml` | Jinja2 and composite templates synced from GitHub into a CatC template project |
-| 7.0 | [Network Profile](7.0-Cisco-Catalyst-Center-Network-Profile/) | `network_profile.yml` | Switching Network Profile created and assigned to sites with Day-N templates bound |
-| 8.0 | [Provision Devices](8.0-Cisco-Catalyst-Center-Provision-Devices/) | `provision_devices.yml` | Devices provisioned to their site via SDA provisionDevices API; site-level settings pushed; idempotent skip for already-provisioned devices |
-| 9.0 | [Composite Deployment](9.0-Cisco-Catalyst-Center-Provision-Composite/) | `deploy_composite_template.yml` | Composite Day-N templates deployed to managed devices; verification via async task poll |
-| 10.0 | [Backup My Configs](10.0-Backup-My-Configs/) | `10.0-Backup-My-Configs.yml` | Running configurations backed up from all IOS-XE and NX-OS devices via SSH; timestamped archives with configurable retention |
+| # | Stage | Playbook | Role | Outcome in Catalyst Center |
+|---|-------|----------|------|---------------------------|
+| 01 | [Site Hierarchy](docs/01-site-hierarchy.md) | [`01_site_hierarchy.yml`](playbooks/01_site_hierarchy.yml) | [`site_hierarchy`](roles/site_hierarchy/) | Areas, Buildings, and Floors created and fully named |
+| 02 | [Network Settings](docs/02-network-settings.md) | [`02_network_settings.yml`](playbooks/02_network_settings.yml) | [`network_settings`](roles/network_settings/) | DNS, NTP, Syslog, SNMP, AAA, and banner applied per-site |
+| 03 | [Device Credentials](docs/03-credentials.md) | [`03_credentials.yml`](playbooks/03_credentials.yml) | [`device_credentials`](roles/device_credentials/) | CLI, SNMP v2c R/W, and NETCONF global credentials created and assigned to sites |
+| 04 | [Device Discovery](docs/04-device-discovery.md) | [`04_device_discovery.yml`](playbooks/04_device_discovery.yml) | [`device_discovery`](roles/device_discovery/) | Devices discovered and added to the CatC Device Inventory |
+| 05 | [Assign to Site](docs/05-assign-to-site.md) | [`05_assign_to_site.yml`](playbooks/05_assign_to_site.yml) | [`site_assignment`](roles/site_assignment/) | Devices placed under their designated site in the hierarchy |
+| 06 | [Template GitOps](docs/06-template-gitops.md) | [`06_sync_templates.yml`](playbooks/06_sync_templates.yml) | [`template_gitops`](roles/template_gitops/) | Jinja2 and composite templates synced from GitHub into a CatC template project |
+| 07 | [Network Profile](docs/07-network-profile.md) | [`07_network_profile.yml`](playbooks/07_network_profile.yml) | [`network_profile`](roles/network_profile/) | Switching Network Profile created and assigned to sites with Day-N templates bound |
+| 08 | [Provision Devices](docs/08-provision-devices.md) | [`08_provision_devices.yml`](playbooks/08_provision_devices.yml) | [`device_provisioning`](roles/device_provisioning/) | Devices provisioned to their site via SDA provisionDevices API; site-level settings pushed; idempotent skip for already-provisioned devices |
+| 09 | [Composite Deployment](docs/09-composite-deployment.md) | [`09_deploy_composite_template.yml`](playbooks/09_deploy_composite_template.yml) | [`composite_deployment`](roles/composite_deployment/) | Composite Day-N templates deployed to managed devices; verification via async task poll |
+| 10 | [Backup My Configs](docs/10-backup-configs.md) | [`10_backup_configs.yml`](playbooks/10_backup_configs.yml) | [`config_backup`](roles/config_backup/) | Running configurations backed up from all IOS-XE and NX-OS devices via SSH; timestamped archives with configurable retention |
+| 11 | [Reset](docs/11-reset.md) | [`11_reset.yml`](playbooks/11_reset.yml) | [`catc_cleanup`](roles/catc_cleanup/) | DESTRUCTIVE: un-provisions and deletes what 01–09 created, in reverse order (09 → 01), keeping anything `settings.json` does not name |
 
 ---
 
@@ -215,17 +269,17 @@ See [Ordering and Dependencies](#ordering-and-dependencies) for the required exe
 
 The following diagram shows the complete end-to-end data flow across all ten playbooks — input sources, playbook execution order, intermediate Catalyst Center resources produced, and hard dependencies between stages.
 
-![Provisioning Workflow](DIAGRAMS/provisioning-workflow.png)
+![Provisioning Workflow](docs/diagrams/00-provisioning-workflow.png)
 
-> **Source:** [DIAGRAMS/provisioning-workflow.mmd](DIAGRAMS/provisioning-workflow.mmd)
+> **Source:** [docs/diagrams/00-provisioning-workflow.mmd](docs/diagrams/00-provisioning-workflow.mmd)
 
 **Colour coding:**
 
 | Colour | Meaning |
 |--------|---------|
 | Blue | Infrastructure playbook — reads `settings.json` or `devices.json` |
-| Purple | GitHub-sourced playbook — fetches templates from a git repository (6.0) |
-| Teal | Deployment playbooks — push configuration onto managed devices (8.0, 9.0) |
+| Purple | GitHub-sourced playbook — fetches templates from a git repository (06) |
+| Teal | Deployment playbooks — push configuration onto managed devices (08, 09) |
 | Dark grey | Input data source (`settings.json`, `devices.json`, GitHub repo) |
 | Orange | Catalyst Center resource produced by a playbook |
 | Green | Final deployed state — devices with Day-N configuration applied |
@@ -235,10 +289,10 @@ The following diagram shows the complete end-to-end data flow across all ten pla
 
 ## Playbook Reference
 
-### 1.0 — Site Hierarchy
+### 01 — Site Hierarchy
 
-**Playbook:** [`site_hierarchy.yml`](1.0-Cisco-Catalyst-Center-Site-Hierarchy/site_hierarchy.yml)
-**Full README:** [1.0-Cisco-Catalyst-Center-Site-Hierarchy/README.md](1.0-Cisco-Catalyst-Center-Site-Hierarchy/README.md)
+**Playbook:** [`playbooks/01_site_hierarchy.yml`](playbooks/01_site_hierarchy.yml) | **Role:** [`roles/site_hierarchy`](roles/site_hierarchy/)
+**Full documentation:** [docs/01-site-hierarchy.md](docs/01-site-hierarchy.md)
 **Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.catalystcenter 2.1.3`
 
 #### Function
@@ -265,10 +319,10 @@ The playbook reads `settings.json`, derives all intermediate path segments from 
 
 ---
 
-### 2.0 — Network Settings
+### 02 — Network Settings
 
-**Playbook:** [`network_settings.yml`](2.0-Cisco-Catalyst-Center-Settings/network_settings.yml)
-**Full README:** [2.0-Cisco-Catalyst-Center-Settings/README.md](2.0-Cisco-Catalyst-Center-Settings/README.md)
+**Playbook:** [`playbooks/02_network_settings.yml`](playbooks/02_network_settings.yml) | **Role:** [`roles/network_settings`](roles/network_settings/)
+**Full documentation:** [docs/02-network-settings.md](docs/02-network-settings.md)
 **Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.catalystcenter 2.1.3`
 
 #### Function
@@ -292,10 +346,10 @@ The playbook uses a raw `ansible.builtin.uri` call to `PUT /dna/intent/api/v1/ne
 
 ---
 
-### 3.0 — Device Credentials
+### 03 — Device Credentials
 
-**Playbook:** [`credentials.yml`](3.0-Cisco-Catalyst-Center-Credentials/credentials.yml)
-**Full README:** [3.0-Cisco-Catalyst-Center-Credentials/README.md](3.0-Cisco-Catalyst-Center-Credentials/README.md)
+**Playbook:** [`playbooks/03_credentials.yml`](playbooks/03_credentials.yml) | **Role:** [`roles/device_credentials`](roles/device_credentials/)
+**Full documentation:** [docs/03-credentials.md](docs/03-credentials.md)
 **Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.dnac ≥ 6.7.0`
 
 #### Function
@@ -320,10 +374,10 @@ Creates, updates, deletes, and site-assigns global device credentials — CLI (S
 
 ---
 
-### 4.0 — Device Discovery
+### 04 — Device Discovery
 
-**Playbook:** [`device_discovery.yml`](4.0-Cisco-Catalyst-Center-Device-Discovery/device_discovery.yml)
-**Full README:** [4.0-Cisco-Catalyst-Center-Device-Discovery/README.md](4.0-Cisco-Catalyst-Center-Device-Discovery/README.md)
+**Playbook:** [`playbooks/04_device_discovery.yml`](playbooks/04_device_discovery.yml) | **Role:** [`roles/device_discovery`](roles/device_discovery/)
+**Full documentation:** [docs/04-device-discovery.md](docs/04-device-discovery.md)
 **Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.dnac 6.46.0`
 
 #### Function
@@ -342,21 +396,21 @@ Submits device discovery jobs to Catalyst Center using management IP addresses f
 
 ---
 
-### 5.0 — Assign to Site
+### 05 — Assign to Site
 
-**Playbook:** [`assign_to_site.yml`](5.0-Cisco-Catalyst-Center-Assign-To-Site/assign_to_site.yml)
-**Full README:** [5.0-Cisco-Catalyst-Center-Assign-To-Site/README.md](5.0-Cisco-Catalyst-Center-Assign-To-Site/README.md)
+**Playbook:** [`playbooks/05_assign_to_site.yml`](playbooks/05_assign_to_site.yml) | **Role:** [`roles/site_assignment`](roles/site_assignment/)
+**Full documentation:** [docs/05-assign-to-site.md](docs/05-assign-to-site.md)
 **Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.dnac 6.46.0`
 
 #### Function
 
-Assigns discovered devices to their designated sites in the Catalyst Center hierarchy. The playbook reads the same `devices.json` file used by playbook 4.0, groups device IPs by site path, resolves each site path to a UUID via a `site_info` lookup, and calls `assign_device_to_site` once per unique site with the complete IP list for that site.
+Assigns discovered devices to their designated sites in the Catalyst Center hierarchy. The playbook reads the same `devices.json` file used by playbook 04, groups device IPs by site path, resolves each site path to a UUID via a `site_info` lookup, and calls `assign_device_to_site` once per unique site with the complete IP list for that site.
 
 #### Outcome in Catalyst Center
 
 - Devices appear under their correct site in **Provision → Inventory** (site column populated)
 - Devices are eligible for site-scoped provisioning, template deployment, and network profile binding
-- Site assignment is a prerequisite for device provisioning (playbook 8.0) and composite template deployment (playbook 9.0)
+- Site assignment is a prerequisite for device provisioning (playbook 08) and composite template deployment (playbook 09)
 
 | Action | Module / Mechanism |
 |--------|-------------------|
@@ -365,10 +419,10 @@ Assigns discovered devices to their designated sites in the Catalyst Center hier
 
 ---
 
-### 6.0 — Template GitOps
+### 06 — Template GitOps
 
-**Playbook:** [`ansible-git-catc.yml`](6.0-Cisco-Catalyst-Center-Templates-Github-integration/ansible-git-catc.yml)
-**Full README:** [6.0-Cisco-Catalyst-Center-Templates-Github-integration/README.md](6.0-Cisco-Catalyst-Center-Templates-Github-integration/README.md)
+**Playbook:** [`playbooks/06_sync_templates.yml`](playbooks/06_sync_templates.yml) | **Role:** [`roles/template_gitops`](roles/template_gitops/)
+**Full documentation:** [docs/06-template-gitops.md](docs/06-template-gitops.md)
 **Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.dnac 6.46.0`
 
 #### Function
@@ -392,10 +446,10 @@ Implements a GitOps synchronisation workflow between a GitHub repository and a C
 
 ---
 
-### 7.0 — Network Profile
+### 07 — Network Profile
 
-**Playbook:** [`network_profile.yml`](7.0-Cisco-Catalyst-Center-Network-Profile/network_profile.yml)
-**Full README:** [7.0-Cisco-Catalyst-Center-Network-Profile/README.md](7.0-Cisco-Catalyst-Center-Network-Profile/README.md)
+**Playbook:** [`playbooks/07_network_profile.yml`](playbooks/07_network_profile.yml) | **Role:** [`roles/network_profile`](roles/network_profile/)
+**Full documentation:** [docs/07-network-profile.md](docs/07-network-profile.md)
 **Minimum CatC:** 2.3.7.9 | **Collection:** `cisco.dnac 6.46.0`
 
 #### Function
@@ -406,7 +460,7 @@ Creates Switching Network Profiles in Catalyst Center and assigns them to one or
 
 - Named Switching Network Profile visible under **Design → Network Profiles**
 - Profile bound to the specified sites with the configured Day-N template(s) listed
-- Profile ready to be selected during device provisioning (playbook 8.0) and referenced by the composite deployment playbook (9.0)
+- Profile ready to be selected during device provisioning (playbook 08) and referenced by the composite deployment playbook (09)
 
 | Action | Module / Mechanism |
 |--------|-------------------|
@@ -414,15 +468,15 @@ Creates Switching Network Profiles in Catalyst Center and assigns them to one or
 
 ---
 
-### 8.0 — Provision Devices
+### 08 — Provision Devices
 
-**Playbook:** [`provision_devices.yml`](8.0-Cisco-Catalyst-Center-Provision-Devices/provision_devices.yml)
-**Full README:** [8.0-Cisco-Catalyst-Center-Provision-Devices/README.md](8.0-Cisco-Catalyst-Center-Provision-Devices/README.md)
+**Playbook:** [`playbooks/08_provision_devices.yml`](playbooks/08_provision_devices.yml) | **Role:** [`roles/device_provisioning`](roles/device_provisioning/)
+**Full documentation:** [docs/08-provision-devices.md](docs/08-provision-devices.md)
 **Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.dnac 6.46.0`
 
 #### Function
 
-Provisions managed network devices to their designated sites in Catalyst Center using the SDA `provisionDevices` REST API (`POST /dna/intent/api/v1/sda/provisionDevices`). Provisioning is the step that pushes site-level network settings (DNS, NTP, SNMP, syslog, netflow, AAA) configured in playbook 2.0 onto the physical devices, and creates the CatC-internal provisioning record that links each `networkDeviceId` to its `siteId`. This record is required by the composite template deployment pipeline (playbook 9.0).
+Provisions managed network devices to their designated sites in Catalyst Center using the SDA `provisionDevices` REST API (`POST /dna/intent/api/v1/sda/provisionDevices`). Provisioning is the step that pushes site-level network settings (DNS, NTP, SNMP, syslog, netflow, AAA) configured in playbook 02 onto the physical devices, and creates the CatC-internal provisioning record that links each `networkDeviceId` to its `siteId`. This record is required by the composite template deployment pipeline (playbook 09).
 
 The playbook reads `settings.json`, groups devices by site path, authenticates once to get a JWT, then for each site: resolves the site UUID, resolves device UUIDs per management IP, checks which devices are already provisioned at the site (idempotency), and submits a batched `POST` for the remaining devices. The async task returned by CatC is polled to completion per site, and a structured per-site summary is printed.
 
@@ -444,10 +498,10 @@ The playbook reads `settings.json`, groups devices by site path, authenticates o
 
 ---
 
-### 9.0 — Composite Template Deployment
+### 09 — Composite Template Deployment
 
-**Playbook:** [`deploy_composite_template.yml`](9.0-Cisco-Catalyst-Center-Provision-Composite/deploy_composite_template.yml)
-**Full README:** [9.0-Cisco-Catalyst-Center-Provision-Composite/README.md](9.0-Cisco-Catalyst-Center-Provision-Composite/README.md)
+**Playbook:** [`playbooks/09_deploy_composite_template.yml`](playbooks/09_deploy_composite_template.yml) | **Role:** [`roles/composite_deployment`](roles/composite_deployment/)
+**Full documentation:** [docs/09-composite-deployment.md](docs/09-composite-deployment.md)
 **Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.dnac 6.46.0`
 
 #### Function
@@ -472,10 +526,10 @@ Deploys composite Day-N templates to managed devices. A composite template bundl
 
 ---
 
-### 10.0 — Backup My Configs
+### 10 — Backup My Configs
 
-**Playbook:** [`10.0-Backup-My-Configs.yml`](10.0-Backup-My-Configs/10.0-Backup-My-Configs.yml)
-**Full README:** [10.0-Backup-My-Configs/README.md](10.0-Backup-My-Configs/README.md)
+**Playbook:** [`playbooks/10_backup_configs.yml`](playbooks/10_backup_configs.yml) | **Role:** [`roles/config_backup`](roles/config_backup/)
+**Full documentation:** [docs/10-backup-configs.md](docs/10-backup-configs.md)
 **Collections:** `cisco.ios ≥ 4.0.0`, `cisco.nxos ≥ 5.0.0`
 
 #### Function
@@ -499,47 +553,80 @@ This playbook is **independent of the CatC provisioning workflow** — it can be
 
 ---
 
+### 11 — Reset
+
+**Playbook:** [`playbooks/11_reset.yml`](playbooks/11_reset.yml) | **Role:** [`roles/catc_cleanup`](roles/catc_cleanup/)
+**Full documentation:** [docs/11-reset.md](docs/11-reset.md)
+**Minimum CatC:** 2.3.7.9 | **Collections:** `cisco.catalystcenter 2.1.3`, `cisco.dnac 6.46.0`
+
+#### Function
+
+**DESTRUCTIVE.** Returns Catalyst Center to its state before stages 01–09 ran. The playbook derives the same names stages 01–09 use from `settings.json`; the `catc_cleanup` role reads Catalyst Center (GETs only), builds a plan of the objects that both exist and match `settings.json`, prints it, and deletes it in reverse dependency order. It refuses to change anything without `-e reset_confirm=RESET_OK`; `-e reset_plan_only=true` only prints the plan. `00_site_deploy.yml` never runs it.
+
+#### Outcome in Catalyst Center
+
+- Devices un-provisioned and removed from inventory (Catalyst Center also removes the configuration it pushed, unless `-e reset_device_config=false`)
+- Network profile unassigned from the sites and deleted; synced templates and their project deleted
+- Discovery job and global credentials deleted; site setting overrides reset to inherit on sites that are kept
+- Sites deleted deepest first; `Global`, and any site that still holds other sites or devices, are kept
+- Template pushes from stage 09 are CLI on the devices and cannot be undone
+
+| Action | Module / Mechanism |
+|--------|-------------------|
+| Un-provision devices (08) | `ansible.builtin.uri` → `DELETE /dna/intent/api/v1/sda/provisionDevices/{id}` |
+| Unassign and delete profile (07) | `ansible.builtin.uri` → `DELETE /dna/intent/api/v1/networkProfilesForSites/...` |
+| Delete templates and project (06) | `ansible.builtin.uri` → `DELETE /dna/intent/api/v1/template-programmer/...` |
+| Remove devices from inventory (05/04) | `cisco.dnac.inventory_workflow_manager` (state: deleted) |
+| Delete discovery job (04) | `ansible.builtin.uri` → `DELETE /dna/intent/api/v1/discovery/{id}` |
+| Delete global credentials (03) | `cisco.dnac.global_credential_delete` |
+| Reset site setting overrides (02) | `ansible.builtin.uri` → `PUT /dna/intent/api/v1/sites/{id}/{...}Settings` |
+| Delete sites (01) | `roles/site_hierarchy/tasks/delete_site.yml` (`cisco.catalystcenter.floors/buildings/areas`) |
+
+---
+
 ## Ansible Module Reference
 
 The following table lists every Ansible module used across the suite, the collection it belongs to, where it is used, and the Ansible Galaxy documentation link.
 
 | Module | Collection | Used In | Galaxy Docs |
 |--------|-----------|---------|-------------|
-| `areas` | `cisco.catalystcenter` | 1.0 Site Hierarchy | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/catalystcenter/content/module/areas/) |
-| `buildings` | `cisco.catalystcenter` | 1.0 Site Hierarchy | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/catalystcenter/content/module/buildings/) |
-| `floors` | `cisco.catalystcenter` | 1.0 Site Hierarchy | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/catalystcenter/content/module/floors/) |
-| `sites_info` | `cisco.catalystcenter` | 1.0 Site Hierarchy, 2.0 Settings | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/catalystcenter/content/module/sites_info/) |
-| `device_credential_workflow_manager` | `cisco.dnac` | 3.0 Credentials | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/device_credential_workflow_manager/) |
-| `global_credential_info` | `cisco.dnac` | 3.0 Credentials | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/global_credential_info/) |
-| `netconf_credential` | `cisco.dnac` | 3.0 Credentials | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/netconf_credential/) |
-| `global_credential_delete` | `cisco.dnac` | 3.0 Credentials | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/global_credential_delete/) |
-| `discovery_workflow_manager` | `cisco.dnac` | 4.0 Device Discovery | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/discovery_workflow_manager/) |
-| `site_info` | `cisco.dnac` | 5.0 Assign to Site | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/site_info/) |
-| `assign_device_to_site` | `cisco.dnac` | 5.0 Assign to Site | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/assign_device_to_site/) |
-| `template_workflow_manager` | `cisco.dnac` | 6.0 Template GitOps | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/template_workflow_manager/) |
-| `network_profile_switching_workflow_manager` | `cisco.dnac` | 7.0 Network Profile | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/network_profile_switching_workflow_manager/) |
-| `configuration_template_deploy_v2` | `cisco.dnac` | 9.0 Composite Deployment | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/configuration_template_deploy_v2/) |
-| `ios_command` | `cisco.ios` | 10.0 Backup My Configs | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/ios/content/module/ios_command/) |
-| `nxos_command` | `cisco.nxos` | 10.0 Backup My Configs | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/nxos/content/module/nxos_command/) |
-| `ansible.builtin.uri` | Ansible Core | 2.0, 6.0, 8.0, 9.0 | [docs](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/uri_module.html) |
+| `areas` | `cisco.catalystcenter` | 01 Site Hierarchy, 11 Reset | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/catalystcenter/content/module/areas/) |
+| `buildings` | `cisco.catalystcenter` | 01 Site Hierarchy, 11 Reset | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/catalystcenter/content/module/buildings/) |
+| `floors` | `cisco.catalystcenter` | 01 Site Hierarchy, 11 Reset | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/catalystcenter/content/module/floors/) |
+| `sites_info` | `cisco.catalystcenter` | 01 Site Hierarchy, 02 Settings | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/catalystcenter/content/module/sites_info/) |
+| `device_credential_workflow_manager` | `cisco.dnac` | 03 Credentials | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/device_credential_workflow_manager/) |
+| `global_credential_info` | `cisco.dnac` | 03 Credentials | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/global_credential_info/) |
+| `netconf_credential` | `cisco.dnac` | 03 Credentials | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/netconf_credential/) |
+| `global_credential_delete` | `cisco.dnac` | 03 Credentials, 11 Reset | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/global_credential_delete/) |
+| `discovery_workflow_manager` | `cisco.dnac` | 04 Device Discovery | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/discovery_workflow_manager/) |
+| `site_info` | `cisco.dnac` | 05 Assign to Site | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/site_info/) |
+| `assign_device_to_site` | `cisco.dnac` | 05 Assign to Site | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/assign_device_to_site/) |
+| `template_workflow_manager` | `cisco.dnac` | 06 Template GitOps | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/template_workflow_manager/) |
+| `network_profile_switching_workflow_manager` | `cisco.dnac` | 07 Network Profile | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/network_profile_switching_workflow_manager/) |
+| `configuration_template_deploy_v2` | `cisco.dnac` | 09 Composite Deployment | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/configuration_template_deploy_v2/) |
+| `ios_command` | `cisco.ios` | 10 Backup My Configs | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/ios/content/module/ios_command/) |
+| `nxos_command` | `cisco.nxos` | 10 Backup My Configs | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/nxos/content/module/nxos_command/) |
+| `inventory_workflow_manager` | `cisco.dnac` | 11 Reset | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/inventory_workflow_manager/) |
+| `ansible.builtin.uri` | Ansible Core | 02, 06, 08, 09, 11 | [docs](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/uri_module.html) |
 
 ### Collection Installation
 
 ```bash
-# cisco.catalystcenter (used by playbooks 1.0 and 2.0)
+# cisco.catalystcenter (used by playbooks 01 and 02)
 ansible-galaxy collection install cisco.catalystcenter:==2.1.3
 
-# cisco.dnac (used by playbooks 3.0–9.0)
+# cisco.dnac (used by playbooks 03–09)
 ansible-galaxy collection install cisco.dnac:==6.46.0
 ```
 
-Or install all dependencies at once from any playbook directory using the shared `requirements.yml`:
+Or install all dependencies at once from this folder using the shared `requirements.yml` and `requirements.txt`:
 
 ```bash
 ansible-galaxy collection install -r requirements.yml
+pip install -r requirements.txt
 ```
 
-> **Note:** `cisco.catalystcenter` and `cisco.dnac` are maintained as separate collections on Ansible Galaxy. Playbooks 1.0 and 2.0 use `cisco.catalystcenter` (newer API structure, `catalyst_response` key, `nameHierarchy` attribute). Playbooks 3.0–8.0 use `cisco.dnac` (legacy key names but broader module coverage). Do not substitute one for the other — the response schemas differ.
+> **Note:** `cisco.catalystcenter` and `cisco.dnac` are maintained as separate collections on Ansible Galaxy. Playbooks 01 and 02 use `cisco.catalystcenter` (newer API structure, `catalyst_response` key, `nameHierarchy` attribute). Playbooks 03–08 use `cisco.dnac` (legacy key names but broader module coverage). Do not substitute one for the other — the response schemas differ.
 
 ---
 
@@ -549,7 +636,7 @@ All playbooks are data-driven from two JSON files located in the target project'
 
 ### `settings.json`
 
-Used by: **1.0, 2.0, 3.0, 7.0**
+Used by: **01, 02, 03, 07**
 
 Defines the site hierarchy shape and all site-scoped configuration: network settings (DNS, NTP, SNMP, etc.), device credentials, credential-to-site assignments, and network profile bindings. One `project[]` entry per site.
 
@@ -562,7 +649,7 @@ Projects/
 
 ### `devices.json`
 
-Used by: **4.0, 5.0, 9.0**
+Used by: **04, 05, 09**
 
 Defines the device inventory: management IP lists per site, and Day-N template deployment targets. One `project[]` entry per site or grouping, with `DeviceList` (comma-separated IPs) and `DayNTemplateNames[]` (template + target config).
 
@@ -575,17 +662,17 @@ Projects/
 
 ### GitHub Repository
 
-Used by: **6.0**
+Used by: **06**
 
 Jinja2 template files (`.j2`) and composite definitions (`.yml`) stored in a subfolder of the configured GitHub repository. Fetched at runtime via the GitHub REST API — no local clone required.
 
 | Parameter | Value |
 |-----------|-------|
 | `git_repo` | `https://github.com/imanassypov/TECOPS-2599.git` |
-| `git_branch` | `main` (configurable via `inventory.yml`) |
+| `git_branch` | `main` (default in `roles/template_gitops/defaults/main.yml`; override in `inventory.yml` or with `-e`) |
 | `git_repo_subfolder` | `Projects/BGP_EVPN/DayNTemplates` |
 
-> **Cisco Live London 2027 only:** playbook 6.0 points at the TECOPS-2599 development fork for this edition. Previous editions used `https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN.git` with subfolder `BGP EVPN`.
+> **Cisco Live London 2027 only:** playbook 06 points at the TECOPS-2599 development fork for this edition. Previous editions used `https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN.git` with subfolder `BGP EVPN`.
 
 ---
 
@@ -598,7 +685,7 @@ All playbooks in this suite are verified against the following versions:
 | 2.3.7.6 | 6.46.0 | 2.1.3 | ≥ 2.15 |
 | 2.3.7.9 | 6.46.0 | 2.1.3 | ≥ 2.15 |
 
-> Playbook 7.0 requires CatC **2.3.7.9** minimum — the `network_profile_switching_workflow_manager` module is not supported on 2.3.7.6.
+> Playbook 07 requires CatC **2.3.7.9** minimum — the `network_profile_switching_workflow_manager` module is not supported on 2.3.7.6.
 
 ---
 
@@ -607,36 +694,38 @@ All playbooks in this suite are verified against the following versions:
 The playbooks must be executed in the order shown. Each playbook depends on resources produced by the previous stage.
 
 ```
-1.0 Site Hierarchy
+01 Site Hierarchy
       │  Creates the site tree — all other playbooks require sites to exist
       ▼
-2.0 Network Settings          3.0 Device Credentials
-      │  (can run in either order — both depend only on 1.0)
+02 Network Settings           03 Device Credentials
+      │  (can run in either order — both depend only on 01)
       └──────────────┬─────────────────────┘
                      ▼
-             4.0 Device Discovery
-                   │  Requires global credentials from 3.0
+             04 Device Discovery
+                   │  Requires global credentials from 03
                    ▼
-             5.0 Assign to Site
-                   │  Requires discovered devices from 4.0
+             05 Assign to Site
+                   │  Requires discovered devices from 04
                    ▼
-             8.0 Provision Devices
-                   │  Pushes site settings; creates SDA provisioning record required by 9.0
+             08 Provision Devices
+                   │  Pushes site settings; creates SDA provisioning record required by 09
                    │
       ┌────────────┘
       │
-      │   6.0 Template GitOps  ←  (independent; can run any time after repo is configured)
+      │   06 Template GitOps  ←  (independent; can run any time after repo is configured)
       │         │
       │         ▼
-      │   7.0 Network Profile
-      │         │  Requires sites (1.0) and templates (6.0)
+      │   07 Network Profile
+      │         │  Requires sites (01) and templates (06)
       │         │
-      └─────────┴────────────▶  9.0 Composite Deployment
-                                     Requires: provisioned devices (8.0)
-                                               templates in CatC (6.0)
-                                               profile bound to sites (7.0)
+      └─────────┴────────────▶  09 Composite Deployment
+                                     Requires: provisioned devices (08)
+                                               templates in CatC (06)
+                                               profile bound to sites (07)
 
-10.0 Backup My Configs  ←  (independent; can run at any point against SSH-reachable devices)
+10 Backup My Configs  ←  (independent; can run at any point against SSH-reachable devices)
+
+11 Reset  ←  (DESTRUCTIVE; undoes 09 → 01 in one run)
 ```
 
-**Deletion runs in reverse order** — 9.0 → 8.0 → 7.0 → 6.0 → 5.0 → 4.0 → 3.0 → 2.0 → 1.0 — to respect parent-child and dependency constraints.
+**Deletion runs in reverse order** — 09 → 08 → 07 → 06 → 05 → 04 → 03 → 02 → 01 — to respect parent-child and dependency constraints. `playbooks/11_reset.yml` does this in one run; see [docs/11-reset.md](docs/11-reset.md).

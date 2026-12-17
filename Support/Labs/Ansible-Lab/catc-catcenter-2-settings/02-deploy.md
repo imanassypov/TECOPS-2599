@@ -5,25 +5,26 @@
 [![Assign Settings and Credentials](https://img.youtube.com/vi/aJj658dfiws/0.jpg)](https://www.youtube.com/watch?v=aJj658dfiws)
 > 💡 Tip: Ctrl/Cmd + Click the thumbnail to open the video in a new tab.
 
-This section runs both playbooks (2.0 then 3.0) and walks through the verification screens.
+This section runs both playbooks (02 then 03) and walks through the verification screens.
 
 > All commands run on the Script Server (`ssh root@198.18.133.28`) with the `~/tecops-venv` activated.
 
-## Part A — Network Settings (2.0)
+## Part A — Network Settings (02)
 
-### Step 1 — Encrypt the Vault
+### Step 1 — Confirm the Shared Vault
+
+Both playbooks in this module reuse the shared vault you created in [Lab Setup](../catc-catcenter-0-orientation/04-labsetup.md#encrypt-in-place-workflow). There is nothing to copy or encrypt — change to the Ansible folder and confirm the vault is in place:
 
 ```bash
-cd ~/TECOPS-2599/Support/Resources/Ansible/2.0-Cisco-Catalyst-Center-Settings
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+head -1 group_vars/all/vault.yml
+# Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
 ### Step 2 — Run the Playbook
 
 ```bash
-ansible-playbook -i inventory.yml network_settings.yml \
-    --vault-password-file ~/.vault_pass
+ansible-playbook playbooks/02_network_settings.yml
 ```
 
 Expect tasks for *Authenticate*, *Resolve site UUIDs*, *Build settings payload*, *PUT settings per site*, and *Poll execution status*. The recap should report `failed=0`.
@@ -50,24 +51,19 @@ Expect tasks for *Authenticate*, *Resolve site UUIDs*, *Build settings payload*,
 
    ![Settings Verify 3b](../../images/ansible/settings/catc-Settings-Verify3b.png?raw=true)
 
-## Part B — Device Credentials (3.0)
+## Part B — Device Credentials (03)
 
-### Step 4 — Encrypt the Vault
+### Step 4 — Reuse the Shared Vault
 
-```bash
-cd ~/TECOPS-2599/Support/Resources/Ansible/3.0-Cisco-Catalyst-Center-Credentials
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass
-```
+No vault step is needed. `03_credentials.yml` reads the same `group_vars/all/vault.yml` as Part A — stay in `~/TECOPS-2599/Support/Resources/Ansible`.
 
 ### Step 5 — Run the Playbook
 
 ```bash
-ansible-playbook -i inventory.yml credentials.yml \
-    --vault-password-file ~/.vault_pass
+ansible-playbook playbooks/03_credentials.yml
 ```
 
-This run takes longer than 2.0 because it walks three credential types and assigns them to every site touched by `assign_credentials`. The Workflow Manager module batches its calls, so most tasks report `changed=true` once and `changed=false` on every subsequent run.
+This run takes longer than 02 because it walks three credential types and assigns them to every site touched by `assign_credentials`. The Workflow Manager module batches its calls, so most tasks report `changed=true` once and `changed=false` on every subsequent run.
 
 ### Step 6 — Verify in Catalyst Center
 

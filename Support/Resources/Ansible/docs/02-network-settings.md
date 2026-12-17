@@ -1,7 +1,8 @@
-# 2.0 — Cisco Catalyst Center: Network Settings Automation
+# 02 — Cisco Catalyst Center: Network Settings Automation
 
-> **Playbook:** `network_settings.yml`  
-> **Included tasks:** `tasks/apply_network_settings.yml`  
+> **Playbook:** [`playbooks/02_network_settings.yml`](../playbooks/02_network_settings.yml)  
+> **Role:** [`roles/network_settings/`](../roles/network_settings/) — `tasks/main.yml`, included `tasks/apply_network_settings.yml`  
+> **Shared role:** [`roles/catc_common/`](../roles/catc_common/) — loads and validates `settings.json`  
 > **Modules:** `cisco.catalystcenter.sites_info` (site ID resolution), `ansible.builtin.uri` (auth token + network settings + execution polling)  
 > **API Endpoints:**  
 > &nbsp;&nbsp;`POST /dna/system/api/v1/auth/token` — obtain short-lived JWT  
@@ -48,7 +49,7 @@
 
 This playbook applies **network infrastructure settings** (DNS, DHCP, NTP, SNMP, Syslog, AAA, banner) to individual sites in Cisco Catalyst Center.
 
-Device credentials (CLI, SNMPv2c, NETCONF) are managed by [3.0 — Cisco Catalyst Center: Credentials](../3.0-Cisco-Catalyst-Center-Credentials/README.md) — run that playbook after this one.
+Device credentials (CLI, SNMPv2c, NETCONF) are managed by [03 — Cisco Catalyst Center: Credentials](03-credentials.md) — run that playbook after this one.
 
 This operation is fully idempotent. If settings already match the desired state in CatC, the PUT will return `status: SUCCESS` with no changes applied.
 
@@ -56,7 +57,7 @@ This operation is fully idempotent. If settings already match the desired state 
 
 | Action | Mechanism |
 |--------|-----------|
-| Resolves all site paths → UUID map | `cisco.catalystcenter.sites_info` (Phase A — same pattern as playbook 1.0) |
+| Resolves all site paths → UUID map | `cisco.catalystcenter.sites_info` (Phase A — same pattern as stage 01) |
 | Applies DNS, DHCP, NTP, SNMP, Syslog, Banner, AAA per site | `ansible.builtin.uri` → `PUT /dna/intent/api/v1/network/{siteId}` (NCND01243 bypass) |
 
 ## API Endpoints and Modules Summary
@@ -87,15 +88,15 @@ This operation is fully idempotent. If settings already match the desired state 
 
 The diagram below shows every decision point and state transition from startup to completion:
 
-![Logical Flow](DIAGRAMS/logical-flow.png)
+![Logical Flow](diagrams/02-network-settings-logical-flow.png)
 
-> Source: [`DIAGRAMS/logical-flow.mmd`](DIAGRAMS/logical-flow.mmd) — re-render with `mmdc -i DIAGRAMS/logical-flow.mmd -o DIAGRAMS/logical-flow.png --scale 3`
+> Source: [`diagrams/02-network-settings-logical-flow.mmd`](diagrams/02-network-settings-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/02-network-settings-logical-flow.mmd -o diagrams/02-network-settings-logical-flow.png --scale 3`
 
 ### Playbook ordering dependency
 
-This playbook must run **after** [1.0 — Site Hierarchy](../1.0-Cisco-Catalyst-Center-Site-Hierarchy/README.md). The site paths referenced in `settings.json` must already exist in CatC before network settings can be applied to them.
+This playbook must run **after** [01 — Site Hierarchy](01-site-hierarchy.md). The site paths referenced in `settings.json` must already exist in CatC before network settings can be applied to them.
 
-Device credentials are configured in [3.0 — Cisco Catalyst Center: Credentials](../3.0-Cisco-Catalyst-Center-Credentials/README.md), which should run after this playbook.
+Device credentials are configured in [03 — Cisco Catalyst Center: Credentials](03-credentials.md), which should run after this playbook. [`playbooks/00_site_deploy.yml`](../playbooks/00_site_deploy.yml) runs stages 01–09 in this order.
 
 ---
 
@@ -149,28 +150,43 @@ The `PUT /dna/intent/api/v1/network/{siteId}` endpoint accepts a composite setti
 | `cisco.catalystcenter` collection | 2.1.3 |
 | `ansible.utils` collection | >= 2.11.0 (required by action plugins) |
 | Cisco Catalyst Center | >= 2.3.7.6 |
-| Site hierarchy | Must exist (run 1.0 first) |
+| Site hierarchy | Must exist (run stage 01 first) |
 
 ---
 
 ## Directory Structure
 
+Stage 02 files inside the shared Ansible project:
+
 ```
-2.0-Cisco-Catalyst-Center-Settings/
-├── ansible.cfg                 # Ansible defaults (inventory path)
-├── inventory.yml               # CatC connection (catc_*) + input file path
-├── network_settings.yml        # Main playbook
-├── tasks/
-│   └── apply_network_settings.yml  # Per-site validate + PUT (NCND01243 bypass)
-├── vault.yml                   # Ansible Vault encrypted credentials (git-ignored)
-├── vault.yml.example           # Plain-text credential template
-├── .vault_pass                 # Vault password file (git-ignored, chmod 600)
-├── requirements.txt            # Python pip dependencies
-├── requirements.yml            # Ansible Galaxy collection dependencies
-└── DIAGRAMS/
-    ├── logical-flow.mmd        # Mermaid source — re-render with mmdc
-    └── logical-flow.png        # Rendered flowchart (referenced by README)
+Support/Resources/Ansible/
+├── ansible.cfg                 # Shared: inventory, roles_path, vault_password_file=~/.vault_pass
+├── inventory.yml               # Shared: CatC connection (catc_*) + input file path
+├── requirements.txt            # Shared Python pip dependencies
+├── requirements.yml            # Shared Ansible Galaxy collection dependencies
+├── group_vars/
+│   └── all/
+│       ├── vault.yml           # Shared Ansible Vault encrypted credentials (git-ignored)
+│       └── vault.yml.example   # Plain-text credential template
+├── playbooks/
+│   └── 02_network_settings.yml # Playbook: module_defaults + roles
+├── roles/
+│   ├── catc_common/            # Shared: resolve, load and validate settings.json (Step 1)
+│   │   └── tasks/
+│   │       ├── main.yml
+│   │       └── load_settings.yml
+│   └── network_settings/
+│       └── tasks/
+│           ├── main.yml                    # Steps 2–6
+│           └── apply_network_settings.yml  # Per-site validate + PUT (NCND01243 bypass)
+└── docs/
+    ├── 02-network-settings.md  # This file
+    └── diagrams/
+        ├── 02-network-settings-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        └── 02-network-settings-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
+
+Links: [ansible.cfg](../ansible.cfg) · [inventory.yml](../inventory.yml) · [vault.yml.example](../group_vars/all/vault.yml.example) · [requirements.txt](../requirements.txt) · [requirements.yml](../requirements.yml) · [02_network_settings.yml](../playbooks/02_network_settings.yml) · [catc_common/tasks/load_settings.yml](../roles/catc_common/tasks/load_settings.yml) · [network_settings/tasks/main.yml](../roles/network_settings/tasks/main.yml) · [network_settings/tasks/apply_network_settings.yml](../roles/network_settings/tasks/apply_network_settings.yml)
 
 The playbook reads from the shared `settings.json` in the project tree:
 
@@ -185,10 +201,18 @@ Projects/
 
 ## Installation
 
+Run from the Ansible root (one shared requirements file each):
+
 ```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
 pip install -r requirements.txt
 ansible-galaxy collection install -r requirements.yml
-echo 'your_vault_password' > .vault_pass && chmod 600 .vault_pass
+```
+
+ansible.cfg reads the vault password from `~/.vault_pass`. If it does not exist yet:
+
+```bash
+echo 'YourVaultPassword' > ~/.vault_pass && chmod 600 ~/.vault_pass
 ```
 
 ---
@@ -197,7 +221,7 @@ echo 'your_vault_password' > .vault_pass && chmod 600 .vault_pass
 
 ### Inventory
 
-**File:** `inventory.yml`
+**File:** [`inventory.yml`](../inventory.yml) (shared by every playbook; excerpt of host `catalyst_center`)
 
 ```yaml
 all:
@@ -213,7 +237,7 @@ all:
       catc_verify:  false
       catc_debug:   false
 
-      settings_json_path: "../../../../Projects/BGP_EVPN/Settings/settings.json"
+      settings_json_path: "../../../Projects/BGP_EVPN/Settings/settings.json"
 ```
 
 | Variable | Purpose |
@@ -223,18 +247,23 @@ all:
 | `catc_version` | SDK version string — must be ≤ appliance version |
 | `catc_verify` | SSL certificate verification (`false` for self-signed certs) |
 | `catc_debug` | Enable verbose `catalystcentersdk` tracing |
-| `settings_json_path` | Path to the `settings.json` input file (relative or absolute) |
+| `settings_json_path` | Path to the `settings.json` input file (absolute, or relative to `Support/Resources/Ansible`; resolved by the `catc_common` role) |
 
 > **Note:** `cisco.catalystcenter` does not support `dnac_log` / `dnac_log_level`. Set `catc_debug: true` for SDK-level tracing.
 
 ### Vault (Credentials)
 
+All playbooks share one vault, `group_vars/all/vault.yml`, which Ansible loads automatically. Set it up once (skip this if you already created it for another stage):
+
 ```bash
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file .vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# edit the placeholder values
+ansible-vault encrypt group_vars/all/vault.yml
+head -1 group_vars/all/vault.yml   # Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
-`vault.yml.example`:
+Keys used by this stage (from [`group_vars/all/vault.yml.example`](../group_vars/all/vault.yml.example)):
 
 ```yaml
 catc_username: "admin"
@@ -345,7 +374,7 @@ All fields use **snake_case names** matching `settings.json`.
 
 > Fields are mapped to camelCase before submission to `PUT /dna/intent/api/v1/network/{siteId}` (see [Step 4](#step-4-build-v1-network-settings-payload) for the full mapping). Any top-level key whose value is `null` is omitted from the payload so CatC leaves that setting untouched.
 
-> **Note:** The `device_credentials` and `assign_credentials` keys that appear in `settings.json` are consumed by [3.0 — Credentials](../3.0-Cisco-Catalyst-Center-Credentials/README.md) — they are **not** read by this playbook.
+> **Note:** The `device_credentials` and `assign_credentials` keys that appear in `settings.json` are consumed by [03 — Credentials](03-credentials.md) — they are **not** read by this playbook.
 
 ### Full Example
 
@@ -390,7 +419,7 @@ All fields use **snake_case names** matching `settings.json`.
 }
 ```
 
-> The `device_credentials` and `assign_credentials` keys that appear in the real `settings.json` are shown in the [3.0 — Credentials README](../3.0-Cisco-Catalyst-Center-Credentials/README.md).
+> The `device_credentials` and `assign_credentials` keys that appear in the real `settings.json` are shown in the [03 — Credentials doc](03-credentials.md).
 
 ---
 
@@ -398,7 +427,7 @@ All fields use **snake_case names** matching `settings.json`.
 
 ### Step 1: Load and Validate Input Data
 
-The path is resolved to absolute, then `lookup('file', _resolved_json_path) | from_json` reads and parses the JSON in one step. An `assert` task validates the shape before any processing begins.
+The shared `catc_common` role runs first (see [`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It resolves the path to absolute (relative paths from `Support/Resources/Ansible`), then `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. An `assert` task validates the shape before any processing begins. Steps 2–6 run in the `network_settings` role.
 
 ### Step 2: Derive Site Names
 
@@ -434,10 +463,10 @@ Output site_names[0]: "Global/PODS/POD 0/Building P0"
 ### Step 3: Authenticate and Resolve Site IDs
 
 **Step 3a — Auth token (for raw URI PUT only):**
-`POST /dna/system/api/v1/auth/token` using the vault credentials (Basic Auth). The token is stored in `_catc_token` with `no_log: true`. It is used exclusively by the raw URI in `tasks/apply_network_settings.yml`. All `cisco.catalystcenter` module calls authenticate via the `module_defaults` block instead.
+`POST /dna/system/api/v1/auth/token` using the vault credentials (Basic Auth). The token is stored in `_catc_token` with `no_log: true`. It is used exclusively by the raw URI in `roles/network_settings/tasks/apply_network_settings.yml`. All `cisco.catalystcenter` module calls authenticate via the `module_defaults` block in the playbook instead.
 
 **Step 3b — Site ID map via `cisco.catalystcenter.sites_info` (Phase A):**
-`cisco.catalystcenter.sites_info` is called without a name filter to return all sites — identical to the Phase A pattern used by playbook 1.0. The response key is `catalyst_response.response[]` (note: `catalyst_response`, not `catalystcenter_response`) and the hierarchy attribute is `nameHierarchy` (not `siteNameHierarchy`). Sites without a `nameHierarchy` key (i.e. the Global root) are filtered out before building the map. A Jinja2 `dict()` + `zip()` expression builds the map:
+`cisco.catalystcenter.sites_info` is called without a name filter to return all sites — identical to the Phase A pattern used by stage 01. The response key is `catalyst_response.response[]` (note: `catalyst_response`, not `catalystcenter_response`) and the hierarchy attribute is `nameHierarchy` (not `siteNameHierarchy`). Sites without a `nameHierarchy` key (i.e. the Global root) are filtered out before building the map. A Jinja2 `dict()` + `zip()` expression builds the map:
 
 ```jinja2
 {%- set sites = _all_sites_info.catalyst_response.response | default([]) -%}
@@ -524,7 +553,7 @@ The site UUID resolved in Step 3 is embedded as `site_id` alongside the payload 
 
 ### Step 5: Apply Network Settings via include_tasks
 
-`include_tasks: tasks/apply_network_settings.yml` is used with a loop over `network_settings_list` instead of a plain `loop:` on an inline task file. This mirrors the 1.0 pattern in `tasks/create_or_update_site.yml` — `set_fact` inside `include_tasks` takes effect between iterations, unlike `set_fact` inside a plain `loop:`.
+`include_tasks: apply_network_settings.yml` (in [`roles/network_settings/tasks/`](../roles/network_settings/tasks/)) is used with a loop over `network_settings_list` instead of a plain `loop:` on an inline task file. This mirrors the stage 01 pattern in `roles/site_hierarchy/tasks/create_or_update_site.yml` — `set_fact` inside `include_tasks` takes effect between iterations, unlike `set_fact` inside a plain `loop:`.
 
 Each call to `apply_network_settings.yml`:
 1. Asserts the site UUID is non-empty (fast-fail if site path not found in Phase A)
@@ -536,8 +565,8 @@ Each call to `apply_network_settings.yml`:
 > **Why polling is required:** `PUT /dna/intent/api/v1/network/{siteId}` responds `202 Accepted` immediately and schedules a background Rhino scripted task. Without polling `executionStatusUrl`, a playbook run always appears successful even when CatC's background task fails — resulting in no visible change in the UI and no Ansible error. The polling step transforms this silent failure into an explicit, actionable error.
 
 ```yaml
-- name: "Apply network settings  | {{ site_config.site_name }}"
-  include_tasks: tasks/apply_network_settings.yml
+- name: Apply network settings per site
+  ansible.builtin.include_tasks: apply_network_settings.yml
   loop: "{{ network_settings_list }}"
   loop_control:
     loop_var: site_config
@@ -550,7 +579,7 @@ Using `ansible.builtin.uri` gives complete control over the request body — onl
 
 ```yaml
 - name: Network settings applied
-  debug:
+  ansible.builtin.debug:
     msg:
       - "Network settings applied successfully"
       - "Sites configured: {{ network_settings_list | map(attribute='site_name') | list | join(', ') }}"
@@ -580,23 +609,30 @@ settings.json
 ```
 
 > `device_credentials` and `assign_credentials` keys in `settings.json` are read by
-> [3.0 — Credentials](../3.0-Cisco-Catalyst-Center-Credentials/README.md), not this playbook.
+> [03 — Credentials](03-credentials.md), not this playbook.
 
 ---
 
 ## Running the Playbook
 
+Run every command from the Ansible root. `ansible.cfg` supplies the inventory and the vault password file.
+
+```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
+
 ### Apply settings from the default path
 
 ```bash
-ansible-playbook network_settings.yml --vault-password-file .vault_pass
+ansible-playbook playbooks/02_network_settings.yml
 ```
 
 ### Override the input file at runtime
 
+A relative path is resolved from `Support/Resources/Ansible`.
+
 ```bash
-ansible-playbook network_settings.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/02_network_settings.yml \
   -e settings_json_path=/absolute/path/to/settings.json
 ```
 
@@ -605,7 +641,7 @@ ansible-playbook network_settings.yml \
 Set `catc_debug: true` in `inventory.yml`, or override at runtime:
 
 ```bash
-ansible-playbook network_settings.yml --vault-password-file .vault_pass -e catc_debug=true
+ansible-playbook playbooks/02_network_settings.yml -e catc_debug=true
 ```
 
 ---
@@ -616,8 +652,8 @@ Set `catc_debug: true` in `inventory.yml` (or pass `-e catc_debug=true` at runti
 
 | Debug Task | Shows |
 |-----------|-------|
-| `DEBUG \| Resolved JSON path` | The absolute path resolved from `settings_json_path` |
-| `DEBUG \| settings_data (raw JSON)` | Full parsed JSON input |
+| `DEBUG \| Resolved settings JSON path` (catc_common) | The absolute path resolved from `settings_json_path` |
+| `DEBUG \| settings_data (raw JSON)` (catc_common) | Full parsed JSON input |
 | `DEBUG \| Site names derived from settings.json` | The `site_names` list |
 | `DEBUG \| _all_sites_info (raw)` | Full `sites_info` module response |
 | `DEBUG \| Site name-to-ID map` | The `_site_id_map` dict (siteNameHierarchy → UUID) |
@@ -632,35 +668,35 @@ Set `catc_debug: true` in `inventory.yml` (or pass `-e catc_debug=true` at runti
 ## Expected Output
 
 ```
-TASK [Validate that project key exists in input data] **************************
-ok: [catalyst_center] => { "msg": "Input data loaded — 1 entries found." }
+TASK [catc_common : Validate that project key exists in settings data] *********
+ok: [catalyst_center] => { "msg": "Settings data loaded — 1 entries found." }
 
-TASK [Validate network settings list is non-empty] *****************************
+TASK [network_settings : Validate network settings list is non-empty] **********
 ok: [catalyst_center] => { "msg": "1 site(s) have settings to apply." }
 
-TASK [Authenticate with Catalyst Center] ***************************************
+TASK [network_settings : Authenticate with Catalyst Center] ********************
 ok: [catalyst_center]
 
-TASK [Phase A — Fetch all sites from Catalyst Center] **************************
+TASK [network_settings : Phase A — Fetch all sites from Catalyst Center] *******
 ok: [catalyst_center]
 
-TASK [Validate site ID resolved  | Global/PODS/POD 0/Building P0/Floor 1] ******
+TASK [network_settings : Validate site ID resolved  | Global/PODS/POD 0/Building P0/Floor 1] ***
 ok: [catalyst_center] => { "msg": "Site ID resolved: 5b689937-..." }
 
-TASK [Apply network settings  | Global/PODS/POD 0/Building P0/Floor 1] *********
+TASK [network_settings : Apply network settings  | Global/PODS/POD 0/Building P0/Floor 1] ***
 ok: [catalyst_center]
 
-TASK [Extract execution status URL  | Global/PODS/POD 0/Building P0/Floor 1] ***
+TASK [network_settings : Extract execution status URL  | Global/PODS/POD 0/Building P0/Floor 1] ***
 ok: [catalyst_center]
 
-TASK [Poll execution status  | Global/PODS/POD 0/Building P0/Floor 1] **********
+TASK [network_settings : Poll execution status  | Global/PODS/POD 0/Building P0/Floor 1] ***
 FAILED - RETRYING: (12 retries left).
 ok: [catalyst_center]
 
-TASK [Assert execution succeeded  | Global/PODS/POD 0/Building P0/Floor 1] *****
+TASK [network_settings : Assert execution succeeded  | Global/PODS/POD 0/Building P0/Floor 1] ***
 ok: [catalyst_center] => { "msg": "Network settings successfully applied for 'Global/PODS/POD 0/Building P0/Floor 1'." }
 
-TASK [Network settings applied] ************************************************
+TASK [network_settings : Network settings applied] *****************************
 ok: [catalyst_center] => {
     "msg": [
         "Network settings applied successfully",
@@ -680,10 +716,10 @@ catalyst_center : ok=27  changed=0  unreachable=0  failed=0  skipped=0
 
 | Symptom | Likely Cause | Resolution |
 |---------|-------------|------------|
-| Settings submitted but no change visible in CatC UI; playbook reports success | `PUT /dna/intent/api/v1/network/{siteId}` returned 202 but the background Rhino task failed silently — without polling `executionStatusUrl` there is no signal | Ensure the execution status polling + assert step is present in `tasks/apply_network_settings.yml`; run with `catc_debug=true` to see the `bapiError` detail |
+| Settings submitted but no change visible in CatC UI; playbook reports success | `PUT /dna/intent/api/v1/network/{siteId}` returned 202 but the background Rhino task failed silently — without polling `executionStatusUrl` there is no signal | Ensure the execution status polling + assert step is present in `roles/network_settings/tasks/apply_network_settings.yml`; run with `catc_debug=true` to see the `bapiError` detail |
 | `Assert execution succeeded` fails with `bapiError: TypeError: inputData.value[i].retainExistingBanner.toLowerCase is not a function` | `retainExistingBanner` was sent as a JSON boolean instead of the string `"false"` | Ensure `\| string \| lower` is applied to `retain_existing_banner` in the payload builder |
 | `Assert execution succeeded` fails with `bapiError: TypeError: Cannot read property "length" from undefined` | `snmpServer` or `syslogServer` was sent without an `ipAddresses` key; CatC's script calls `.ipAddresses.length` unconditionally | Ensure the payload builder initialises both with `{'ipAddresses': []}` before adding optional fields |
-| `Site not found` | Site path does not exist in CatC | Run playbook 1.0 first to create the hierarchy |
+| `Site not found` | Site path does not exist in CatC | Run stage 01 ([`playbooks/01_site_hierarchy.yml`](../playbooks/01_site_hierarchy.yml)) first to create the hierarchy |
 | `null value for required field` | A settings sub-key has `null` where CatC expects a value | Remove the key entirely from the JSON (null filtering only removes top-level keys) |
 | `AAA shared_secret missing` | `client_and_endpoint_aaa` block has no `shared_secret` | Add `shared_secret` to the `client_and_endpoint_aaa` block |
 | `NCND01243: sharedSecret cannot be different` | Using `network_settings_workflow_manager` which routes through `PUT /v1/sites/{id}/aaaSettings` — that endpoint cross-checks `clientAndEndpoint_aaa.sharedSecret` against the legacy `aaa.network.server.*` placeholder at Global | Switch to `PUT /dna/intent/api/v1/network/{siteId}` (this playbook already does this) and set `network_aaa: null` in `settings.json` |

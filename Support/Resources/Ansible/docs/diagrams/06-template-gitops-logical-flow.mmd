@@ -11,7 +11,7 @@ flowchart TD
 
     VB["Pre-flight: Verify branch exists\nGET /repos/{slug}/branches/{branch}\nExpect HTTP 200"]
     VB --> VD{Branch\nexists?}
-    VD -->|404| FAIL_BRANCH([Fail: branch not found\nCheck git_branch in inventory])
+    VD -->|404| FAIL_BRANCH([Fail: branch not found\nCheck git_branch in role defaults or inventory])
     VD -->|200 OK| B
 
     B["Fetch repository file tree\nGET /repos/{slug}/git/trees/{branch}?recursive=1\nreturns flat list of all blob paths"]
@@ -44,7 +44,7 @@ flowchart TD
     L(["Stage 4 — For each template\nin sorted_template_files[]\n(20 templates total)"])
     L --> M
 
-    M["process-template.yml\nReplace TEMPLATE_PROJECT_NAME → projectName\nWrap diff in Jinja comments if include_diff_header\nBuild configuration_templates config entry:\n  template_name, project_name, language=JINJA\n  template_content, template_description=git commit info\n  device_types, software_type/variant\n  failure_policy=ABORT_TARGET_ON_ERROR"]
+    M["process_template.yml\nReplace TEMPLATE_PROJECT_NAME → projectName\nWrap diff in Jinja comments if include_diff_header\nBuild configuration_templates config entry:\n  template_name, project_name, language=JINJA\n  template_content, template_description=git commit info\n  device_types, software_type/variant\n  failure_policy=ABORT_TARGET_ON_ERROR"]
     M --> N{More\ntemplates?}
     N -->|Yes| L
     N -->|No| O
@@ -56,7 +56,7 @@ flowchart TD
     P(["Stage 4 — For each composite\nin enriched_composite_files[]\n(1 composite: BGP-EVPN-BUILD.yml)"])
     P --> R
 
-    R["process-composite.yml\nParse .yml content as YAML\nResolve composite name (.yml → .j2)\nBuild containing_templates_list[]\n  9 members in order:\n  FABRIC-VRF → FABRIC-LOOPBACKS → FABRIC-L3OUT\n  → FABRIC-NVE → FABRIC-MCAST → FABRIC-EVPN\n  → FABRIC-OVERLAY → FABRIC-CLIENT-PORTS\n  → FABRIC-NAC\nBuild composite config entry (composite: true)\nReset containing_templates_list = []"]
+    R["process_composite.yml\nParse .yml content as YAML\nResolve composite name (.yml → .j2)\nBuild containing_templates_list[]\n  9 members in order:\n  FABRIC-VRF → FABRIC-LOOPBACKS → FABRIC-L3OUT\n  → FABRIC-NVE → FABRIC-MCAST → FABRIC-EVPN\n  → FABRIC-OVERLAY → FABRIC-CLIENT-PORTS\n  → FABRIC-NAC\nBuild composite config entry (composite: true)\nReset containing_templates_list = []"]
     R --> S{More\ncomposites?}
     S -->|Yes| P
     S -->|No| Q

@@ -7,19 +7,20 @@
 
 > All commands run on the Script Server (`ssh root@198.18.133.28`) with the `~/tecops-venv` activated.
 
-## Step 1 — Encrypt the Vault
+## Step 1 — Confirm the Shared Vault
+
+The playbook reuses the shared vault you created in [Lab Setup](../catc-catcenter-0-orientation/04-labsetup.md#encrypt-in-place-workflow). There is nothing to copy or encrypt — change to the Ansible folder and confirm the vault is in place:
 
 ```bash
-cd ~/TECOPS-2599/Support/Resources/Ansible/7.0-Cisco-Catalyst-Center-Network-Profile
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+head -1 group_vars/all/vault.yml
+# Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
 ## Step 2 — Run the Playbook
 
 ```bash
-ansible-playbook -i inventory.yml network_profile.yml \
-    --vault-password-file ~/.vault_pass
+ansible-playbook playbooks/07_network_profile.yml
 ```
 
 The recap should report `failed=0`. On the first run expect one `changed=true` task per profile defined in `settings.json`; on subsequent runs the same task reports `changed=false`.

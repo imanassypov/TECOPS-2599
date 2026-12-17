@@ -7,21 +7,22 @@
 
 > All commands run on the Script Server (`ssh root@198.18.133.28`) with the `~/tecops-venv` activated.
 
-## Part A — Device Discovery (4.0)
+## Part A — Device Discovery (04)
 
-### Step 1 — Encrypt the Vault
+### Step 1 — Confirm the Shared Vault
+
+Both playbooks in this module reuse the shared vault you created in [Lab Setup](../catc-catcenter-0-orientation/04-labsetup.md#encrypt-in-place-workflow). There is nothing to copy or encrypt — change to the Ansible folder and confirm the vault is in place:
 
 ```bash
-cd ~/TECOPS-2599/Support/Resources/Ansible/4.0-Cisco-Catalyst-Center-Device-Discovery
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+head -1 group_vars/all/vault.yml
+# Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
 ### Step 2 — Run the Playbook
 
 ```bash
-ansible-playbook -i inventory.yml device_discovery.yml \
-    --vault-password-file ~/.vault_pass
+ansible-playbook playbooks/04_device_discovery.yml
 ```
 
 Discovery jobs are submitted asynchronously to Catalyst Center. The Workflow Manager module polls each job to completion before returning, so a successful `PLAY RECAP` means every IP in `device_list` has been processed (reachable + authenticated, or marked unreachable with a reason).
@@ -41,21 +42,16 @@ Discovery jobs are submitted asynchronously to Catalyst Center. The Workflow Man
 
    At this point all devices are sitting under `Global` — that is correct; Part B places them.
 
-## Part B — Assign To Site (5.0)
+## Part B — Assign To Site (05)
 
-### Step 4 — Encrypt the Vault
+### Step 4 — Reuse the Shared Vault
 
-```bash
-cd ~/TECOPS-2599/Support/Resources/Ansible/5.0-Cisco-Catalyst-Center-Assign-To-Site
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass
-```
+No vault step is needed. `05_assign_to_site.yml` reads the same `group_vars/all/vault.yml` as Part A — stay in `~/TECOPS-2599/Support/Resources/Ansible`.
 
 ### Step 5 — Run the Playbook
 
 ```bash
-ansible-playbook -i inventory.yml assign_to_site.yml \
-    --vault-password-file ~/.vault_pass
+ansible-playbook playbooks/05_assign_to_site.yml
 ```
 
 The recap shows one *changed* result per site that needed devices moved into it. Re-running produces `changed=0`.

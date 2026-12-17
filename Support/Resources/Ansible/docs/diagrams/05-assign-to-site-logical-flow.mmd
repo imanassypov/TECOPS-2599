@@ -16,7 +16,7 @@ flowchart TD
 
     F["Step 3 - Resolve site UUID<br/>site_info module<br/>query by reconstructed site path<br/>returns site ID"]
     F --> G{site UUID<br/>resolved?}
-    G -->|No| FAIL_C([Fail: site not found<br/>in CatC — run 1.0 first])
+    G -->|No| FAIL_C([Fail: site not found<br/>in CatC — run 01 first])
     G -->|Yes| H
 
     H["Step 4 - Assign devices to site<br/>assign_device_to_site<br/>siteId = resolved UUID<br/>device list = [{ip: '...'}, ...]<br/>moves devices from Global to target site"]

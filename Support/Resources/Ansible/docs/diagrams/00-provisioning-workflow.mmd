@@ -1,42 +1,42 @@
 flowchart TD
     %% ── Input Sources ──────────────────────────────────────────────────────
-    SJ[("settings.json\n(per-playbook)")]:::source
+    SJ[("settings.json\n(shared, loaded by catc_common)")]:::source
     GH[("GitHub Repo\nimanassypov/CatalystCenter-BGP-EVPN-VXLAN\nbranch: main")]:::source
 
-    %% ── Playbook 1.0 ───────────────────────────────────────────────────────
-    P1["1.0 — Site Hierarchy\nsite_hierarchy.yml"]:::infra
+    %% ── Playbook 01 ───────────────────────────────────────────────────────
+    P1["01 — Site Hierarchy\n01_site_hierarchy.yml"]:::infra
     R1(["CatC Site Hierarchy\nAreas / Buildings / Floors"]):::resource
 
-    %% ── Playbook 2.0 ───────────────────────────────────────────────────────
-    P2["2.0 — Network Settings\nnetwork_settings.yml"]:::infra
+    %% ── Playbook 02 ───────────────────────────────────────────────────────
+    P2["02 — Network Settings\n02_network_settings.yml"]:::infra
     R2(["CatC Network Settings\nDNS · NTP · Syslog · SNMP · AAA"]):::resource
 
-    %% ── Playbook 3.0 ───────────────────────────────────────────────────────
-    P3["3.0 — Device Credentials\ncredentials.yml"]:::infra
+    %% ── Playbook 03 ───────────────────────────────────────────────────────
+    P3["03 — Device Credentials\n03_credentials.yml"]:::infra
     R3(["CatC Global Credentials\nCLI · SNMP v2c RO/RW · NETCONF"]):::resource
 
-    %% ── Playbook 4.0 ───────────────────────────────────────────────────────
-    P4["4.0 — Device Discovery\ndevice_discovery.yml"]:::infra
+    %% ── Playbook 04 ───────────────────────────────────────────────────────
+    P4["04 — Device Discovery\n04_device_discovery.yml"]:::infra
     R4(["CatC Device Inventory\n6 × managed devices"]):::resource
 
-    %% ── Playbook 5.0 ───────────────────────────────────────────────────────
-    P5["5.0 — Assign to Site\nassign_to_site.yml"]:::infra
+    %% ── Playbook 05 ───────────────────────────────────────────────────────
+    P5["05 — Assign to Site\n05_assign_to_site.yml"]:::infra
     R5(["Devices → Site\nGlobal/PODS/POD0/Building P0/Floor 1"]):::resource
 
-    %% ── Playbook 6.0 ───────────────────────────────────────────────────────
-    P6["6.0 — Template GitOps\nansible-git-catc.yml"]:::gitops
+    %% ── Playbook 06 ───────────────────────────────────────────────────────
+    P6["06 — Template GitOps\n06_sync_templates.yml"]:::gitops
     R6(["CatC Template Project\nBuilding P0\n19 member + 1 composite template"]):::resource
 
-    %% ── Playbook 7.0 ───────────────────────────────────────────────────────
-    P7["7.0 — Network Profile\nnetwork_profile.yml"]:::infra
+    %% ── Playbook 07 ───────────────────────────────────────────────────────
+    P7["07 — Network Profile\n07_network_profile.yml"]:::infra
     R7(["CatC Network Profile\nBGP-EVPN-Switching\nBound to site · Day-N templates attached"]):::resource
 
-    %% ── Playbook 8.0 ───────────────────────────────────────────────────────
-    P_prov["8.0 — Provision Devices\nprovision_devices.yml"]:::deploy
+    %% ── Playbook 08 ───────────────────────────────────────────────────────
+    P_prov["08 — Provision Devices\n08_provision_devices.yml"]:::deploy
     R_prov(["CatC Provisioned State\nSite settings pushed · SDA record created\n6 fabric nodes provisioned"]):::resource
 
-    %% ── Playbook 9.0 ───────────────────────────────────────────────────────
-    P8["9.0 — Deploy Composite\ndeploy_composite_template.yml"]:::deploy
+    %% ── Playbook 09 ───────────────────────────────────────────────────────
+    P8["09 — Deploy Composite\n09_deploy_composite_template.yml"]:::deploy
     FINAL(["✓ Day-N Config Applied\nAll 6 fabric nodes\nBGP EVPN · VRF · Loopbacks\nL3OUT · NVE · NAC · Overlay"]):::done
 
     %% ── Must-run-before annotations ────────────────────────────────────────

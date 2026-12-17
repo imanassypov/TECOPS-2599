@@ -31,7 +31,7 @@ Cisco publishes two Ansible collections that wrap the Catalyst Center Intent API
 
 Together with `ansible.builtin.uri` for the handful of operations not yet covered by a module, these collections are sufficient to automate the entire Day-0 → Day-N lifecycle of a Catalyst Center managed network. Every playbook in this lab is **data-driven** — it reads the shared [`settings.json`](../../Projects/BGP_EVPN/Settings/settings.json) intent file and makes Catalyst Center match.
 
-> Reference: [Support/Resources/Ansible](../Resources/Ansible/README.md) — full as-built documentation for every playbook used in this lab.
+> Reference: [Support/Resources/Ansible](../../Resources/Ansible/README.md) — full as-built documentation for every playbook used in this lab.
 
 ## General Information
 
@@ -54,7 +54,7 @@ The use cases we will cover are the following — links open the first section o
 6. [**Network Profile**](./catc-catcenter-5-networkprofiles/01-intro.md)
 7. [**Provisioning Devices**](./catc-catcenter-6-provisioning/01-intro.md)
 
-> A companion playbook — [10.0 Backup My Configs](../Resources/Ansible/10.0-Backup-My-Configs/README.md) — archives running configurations from all IOS-XE and NX-OS devices via SSH. It is not part of the seven lab modules but is recommended as a periodic operational task.
+> A companion playbook — [10 Backup My Configs](../../Resources/Ansible/docs/10-backup-configs.md) (`playbooks/10_backup_configs.yml`) — archives running configurations from all IOS-XE and NX-OS devices via SSH. It is not part of the seven lab modules but is recommended as a periodic operational task.
 
 ## Preparation Notes
 
@@ -158,7 +158,7 @@ Google Chrome is the optimal browser when working in the Catalyst Center UI.
 
 #### Ansible
 
-Ansible itself does **not** need to be installed on your laptop. The orientation module installs it on the DCLOUD Script Server via the bundled [`install-ansible.sh`](../Resources/Ansible/install-ansible.sh) script. If you want to inspect the playbook source locally, any text editor (VS Code recommended) works.
+Ansible itself does **not** need to be installed on your laptop. The orientation module installs it on the DCLOUD Script Server via the bundled [`install-ansible.sh`](../../Resources/Ansible/install-ansible.sh) script. If you want to inspect the playbook source locally, any text editor (VS Code recommended) works.
 
 </details>
 

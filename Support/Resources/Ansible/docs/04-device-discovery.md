@@ -1,6 +1,8 @@
-# 4.0 — Cisco Catalyst Center: Device Discovery Automation
+# 04 — Cisco Catalyst Center: Device Discovery Automation
 
-> **Playbook:** `device_discovery.yml`  
+> **Playbook:** [`playbooks/04_device_discovery.yml`](../playbooks/04_device_discovery.yml)  
+> **Role:** [`roles/device_discovery/`](../roles/device_discovery/) — `tasks/main.yml`  
+> **Shared role:** [`roles/catc_common/`](../roles/catc_common/) — loads and validates `settings.json`  
 > **Module:** `cisco.dnac.discovery_workflow_manager`  
 > **Minimum Catalyst Center version:** 2.3.7.6  
 > **Minimum Ansible version:** 2.15  
@@ -42,7 +44,7 @@
 
 This playbook automates **device discovery** in Cisco Catalyst Center. It reads the shared `settings.json` file, extracts every project entry that has a `device_list` (a comma-separated list of management IP addresses), and submits one **MULTI RANGE** discovery job per entry to Catalyst Center.
 
-Catalyst Center's discovery engine then attempts to reach each IP using SSH, validates credentials against the configured global credential set (created by playbook 3.0), and adds the reachable devices to the device inventory.
+Catalyst Center's discovery engine then attempts to reach each IP using SSH, validates credentials against the configured global credential set (created by stage 03), and adds the reachable devices to the device inventory.
 
 ### What it does
 
@@ -71,26 +73,28 @@ Catalyst Center's discovery engine then attempts to reach each IP using SSH, val
 ### Notes
 
 - This playbook does not call uri directly; all CatC API interaction is encapsulated in the cisco.dnac module.
-- Device onboarding results depend on credentials already configured in step 3.0.
+- Device onboarding results depend on credentials already configured in stage 03.
 
 
 ### Logical Flow
 
 The diagram below shows every decision point and state transition from startup to completion:
 
-![Logical Flow](DIAGRAMS/logical-flow.png)
+![Logical Flow](diagrams/04-device-discovery-logical-flow.png)
 
-> Source: [`DIAGRAMS/logical-flow.mmd`](DIAGRAMS/logical-flow.mmd) — re-render with `mmdc -i DIAGRAMS/logical-flow.mmd -o DIAGRAMS/logical-flow.png --scale 3`
+> Source: [`diagrams/04-device-discovery-logical-flow.mmd`](diagrams/04-device-discovery-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/04-device-discovery-logical-flow.mmd -o diagrams/04-device-discovery-logical-flow.png --scale 3`
 
 ### Playbook ordering dependency
 
-This playbook should run **after** [3.0 — Device Credentials](../3.0-Cisco-Catalyst-Center-Credentials/README.md). Global credentials must exist in CatC before discovery can reference them by description. Discovery does not assign devices to sites — that is handled by [5.0 — Assign To Site](../5.0-Cisco-Catalyst-Center-Assign-To-Site/README.md).
+This playbook should run **after** [03 — Device Credentials](03-credentials.md). Global credentials must exist in CatC before discovery can reference them by description. Discovery does not assign devices to sites — that is handled by [05 — Assign To Site](05-assign-to-site.md).
 
 ```
-1.0 Site Hierarchy  →  2.0 Settings  →  3.0 Credentials  →  4.0 Discovery (this)
-                                                                      ↓
-                                                             5.0 Assign to Site
+01 Site Hierarchy  →  02 Settings  →  03 Credentials  →  04 Discovery (this)
+                                                                  ↓
+                                                         05 Assign to Site
 ```
+
+[`playbooks/00_site_deploy.yml`](../playbooks/00_site_deploy.yml) runs stages 01–09 in this order.
 
 ---
 
@@ -103,26 +107,42 @@ This playbook should run **after** [3.0 — Device Credentials](../3.0-Cisco-Cat
 | `dnacentersdk` | >= 2.11.0 |
 | `cisco.dnac` collection | 6.46.0 |
 | Cisco Catalyst Center | >= 2.3.7.6 |
-| Global credentials | Must exist in CatC (run 3.0 first) |
+| Global credentials | Must exist in CatC (run stage 03 first) |
 
 ---
 
 ## Directory Structure
 
+Stage 04 files inside the shared Ansible project:
+
 ```
-4.0-Cisco-Catalyst-Center-Device-Discovery/
-├── ansible.cfg                 # Ansible defaults (inventory path)
-├── inventory.yml               # CatC connection + input file path
-├── device_discovery.yml        # Main playbook
-├── vault.yml                   # Ansible Vault encrypted credentials (git-ignored)
-├── vault.yml.example           # Plain-text credential template
-├── .vault_pass                 # Vault password file (git-ignored, chmod 600)
-├── requirements.txt            # Python pip dependencies
-├── requirements.yml            # Ansible Galaxy collection dependencies
-└── DIAGRAMS/
-    ├── logical-flow.mmd        # Mermaid source — re-render with mmdc
-    └── logical-flow.png        # Rendered flowchart (referenced by README)
+Support/Resources/Ansible/
+├── ansible.cfg                 # Shared: inventory, roles_path, vault_password_file=~/.vault_pass
+├── inventory.yml               # Shared: CatC connection (catc_*, derived dnac_*) + input file path
+├── requirements.txt            # Shared Python pip dependencies
+├── requirements.yml            # Shared Ansible Galaxy collection dependencies
+├── group_vars/
+│   └── all/
+│       ├── vault.yml           # Shared Ansible Vault encrypted credentials (git-ignored)
+│       └── vault.yml.example   # Plain-text credential template
+├── playbooks/
+│   └── 04_device_discovery.yml # Playbook: module_defaults + roles
+├── roles/
+│   ├── catc_common/            # Shared: resolve, load and validate settings.json (Step 1)
+│   │   └── tasks/
+│   │       ├── main.yml
+│   │       └── load_settings.yml
+│   └── device_discovery/
+│       └── tasks/
+│           └── main.yml        # Steps 2–4
+└── docs/
+    ├── 04-device-discovery.md  # This file
+    └── diagrams/
+        ├── 04-device-discovery-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        └── 04-device-discovery-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
+
+Links: [ansible.cfg](../ansible.cfg) · [inventory.yml](../inventory.yml) · [vault.yml.example](../group_vars/all/vault.yml.example) · [requirements.txt](../requirements.txt) · [requirements.yml](../requirements.yml) · [04_device_discovery.yml](../playbooks/04_device_discovery.yml) · [catc_common/tasks/load_settings.yml](../roles/catc_common/tasks/load_settings.yml) · [device_discovery/tasks/main.yml](../roles/device_discovery/tasks/main.yml)
 
 Input data comes from the shared `settings.json`:
 
@@ -137,10 +157,18 @@ Projects/
 
 ## Installation
 
+Run from the Ansible root (one shared requirements file each):
+
 ```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
 pip install -r requirements.txt
 ansible-galaxy collection install -r requirements.yml
-echo 'your_vault_password' > .vault_pass && chmod 600 .vault_pass
+```
+
+`ansible.cfg` reads the vault password from `~/.vault_pass`. If it does not exist yet:
+
+```bash
+echo 'YourVaultPassword' > ~/.vault_pass && chmod 600 ~/.vault_pass
 ```
 
 ---
@@ -149,7 +177,7 @@ echo 'your_vault_password' > .vault_pass && chmod 600 .vault_pass
 
 ### Inventory
 
-**File:** `inventory.yml`
+**File:** [`inventory.yml`](../inventory.yml) (shared by every playbook; excerpt of host `catalyst_center`)
 
 ```yaml
 all:
@@ -159,33 +187,49 @@ all:
       ansible_connection: local
       ansible_python_interpreter: "{{ ansible_playbook_python }}"
 
-      dnac_host: 198.18.129.100
-      dnac_port: 443
-      dnac_version: 2.3.7.9
-      dnac_verify: false
-      dnac_debug: false
+      catc_host:    198.18.129.100
+      catc_port:    443
+      catc_version: "2.3.7.9"
+      catc_verify:  false
+      catc_debug:   false
+
+      # dnac_* aliases used by stages 04–09. Derived from catc_*; do not edit.
+      dnac_host:     "{{ catc_host }}"
+      dnac_port:     "{{ catc_port }}"
+      dnac_version:  "{{ catc_version }}"
+      dnac_verify:   "{{ catc_verify }}"
+      dnac_debug:    "{{ catc_debug }}"
+      dnac_username: "{{ catc_username }}"
+      dnac_password: "{{ catc_password }}"
       dnac_log: true
       dnac_log_level: INFO
 
-      settings_json_path: "../../../../Projects/BGP_EVPN/Settings/settings.json"
+      settings_json_path: "../../../Projects/BGP_EVPN/Settings/settings.json"
 ```
 
 | Variable | Purpose |
 |----------|---------|
-| `settings_json_path` | Relative or absolute path to the `settings.json` input file |
+| `catc_*` | CatC connection settings; edit these, not the `dnac_*` aliases |
+| `dnac_*` | Values passed to `cisco.dnac.discovery_workflow_manager` via `module_defaults`; derived from `catc_*` (`dnac_log` / `dnac_log_level` are set directly) |
+| `settings_json_path` | Path to the `settings.json` input file — absolute, or relative to `Support/Resources/Ansible`; resolved by the `catc_common` role |
 
 ### Vault (Credentials)
 
+All playbooks share one vault, `group_vars/all/vault.yml`, which Ansible loads automatically. Set it up once (skip this if you already created it for another stage):
+
 ```bash
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file .vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# edit the placeholder values
+ansible-vault encrypt group_vars/all/vault.yml
+head -1 group_vars/all/vault.yml   # Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
-`vault.yml.example`:
+Keys used by this stage (from [`group_vars/all/vault.yml.example`](../group_vars/all/vault.yml.example)). `inventory.yml` maps them to `dnac_username` / `dnac_password`, so no `dnac_*` keys are set in the vault:
 
 ```yaml
-dnac_username: "admin"
-dnac_password: "your_catc_password_here"
+catc_username: "admin"
+catc_password: "your_catc_password_here"
 ```
 
 ---
@@ -306,25 +350,27 @@ This entry has a `device_list` — one discovery job will be submitted covering 
 
 ### Step 1: Load and Validate Input Data
 
-The path is resolved to absolute, then `lookup('file', _resolved_json_path) | from_json` reads and parses the JSON in one step. An `assert` task validates the shape before any processing begins.
+The shared `catc_common` role runs before the `device_discovery` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It resolves the path to absolute (relative paths are expanded from the inventory folder, `Support/Resources/Ansible`), then `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. An `assert` task validates the shape before any processing begins.
 
 ```yaml
 - name: Resolve settings_json_path to absolute
-  set_fact:
-    _resolved_json_path: >-
+  ansible.builtin.set_fact:
+    catc_common_settings_path: >-
       {{ settings_json_path if settings_json_path.startswith('/')
-         else (playbook_dir + '/' + settings_json_path) }}
+         else (inventory_dir + '/' + settings_json_path) | ansible.builtin.normpath }}
 
-- name: Load settings input JSON
-  set_fact:
-    settings_data: "{{ lookup('file', _resolved_json_path) | from_json }}"
+- name: Load settings JSON
+  ansible.builtin.set_fact:
+    settings_data: "{{ lookup('ansible.builtin.file', catc_common_settings_path) | from_json }}"
 
-- name: Validate that project key exists in input data
-  assert:
+- name: Validate that project key exists in settings data
+  ansible.builtin.assert:
     that: settings_data.project is defined and settings_data.project | length > 0
-    fail_msg: "Input JSON must contain a non-empty 'project' list."
-    success_msg: "Input data loaded — {{ settings_data.project | length }} entries found."
+    fail_msg: "settings.json must contain a non-empty 'project' list."
+    success_msg: "Settings data loaded — {{ settings_data.project | length }} entries found."
 ```
+
+Steps 2–4 run in [`roles/device_discovery/tasks/main.yml`](../roles/device_discovery/tasks/main.yml).
 
 ### Step 2: Build Discovery Config List
 
@@ -426,18 +472,18 @@ Each iteration submits one discovery job. CatC processes the job asynchronously 
 
 #### Credential references, not secrets
 
-The `global_credentials` block contains **description + username** pairs only, not passwords. CatC resolves these references to the actual secrets stored when the credentials were created by playbook 3.0. This prevents credentials being embedded in `settings.json`.
+The `global_credentials` block contains **description + username** pairs only, not passwords. CatC resolves these references to the actual secrets stored when the credentials were created by stage 03. This prevents credentials being embedded in `settings.json`.
 
 ```json
 "cli_credentials_list": [
   {
-    "description": "CLI-net-admin",     ← matches description set in 3.0
+    "description": "CLI-net-admin",     ← matches description set in stage 03
     "username":    "net-admin"          ← disambiguates if multiple creds share a description
   }
 ]
 ```
 
-> **NETCONF credential name:** The global credential created by playbook 3.0 has description `NETCONF-netadmin`. The discovery config references it by this exact description. The earlier `NETCONF-net-admin` (with extra hyphen) was the old name and no longer applies.
+> **NETCONF credential name:** The global credential created by stage 03 has description `NETCONF-netadmin`. The discovery config references it by this exact description. The earlier `NETCONF-net-admin` (with extra hyphen) was the old name and no longer applies.
 
 ### Step 4: Summary
 
@@ -533,26 +579,32 @@ Each `discovery_list` item triggers one `POST /dna/intent/api/v1/discovery` call
 
 ## Running the Playbook
 
+Run every command from the Ansible root. `ansible.cfg` supplies the inventory and the vault password file.
+
+```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
+
 ### Discover devices using the default input file
 
 ```bash
-ansible-playbook device_discovery.yml --vault-password-file .vault_pass
+ansible-playbook playbooks/04_device_discovery.yml
 ```
 
 ### Override the input file at runtime
 
 ```bash
-ansible-playbook device_discovery.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/04_device_discovery.yml \
   -e settings_json_path=/absolute/path/to/settings.json
 ```
 
 ### Use a different project's settings
 
+The relative path is resolved from `Support/Resources/Ansible`.
+
 ```bash
-ansible-playbook device_discovery.yml \
-  --vault-password-file .vault_pass \
-  -e settings_json_path=../../../../Projects/TRADITIONAL/Settings/settings.json
+ansible-playbook playbooks/04_device_discovery.yml \
+  -e settings_json_path=../../../Projects/TRADITIONAL/Settings/settings.json
 ```
 
 ---
@@ -560,28 +612,30 @@ ansible-playbook device_discovery.yml \
 ## Debug Mode
 
 ```bash
-DEBUG=true ansible-playbook device_discovery.yml --vault-password-file .vault_pass
+DEBUG=true ansible-playbook playbooks/04_device_discovery.yml
 ```
 
 Prints:
 - `discovery_list` — the fully built config list before any API calls
 - `discovery_results` — raw module return including job IDs and reachability details
 
+The `catc_common` debug tasks (resolved `settings.json` path and raw JSON) and verbose SDK output follow `catc_debug` instead: add `-e catc_debug=true`.
+
 ---
 
 ## Expected Output
 
 ```
-TASK [Validate that project key exists in input data] **************************
-ok: [catalyst_center] => { "msg": "Input data loaded — 1 entries found." }
+TASK [catc_common : Validate that project key exists in settings data] *********
+ok: [catalyst_center] => { "msg": "Settings data loaded — 1 entries found." }
 
-TASK [Validate discovery list is non-empty] ************************************
+TASK [device_discovery : Validate discovery list is non-empty] *****************
 ok: [catalyst_center] => { "msg": "1 discovery task(s) to run." }
 
-TASK [Discover devices] ********************************************************
+TASK [device_discovery : Discover devices] *************************************
 changed: [catalyst_center]
 
-TASK [Device discovery complete] ***********************************************
+TASK [device_discovery : Device discovery complete] ****************************
 ok: [catalyst_center] => {
     "msg": [
         "Device discovery submitted successfully",
@@ -594,7 +648,7 @@ PLAY RECAP *********************************************************************
 catalyst_center : ok=7   changed=1   unreachable=0   failed=0   skipped=1
 ```
 
-After discovery completes, devices appear in **CatC → Provision → Inventory** with status `Reachable`. They are not yet assigned to a site — proceed with [5.0 — Assign To Site](../5.0-Cisco-Catalyst-Center-Assign-To-Site/README.md).
+After discovery completes, devices appear in **CatC → Provision → Inventory** with status `Reachable`. They are not yet assigned to a site — proceed with [05 — Assign To Site](05-assign-to-site.md).
 
 ---
 
@@ -603,11 +657,11 @@ After discovery completes, devices appear in **CatC → Provision → Inventory*
 | Symptom | Likely Cause | Resolution |
 |---------|-------------|------------|
 | `No entries with device_list found` | All entries have `null` device_list | Add IP addresses to the `device_list` field in `settings.json` |
-| `Global credential not found` | CLI/SNMP/NETCONF credential description not in CatC | Run playbook 3.0 first to create global credentials |
+| `Global credential not found` | CLI/SNMP/NETCONF credential description not in CatC | Run stage 03 (`playbooks/03_credentials.yml`) first to create global credentials |
 | Discovery job stuck / times out | Devices unreachable from CatC | Verify IP reachability from the CatC appliance to the device IPs |
-| Devices show `Unreachable` | Wrong credentials or SSH not enabled | Verify CLI credentials in playbook 3.0 match the device configuration |
+| Devices show `Unreachable` | Wrong credentials or SSH not enabled | Verify CLI credentials in stage 03 (`settings.json` `device_credentials`) match the device configuration |
 | `NETCONF connection refused` | NETCONF not enabled on device | Configure `netconf-yang` on the device, or remove the NETCONF credential from the discovery config |
-| `Global credential not found: NETCONF-netadmin` | Credential name mismatch | Credential created in 3.0 must have description `NETCONF-netadmin` (no hyphen before `netadmin`) |
+| `Global credential not found: NETCONF-netadmin` | Credential name mismatch | Credential created in stage 03 must have description `NETCONF-netadmin` (no hyphen before `netadmin`) |
 | Duplicate discovery job name | Multiple entries resolve to same site path | Each project entry must produce a unique site path from its hierarchy fields |
-| `dnac_version mismatch` | SDK version exceeds appliance version | Set `dnac_version: 2.3.7.9` in `inventory.yml` |
-| TLS errors | Self-signed certificate | Set `dnac_verify: false` for lab environments |
+| `dnac_version mismatch` | SDK version exceeds appliance version | Set `catc_version: "2.3.7.9"` in `inventory.yml` (`dnac_version` is derived from it) |
+| TLS errors | Self-signed certificate | Set `catc_verify: false` in `inventory.yml` for lab environments (`dnac_verify` is derived from it) |

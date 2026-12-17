@@ -22,7 +22,7 @@ flowchart TD
 
     LOOP(["For each site in network_settings_list<br/>(include_tasks loop)"])
     LOOP --> H{site ID<br/>resolved?}
-    H -->|No| FAIL_C([Fail: site path not<br/>found in CatC hierarchy<br/>run playbook 1.0 first])
+    H -->|No| FAIL_C([Fail: site path not<br/>found in CatC hierarchy<br/>run playbook 01 first])
     H -->|Yes| I
 
     I["Step 5a - Apply network settings<br/>PUT /dna/intent/api/v1/network/{siteId}<br/>body: settings camelCase payload<br/>→ 202 Accepted + executionStatusUrl"]

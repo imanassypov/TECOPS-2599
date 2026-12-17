@@ -1,6 +1,8 @@
-# 3.0 — Cisco Catalyst Center: Device Credentials Automation
+# 03 — Cisco Catalyst Center: Device Credentials Automation
 
-> **Playbook:** `credentials.yml`  
+> **Playbook:** [`playbooks/03_credentials.yml`](../playbooks/03_credentials.yml)  
+> **Role:** [`roles/device_credentials/`](../roles/device_credentials/) — `tasks/main.yml`, included `tasks/netconf_create_or_update.yml` and `tasks/netconf_delete.yml`  
+> **Shared role:** [`roles/catc_common/`](../roles/catc_common/) — loads and validates `settings.json`  
 > **Modules:** `cisco.dnac.device_credential_workflow_manager`, `cisco.dnac.global_credential_info`, `cisco.dnac.global_credential_delete`, `ansible.builtin.uri` (NETCONF create/update REST calls)  
 > **Minimum Catalyst Center version:** 2.3.7.6  
 > **Minimum Ansible version:** 2.15  
@@ -47,7 +49,7 @@ This playbook automates the creation, update, deletion, and site assignment of *
 The playbook is data-driven and reads `settings.json` (the single source of truth). Each project entry may declare `device_credentials` (what credentials to create) and `assign_credentials` (which credentials to assign and to which sites). Credential definitions are de-duplicated across entries so multiple pods sharing the same credential set result in a single API call.
 
 > **Why `device_credential_workflow_manager`?**  
-> `cisco.dnac.device_credential_workflow_manager` (introduced in collection 6.7.0) is the recommended high-level module for managing CLI and SNMP v2c credentials. It handles idempotency internally — querying existing credentials, creating missing ones, updating changed ones, and assigning them to sites in a single call — eliminating the need for external UUID maps, create-vs-update splits, and separate site-resolution steps. NETCONF credential create/update is handled separately via direct REST (`ansible.builtin.uri`) plus `global_credential_info` and `global_credential_delete` in the same include_tasks pattern used in playbook 1.0.
+> `cisco.dnac.device_credential_workflow_manager` (introduced in collection 6.7.0) is the recommended high-level module for managing CLI and SNMP v2c credentials. It handles idempotency internally — querying existing credentials, creating missing ones, updating changed ones, and assigning them to sites in a single call — eliminating the need for external UUID maps, create-vs-update splits, and separate site-resolution steps. NETCONF credential create/update is handled separately via direct REST (`ansible.builtin.uri`) plus `global_credential_info` and `global_credential_delete` in the same include_tasks pattern used in stage 01.
 
 ### What it does
 
@@ -98,9 +100,9 @@ The playbook is data-driven and reads `settings.json` (the single source of trut
 
 The diagram below shows every decision point and state transition from startup to completion:
 
-![Logical Flow](DIAGRAMS/logical-flow.png)
+![Logical Flow](diagrams/03-credentials-logical-flow.png)
 
-> Source: [`DIAGRAMS/logical-flow.mmd`](DIAGRAMS/logical-flow.mmd) — re-render with `mmdc -i DIAGRAMS/logical-flow.mmd -o DIAGRAMS/logical-flow.png --scale 3`
+> Source: [`diagrams/03-credentials-logical-flow.mmd`](diagrams/03-credentials-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/03-credentials-logical-flow.mmd -o diagrams/03-credentials-logical-flow.png --scale 3`
 
 ---
 
@@ -115,7 +117,7 @@ The diagram below shows every decision point and state transition from startup t
 | `dnacentersdk` | >= 2.11.0 (installed: 2.11.2) |
 | `ansible.utils` collection | >= 2.11.0 (required by action plugins) |
 | Cisco Catalyst Center | >= 2.3.7.6 |
-| Site hierarchy | Must exist before assigning credentials to sites — run playbook **1.0** first |
+| Site hierarchy | Must exist before assigning credentials to sites — run stage **01** first |
 
 > **Note:** `cisco.dnac` modules do not support `check_mode`. Review the `DEBUG | wfm_config` debug output before running to verify the payload structure.
 
@@ -127,23 +129,38 @@ The diagram below shows every decision point and state transition from startup t
 
 ## Directory Structure
 
+Stage 03 files inside the shared Ansible project:
+
 ```
-3.0-Cisco-Catalyst-Center-Credentials/
-├── ansible.cfg                       # Ansible defaults (inventory path, deprecation_warnings suppressed)
-├── inventory.yml                     # CatC connection (catc_*) + default input path
-├── credentials.yml                   # Main playbook
-├── tasks/
-│   ├── netconf_create_or_update.yml     # Phase B: per-NETCONF-credential create/update (include_tasks)
-│   └── netconf_delete.yml              # Phase C: per-NETCONF-credential delete (include_tasks)
-├── vault.yml                         # Ansible Vault encrypted CatC credentials (git-ignored)
-├── vault.yml.example                 # Plain-text credential template
-├── .vault_pass                       # Vault password file (git-ignored, chmod 600)
-├── requirements.txt                  # Python pip dependencies
-├── requirements.yml                  # Ansible Galaxy collection dependencies
-└── DIAGRAMS/
-    ├── logical-flow.mmd              # Mermaid source — re-render with mmdc
-    └── logical-flow.png              # Rendered flowchart (referenced by README)
+Support/Resources/Ansible/
+├── ansible.cfg                       # Shared: inventory, roles_path, vault_password_file=~/.vault_pass, deprecation_warnings suppressed
+├── inventory.yml                     # Shared: CatC connection (catc_*) + default input path
+├── requirements.txt                  # Shared Python pip dependencies
+├── requirements.yml                  # Shared Ansible Galaxy collection dependencies
+├── group_vars/
+│   └── all/
+│       ├── vault.yml                 # Shared Ansible Vault encrypted CatC credentials (git-ignored)
+│       └── vault.yml.example         # Plain-text credential template
+├── playbooks/
+│   └── 03_credentials.yml            # Playbook: module_defaults + roles
+├── roles/
+│   ├── catc_common/                  # Shared: resolve, load and validate settings.json (Step 1)
+│   │   └── tasks/
+│   │       ├── main.yml
+│   │       └── load_settings.yml
+│   └── device_credentials/
+│       └── tasks/
+│           ├── main.yml                      # Steps 2–3, Phases A–C
+│           ├── netconf_create_or_update.yml  # Phase B: per-NETCONF-credential create/update (include_tasks)
+│           └── netconf_delete.yml            # Phase C: per-NETCONF-credential delete (include_tasks)
+└── docs/
+    ├── 03-credentials.md             # This file
+    └── diagrams/
+        ├── 03-credentials-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        └── 03-credentials-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
+
+Links: [ansible.cfg](../ansible.cfg) · [inventory.yml](../inventory.yml) · [vault.yml.example](../group_vars/all/vault.yml.example) · [requirements.txt](../requirements.txt) · [requirements.yml](../requirements.yml) · [03_credentials.yml](../playbooks/03_credentials.yml) · [catc_common/tasks/load_settings.yml](../roles/catc_common/tasks/load_settings.yml) · [device_credentials/tasks/main.yml](../roles/device_credentials/tasks/main.yml) · [netconf_create_or_update.yml](../roles/device_credentials/tasks/netconf_create_or_update.yml) · [netconf_delete.yml](../roles/device_credentials/tasks/netconf_delete.yml)
 
 The playbook uses `settings.json` from the project tree as its **single source of truth**:
 
@@ -161,13 +178,19 @@ Projects/
 
 ## Installation
 
+Run every step from the Ansible root:
+
+```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
+
 ### 1. Install Python dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-This installs `dnacentersdk>=2.11.0` — the Python SDK used by the `cisco.dnac` collection. `device_credential_workflow_manager` requires `dnacentersdk >= 2.11.0`.
+This installs `dnacentersdk>=2.11.0` — the Python SDK used by the `cisco.dnac` collection. `device_credential_workflow_manager` requires `dnacentersdk >= 2.11.0`. The shared file also installs the SDKs used by the other stages.
 
 ### 2. Install Ansible collections
 
@@ -177,9 +200,11 @@ ansible-galaxy collection install -r requirements.yml
 
 ### 3. Set up the vault password file
 
+`ansible.cfg` reads the vault password from `~/.vault_pass` (`install-ansible.sh` checks that it exists). If it does not exist yet:
+
 ```bash
-echo 'your_vault_password' > .vault_pass
-chmod 600 .vault_pass
+echo 'YourVaultPassword' > ~/.vault_pass
+chmod 600 ~/.vault_pass
 ```
 
 ---
@@ -188,7 +213,7 @@ chmod 600 .vault_pass
 
 ### Inventory
 
-**File:** `inventory.yml`
+**File:** [`inventory.yml`](../inventory.yml) (shared by every playbook; excerpt of host `catalyst_center`)
 
 ```yaml
 all:
@@ -205,8 +230,8 @@ all:
       catc_verify:  false
       catc_debug:   false
 
-      # Input file path (relative or absolute) — single source of truth
-      settings_json_path: "../../../../Projects/BGP_EVPN/Settings/settings.json"
+      # Input file path (relative to Support/Resources/Ansible, or absolute) — single source of truth
+      settings_json_path: "../../../Projects/BGP_EVPN/Settings/settings.json"
 ```
 
 | Variable | Purpose |
@@ -216,16 +241,23 @@ all:
 | `catc_version` | SDK version string — must be ≤ appliance version |
 | `catc_verify` | SSL certificate verification (`false` for self-signed certs) |
 | `catc_debug` | Enable verbose `catalystcentersdk` tracing and extra debug tasks |
-| `settings_json_path` | Relative or absolute path to `settings.json` (single source of truth) |
+| `settings_json_path` | Path to `settings.json` (single source of truth) — absolute, or relative to `Support/Resources/Ansible`; resolved by the `catc_common` role |
+
+[`playbooks/03_credentials.yml`](../playbooks/03_credentials.yml) maps these `catc_*` values (and `catc_username` / `catc_password` from the vault) onto the `dnac_*` module parameters in its `module_defaults` block.
 
 ### Vault (Credentials)
 
+All playbooks share one vault, `group_vars/all/vault.yml`, which Ansible loads automatically. Set it up once (skip this if you already created it for another stage):
+
 ```bash
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file .vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# edit the placeholder values
+ansible-vault encrypt group_vars/all/vault.yml
+head -1 group_vars/all/vault.yml   # Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
-`vault.yml.example` contains:
+Keys used by this stage (from [`group_vars/all/vault.yml.example`](../group_vars/all/vault.yml.example)):
 
 ```yaml
 catc_username: "admin"
@@ -279,7 +311,7 @@ Multiple entries may declare the same credential set (same `description`). The p
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `site_name` | array of strings | List of full site hierarchy paths to assign credentials to. Paths must already exist in CatC (run playbook 1.0 first). |
+| `site_name` | array of strings | List of full site hierarchy paths to assign credentials to. Paths must already exist in CatC (run stage 01 first). |
 | `cli_credential` | object | Identifies which CLI credential to assign — `{description, username}`. |
 | `cli_credential.description` | string | Must match an existing CLI credential `description`. |
 | `cli_credential.username` | string | Must match the `username` of the identified CLI credential. |
@@ -348,7 +380,7 @@ Multiple entries may declare the same credential set (same `description`). The p
 
 ### Step 1: Load and Validate Input Data
 
-The `settings_json_path` inventory variable is resolved to an absolute path (relative paths are expanded from `playbook_dir`). `lookup('file', _resolved_json_path) | from_json` reads and parses the JSON in one step. An `assert` task validates that the `project` key is present and non-empty before any processing begins.
+The shared `catc_common` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)) runs before the `device_credentials` role. It resolves the `settings_json_path` inventory variable to an absolute path (relative paths are expanded from the inventory folder, `Support/Resources/Ansible`). `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. An `assert` task validates that the `project` key is present and non-empty before any processing begins.
 
 ### Step 2: Build Workflow Manager Config
 
@@ -425,7 +457,7 @@ The module is idempotent: it internally queries existing credentials, creates mi
 - `wfm_config` contains only `global_credential_details` (assign block omitted by Step 2)
 - API call issued internally: `DELETE /dna/intent/api/v2/global-credential/{id}` matched by description
 
-> **Dependency:** Site assignment requires each `site_name` path to already exist in CatC. Run playbook **1.0** (site hierarchy) before running this playbook when site assignment is needed.
+> **Dependency:** Site assignment requires each `site_name` path to already exist in CatC. Run stage **01** (site hierarchy) before running this playbook when site assignment is needed.
 
 ### Phase B: Create / Update NETCONF Credentials
 
@@ -435,11 +467,11 @@ The module is idempotent: it internally queries existing credentials, creates mi
 
 1. **Query existing NETCONF credentials** — `cisco.dnac.global_credential_info` with `credentialSubType: NETCONF`. Response key is `dnac_response`.
 2. **Build `netconf_id_map`** — a dict of `{description: UUID}` from the response. Used for O(1) existence checks and UUID lookup.
-3. **Loop via `include_tasks`** — `tasks/netconf_create_or_update.yml` is called once per entry in `netconf_list` using `include_tasks` instead of a plain `loop`.
+3. **Loop via `include_tasks`** — `roles/device_credentials/tasks/netconf_create_or_update.yml` is called once per entry in `netconf_list` using `include_tasks` instead of a plain `loop`.
 
-> **Why `include_tasks` instead of `loop`?** `set_fact` inside `include_tasks` takes effect **immediately** (before the next iteration starts). Inside a plain `loop`, `set_fact` only takes effect after the **entire loop** completes. Using `include_tasks` means that after a new NETCONF credential is created and its UUID is added to `netconf_id_map`, the very next iteration has an up-to-date map. This mirrors the `include_tasks` rationale in playbook 1.0's `create_or_update_site.yml`.
+> **Why `include_tasks` instead of `loop`?** `set_fact` inside `include_tasks` takes effect **immediately** (before the next iteration starts). Inside a plain `loop`, `set_fact` only takes effect after the **entire loop** completes. Using `include_tasks` means that after a new NETCONF credential is created and its UUID is added to `netconf_id_map`, the very next iteration has an up-to-date map. This mirrors the `include_tasks` rationale in stage 01's `roles/site_hierarchy/tasks/create_or_update_site.yml`.
 
-**Per-item logic inside `tasks/netconf_create_or_update.yml`:**
+**Per-item logic inside `roles/device_credentials/tasks/netconf_create_or_update.yml`:**
 
 ```
 description = "NETCONF-netadmin"
@@ -477,8 +509,8 @@ Supplying `id:` at the top level switches the module from POST to PUT. The `igno
 Phase A's `device_credential_workflow_manager state=deleted` handles CLI and SNMP v2c deletion, but not NETCONF. Phase C covers that gap using `cisco.dnac.global_credential_delete`.
 
 1. Re-query NETCONF credentials and rebuild `netconf_id_map` (identical to Phase B step 1–2).
-2. Loop via `include_tasks: tasks/netconf_delete.yml` — per entry in `netconf_list`.
-3. Inside `tasks/netconf_delete.yml`: if the description is found in `netconf_id_map`, issue `DELETE /dna/intent/api/v1/global-credential/{globalCredentialId}`. If not found, skip silently.
+2. Loop via `include_tasks: netconf_delete.yml` (`roles/device_credentials/tasks/`) — per entry in `netconf_list`.
+3. Inside `roles/device_credentials/tasks/netconf_delete.yml`: if the description is found in `netconf_id_map`, issue `DELETE /dna/intent/api/v1/global-credential/{globalCredentialId}`. If not found, skip silently.
 
 > **Warning:** Deleting credentials still assigned to managed devices or sites will interrupt device management in Catalyst Center. Confirm all devices are decommissioned or credential assignments are removed before running with `state=deleted`.
 
@@ -593,43 +625,47 @@ Duplicate credential blocks across multiple `project[]` entries are de-duplicate
 
 ## Running the Playbook
 
+Run every command from the Ansible root. `ansible.cfg` supplies the inventory and the vault password file.
+
+```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
+
 ### Create / update credentials (default)
 
 ```bash
-ansible-playbook credentials.yml --vault-password-file .vault_pass
+ansible-playbook playbooks/03_credentials.yml
 ```
 
 ### Use the TRADITIONAL project settings
 
+The relative path is resolved from `Support/Resources/Ansible`.
+
 ```bash
-ansible-playbook credentials.yml \
-  --vault-password-file .vault_pass \
-  -e settings_json_path=../../../../Projects/TRADITIONAL/Settings/settings.json
+ansible-playbook playbooks/03_credentials.yml \
+  -e settings_json_path=../../../Projects/TRADITIONAL/Settings/settings.json
 ```
 
 ### Override the input path at runtime
 
 ```bash
-ansible-playbook credentials.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/03_credentials.yml \
   -e settings_json_path=/absolute/path/to/settings.json
 ```
 
 ### Delete all credentials listed in settings.json
 
 ```bash
-ansible-playbook credentials.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/03_credentials.yml \
   -e state=deleted
 ```
 
-> **Warning:** Deletion will fail or silently leave orphan assignments if credentials are still in use by discovered devices. Decommission devices (playbook 4.0 with `state=deleted`) before deleting credentials.
+> **Warning:** Deletion will fail or silently leave orphan assignments if credentials are still in use by discovered devices. Decommission devices (stage 04 with `state=deleted`) before deleting credentials.
 
 ### Enable verbose debug output
 
 ```bash
-ansible-playbook credentials.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/03_credentials.yml \
   -e catc_debug=true
 ```
 
@@ -640,7 +676,7 @@ ansible-playbook credentials.yml \
 ## Debug Mode
 
 ```bash
-ansible-playbook credentials.yml --vault-password-file .vault_pass -e catc_debug=true
+ansible-playbook playbooks/03_credentials.yml -e catc_debug=true
 ```
 
 Setting `catc_debug=true` enables two things simultaneously:
@@ -654,46 +690,46 @@ Setting `catc_debug=true` enables two things simultaneously:
 
 | File | Debug Task | Variable(s) Printed |
 |------|-----------|---------------------|
-| `credentials.yml` | `DEBUG \| Resolved settings JSON path` | `_resolved_json_path` — absolute path used to load the JSON |
-| `credentials.yml` | `DEBUG \| settings_data (raw JSON)` | `settings_data` — full parsed JSON document |
-| `credentials.yml` | `DEBUG \| wfm_config` | `wfm_config` — full config list passed to `device_credential_workflow_manager` |
-| `credentials.yml` | `DEBUG \| netconf_list` | `netconf_list` — de-duplicated NETCONF credential entries |
-| `credentials.yml` | `DEBUG \| Phase A — workflow manager result` | `_wfm_result` — full `device_credential_workflow_manager` response (CLI + SNMP + assignments) |
-| `credentials.yml` | `DEBUG \| Phase B — raw NETCONF credential info` | `_netconf_info` — raw `global_credential_info` response (Phase B) |
-| `tasks/netconf_create_or_update.yml` | `DEBUG \| Step 1 — exists/id` | `description`, `_nc_exists`, `_nc_id` for current iteration |
-| `tasks/netconf_create_or_update.yml` | `DEBUG \| CREATE result` | `_nc_create` — POST response (only on CREATE; may show error due to empty-body 201 quirk) |
-| `tasks/netconf_create_or_update.yml` | `DEBUG \| Resolve result` | `_nc_resolve` — UUID resolution re-query response (only on CREATE) |
-| `tasks/netconf_create_or_update.yml` | `DEBUG \| UPDATE result` | `_nc_update` — PUT response (only on UPDATE) |
-| `tasks/netconf_delete.yml` | `DEBUG \| Step 1 — exists/id` | `description`, `_nc_exists`, `_nc_id` for current iteration |
-| `tasks/netconf_delete.yml` | `DEBUG \| DELETE result` | `_nc_delete` — DELETE response (only when credential exists) |
+| `roles/catc_common/tasks/load_settings.yml` | `DEBUG \| Resolved settings JSON path` | `catc_common_settings_path` — absolute path used to load the JSON |
+| `roles/catc_common/tasks/load_settings.yml` | `DEBUG \| settings_data (raw JSON)` | `settings_data` — full parsed JSON document |
+| `roles/device_credentials/tasks/main.yml` | `DEBUG \| wfm_config` | `wfm_config` — full config list passed to `device_credential_workflow_manager` |
+| `roles/device_credentials/tasks/main.yml` | `DEBUG \| netconf_list` | `netconf_list` — de-duplicated NETCONF credential entries |
+| `roles/device_credentials/tasks/main.yml` | `DEBUG \| Phase A — workflow manager result` | `_wfm_result` — full `device_credential_workflow_manager` response (CLI + SNMP + assignments) |
+| `roles/device_credentials/tasks/main.yml` | `DEBUG \| Phase B — raw NETCONF credential info` | `_netconf_info` — raw `global_credential_info` response (Phase B) |
+| `roles/device_credentials/tasks/netconf_create_or_update.yml` | `DEBUG \| Step 1 — exists/id` | `description`, `_nc_exists`, `_nc_id` for current iteration |
+| `roles/device_credentials/tasks/netconf_create_or_update.yml` | `DEBUG \| CREATE result` | `_nc_create` — POST response (only on CREATE; may show error due to empty-body 201 quirk) |
+| `roles/device_credentials/tasks/netconf_create_or_update.yml` | `DEBUG \| Resolve result` | `_nc_resolve` — UUID resolution re-query response (only on CREATE) |
+| `roles/device_credentials/tasks/netconf_create_or_update.yml` | `DEBUG \| UPDATE result` | `_nc_update` — PUT response (only on UPDATE) |
+| `roles/device_credentials/tasks/netconf_delete.yml` | `DEBUG \| Step 1 — exists/id` | `description`, `_nc_exists`, `_nc_id` for current iteration |
+| `roles/device_credentials/tasks/netconf_delete.yml` | `DEBUG \| DELETE result` | `_nc_delete` — DELETE response (only when credential exists) |
 
 ---
 
 ## Expected Output
 
 ```
-TASK [Validate that project key exists in input data] **************************
-ok: [catalyst_center] => { "msg": "Input data loaded — 1 entries found." }
+TASK [catc_common : Validate that project key exists in settings data] *********
+ok: [catalyst_center] => { "msg": "Settings data loaded — 1 entries found." }
 
-TASK [Phase A — Manage CLI+SNMP credentials (state=merged)] *******************
+TASK [device_credentials : Phase A — Manage CLI+SNMP credentials (state=merged)] ***
 changed: [catalyst_center]
 
-TASK [Phase B — netconf_id_map (0 existing)] **********************************
+TASK [device_credentials : Phase B — netconf_id_map (0 existing)] **************
 ok: [catalyst_center] => { "msg": {} }
 
-TASK [Phase B — Create/update NETCONF credentials (1 total)] ******************
-included: tasks/netconf_create_or_update.yml for catalyst_center
+TASK [device_credentials : Phase B — Create/update NETCONF credentials (1 total)] ***
+included: .../Support/Resources/Ansible/roles/device_credentials/tasks/netconf_create_or_update.yml for catalyst_center
 
-TASK [NETCONF | CREATE  | NETCONF-netadmin] ***********************************
+TASK [device_credentials : NETCONF | CREATE  | NETCONF-netadmin] ***************
 fatal: [catalyst_center]: FAILED! => {
     "msg": "Module result deserialization failed..."
 }
 ...ignoring
 
-TASK [NETCONF | Resolve new UUID  | NETCONF-netadmin] ************************
+TASK [device_credentials : NETCONF | Resolve new UUID  | NETCONF-netadmin] *****
 ok: [catalyst_center]
 
-TASK [Device credentials provisioning complete] *******************************
+TASK [device_credentials : Device credentials provisioning complete] ***********
 ok: [catalyst_center] => {
     "msg": "Successfully provisioned 1 CLI/SNMP credential group(s) and 1 NETCONF credential(s)."
 }
@@ -708,27 +744,29 @@ On subsequent runs, `device_credential_workflow_manager` detects existing creden
 
 ## Playbook Ordering Dependency
 
-This playbook (3.0) depends on the site hierarchy being in place before credential assignment can succeed. The recommended execution order is:
+This playbook (stage 03) depends on the site hierarchy being in place before credential assignment can succeed. The recommended execution order is:
 
 ```
-1.0 — Site Hierarchy
+01 — Site Hierarchy
         │
         ▼
-2.0 — Network Settings
+02 — Network Settings
         │
         ▼
-3.0 — Device Credentials  ◄── this playbook
+03 — Device Credentials  ◄── this playbook
         │
         ▼
-4.0 — Device Discovery
+04 — Device Discovery
         │
         ▼
-5.0 — Assign to Site
+05 — Assign to Site
 ```
 
-> **1.0 must run first.** The `assign_credentials_to_site` step in Phase B will fail with an HTTP 400 / site-not-found error if the site hierarchy paths listed in `site_name` do not exist in CatC. Run playbook 1.0 to create the hierarchy, or remove `assign_credentials` from `settings.json` if you want to define credentials only (without assignment).
+[`playbooks/00_site_deploy.yml`](../playbooks/00_site_deploy.yml) runs stages 01–09 in this order (`ansible-playbook playbooks/00_site_deploy.yml`).
+
+> **01 must run first.** The `assign_credentials_to_site` step in Phase B will fail with an HTTP 400 / site-not-found error if the site hierarchy paths listed in `site_name` do not exist in CatC. Run stage 01 to create the hierarchy, or remove `assign_credentials` from `settings.json` if you want to define credentials only (without assignment).
 >
-> When running with `state=deleted`: reverse the order above. Decommission devices (4.0 / 5.0 deleted), then delete credentials (3.0 deleted), then delete settings (2.0 deleted), then delete hierarchy (1.0 deleted).
+> When running with `state=deleted`: reverse the order above. Decommission devices (04 / 05 deleted), then delete credentials (03 deleted), then delete settings (02 deleted), then delete hierarchy (01 deleted).
 
 ---
 
@@ -736,14 +774,14 @@ This playbook (3.0) depends on the site hierarchy being in place before credenti
 
 | Symptom | Likely Cause | Resolution |
 |---------|-------------|------------|
-| `Authentication failed` | Wrong credentials in `vault.yml` | Re-edit `vault.yml` and verify `catc_username`/`catc_password` |
-| `HTTP 400` on credential assignment | Site path in `site_name` does not exist in CatC | Run playbook 1.0 first to create the site hierarchy |
+| `Authentication failed` | Wrong credentials in `group_vars/all/vault.yml` | Run `ansible-vault edit group_vars/all/vault.yml` and verify `catc_username`/`catc_password` |
+| `HTTP 400` on credential assignment | Site path in `site_name` does not exist in CatC | Run stage 01 (`playbooks/01_site_hierarchy.yml`) first to create the site hierarchy |
 | `dnac_host is required` | Wrong parameter names | Verify `module_defaults` uses `dnac_host`/`dnac_port`/`dnac_username`/`dnac_password` NOT `host`/`api_port` |
 | `dnac_response` not found | Using old response key | `cisco.dnac` returns `dnac_response` not `catalyst_response` |
 | `device_credential_workflow_manager` not found | `cisco.dnac` collection older than 6.7.0 | Run `ansible-galaxy collection install -r requirements.yml` to upgrade to >= 6.7.0 |
 | NETCONF CREATE shows `fatal: Module result deserialization failed` | CatC returns HTTP 201 with empty body; SDK cannot parse it | Already handled — `ignore_errors: true` is applied. The credential is created; the subsequent re-query resolves the UUID. No action needed. |
 | `globalCredentialId is required` | Wrong delete param name | `global_credential_delete` uses `globalCredentialId`, not `id` |
-| NETCONF UUID not resolved after CREATE | CatC slow to commit new credential | Increase `retries`/`delay` in the UUID resolution task in `tasks/netconf_create_or_update.yml` |
+| NETCONF UUID not resolved after CREATE | CatC slow to commit new credential | Increase `retries`/`delay` in the UUID resolution task in `roles/device_credentials/tasks/netconf_create_or_update.yml` |
 | `dnacentersdk not installed` | Missing Python SDK | Run `pip install -r requirements.txt` |
 | `Collection not found` | `cisco.dnac` not installed | Run `ansible-galaxy collection install -r requirements.yml` |
 | `ansible.utils` import error | Missing `ansible.utils` collection | Run `ansible-galaxy collection install ansible.utils` |

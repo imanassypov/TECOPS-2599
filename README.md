@@ -90,7 +90,7 @@ TECOPS-2599/
     │   ├── DCLOUD.md              # DCLOUD lab environment preparation guide
     │   └── README.md              # Labs index and module map
     └── Resources/                 # Automation tooling and reference content
-        ├── Ansible/               # Ansible playbook suite (10 playbooks)
+        ├── Ansible/               # Ansible project (10 stage playbooks + roles)
         ├── Cisco Workflows/       # Cisco Workflow JSON suite (7 workflows)
         ├── Python/                # Python REST reference scripts (12 scripts)
         ├── CML/                   # Cisco Modeling Labs topology and configs
@@ -202,14 +202,14 @@ A seven-module guided lab that teaches the same Catalyst Center automation use c
 | # | Module | Lab Walkthrough | Playbook Reference |
 |---|--------|-----------------|--------------------|
 | 0 | Orientation | [Module 0](Support/Labs/Ansible-Lab/catc-catcenter-0-orientation/01-intro.md) | — |
-| 1 | Building Hierarchy | [Module 1](Support/Labs/Ansible-Lab/catc-catcenter-1-hierarchy/01-intro.md) | [1.0 Site Hierarchy](Support/Resources/Ansible/1.0-Cisco-Catalyst-Center-Site-Hierarchy/README.md) |
-| 2 | Settings & Credentials | [Module 2](Support/Labs/Ansible-Lab/catc-catcenter-2-settings/01-intro.md) | [2.0 Settings](Support/Resources/Ansible/2.0-Cisco-Catalyst-Center-Settings/README.md) · [3.0 Credentials](Support/Resources/Ansible/3.0-Cisco-Catalyst-Center-Credentials/README.md) |
-| 3 | Device Discovery | [Module 3](Support/Labs/Ansible-Lab/catc-catcenter-3-discovery/01-intro.md) | [4.0 Device Discovery](Support/Resources/Ansible/4.0-Cisco-Catalyst-Center-Device-Discovery/README.md) · [5.0 Assign To Site](Support/Resources/Ansible/5.0-Cisco-Catalyst-Center-Assign-To-Site/README.md) |
-| 4 | Templates (Import + Composite) | [Module 4](Support/Labs/Ansible-Lab/catc-catcenter-4-templates/01-intro.md) | [6.0 Templates GitHub](Support/Resources/Ansible/6.0-Cisco-Catalyst-Center-Templates-Github-integration/README.md) |
-| 5 | Network Profiles | [Module 5](Support/Labs/Ansible-Lab/catc-catcenter-5-networkprofiles/01-intro.md) | [7.0 Network Profile](Support/Resources/Ansible/7.0-Cisco-Catalyst-Center-Network-Profile/README.md) |
-| 6 | Device Provisioning | [Module 6](Support/Labs/Ansible-Lab/catc-catcenter-6-provisioning/01-intro.md) | [8.0 Provision Devices](Support/Resources/Ansible/8.0-Cisco-Catalyst-Center-Provision-Devices/README.md) · [9.0 Provision Composite](Support/Resources/Ansible/9.0-Cisco-Catalyst-Center-Provision-Composite/README.md) |
+| 1 | Building Hierarchy | [Module 1](Support/Labs/Ansible-Lab/catc-catcenter-1-hierarchy/01-intro.md) | [01 Site Hierarchy](Support/Resources/Ansible/docs/01-site-hierarchy.md) |
+| 2 | Settings & Credentials | [Module 2](Support/Labs/Ansible-Lab/catc-catcenter-2-settings/01-intro.md) | [02 Settings](Support/Resources/Ansible/docs/02-network-settings.md) · [03 Credentials](Support/Resources/Ansible/docs/03-credentials.md) |
+| 3 | Device Discovery | [Module 3](Support/Labs/Ansible-Lab/catc-catcenter-3-discovery/01-intro.md) | [04 Device Discovery](Support/Resources/Ansible/docs/04-device-discovery.md) · [05 Assign To Site](Support/Resources/Ansible/docs/05-assign-to-site.md) |
+| 4 | Templates (Import + Composite) | [Module 4](Support/Labs/Ansible-Lab/catc-catcenter-4-templates/01-intro.md) | [06 Templates GitHub](Support/Resources/Ansible/docs/06-template-gitops.md) |
+| 5 | Network Profiles | [Module 5](Support/Labs/Ansible-Lab/catc-catcenter-5-networkprofiles/01-intro.md) | [07 Network Profile](Support/Resources/Ansible/docs/07-network-profile.md) |
+| 6 | Device Provisioning | [Module 6](Support/Labs/Ansible-Lab/catc-catcenter-6-provisioning/01-intro.md) | [08 Provision Devices](Support/Resources/Ansible/docs/08-provision-devices.md) · [09 Provision Composite](Support/Resources/Ansible/docs/09-composite-deployment.md) |
 
-**Outcome:** Engineers can execute the full ten-playbook Ansible suite end-to-end and understand how each step interacts with the Catalyst Center API. Companion playbook [10.0 Backup My Configs](Support/Resources/Ansible/10.0-Backup-My-Configs/README.md) archives running configurations (no matching lab module).
+**Outcome:** Engineers can execute the full ten-playbook Ansible suite end-to-end and understand how each step interacts with the Catalyst Center API. Companion playbook [10 Backup My Configs](Support/Resources/Ansible/docs/10-backup-configs.md) archives running configurations (no matching lab module).
 
 #### DCLOUD Lab Environment
 
@@ -240,7 +240,7 @@ The Resources folder is the complete automation implementation suite. It contain
 
 | Folder | Tooling | Contents |
 |--------|---------|---------|
-| [Ansible/](Support/Resources/Ansible/README.md) | Ansible playbooks | 10 ordered playbooks covering the full provisioning lifecycle plus config backup |
+| [Ansible/](Support/Resources/Ansible/README.md) | Ansible playbooks | 10 ordered playbooks (each backed by its own role) covering the full provisioning lifecycle plus config backup, and a `00_site_deploy.yml` playbook that runs 01–09 in order |
 | [Cisco Workflows/](Support/Resources/Cisco%20Workflows/README.md) | Cisco Workflow JSON | 7 GitOps workflows importable into Catalyst Center Workflow Manager |
 | [Python/](Support/Resources/Python/README.md) | Python REST scripts | 12 numbered scripts mirroring the Ansible operations with raw API calls |
 | [CML/](Support/Resources/CML/README.md) | CML topology and configs | EVPN campus topology files, startup configs, and normalization script |
@@ -251,16 +251,16 @@ The Resources folder is the complete automation implementation suite. It contain
 
 | # | Playbook | Catalyst Center Outcome |
 |---|----------|------------------------|
-| 1.0 | [Site Hierarchy](Support/Resources/Ansible/1.0-Cisco-Catalyst-Center-Site-Hierarchy/README.md) | Areas, Buildings, and Floors created in correct parent-before-child order |
-| 2.0 | [Settings](Support/Resources/Ansible/2.0-Cisco-Catalyst-Center-Settings/README.md) | DNS, NTP, Syslog, SNMP, AAA, and banner applied per site |
-| 3.0 | [Credentials](Support/Resources/Ansible/3.0-Cisco-Catalyst-Center-Credentials/README.md) | CLI, SNMP v2c R/W, and NETCONF global credentials created and assigned |
-| 4.0 | [Device Discovery](Support/Resources/Ansible/4.0-Cisco-Catalyst-Center-Device-Discovery/README.md) | Devices discovered and added to inventory |
-| 5.0 | [Assign To Site](Support/Resources/Ansible/5.0-Cisco-Catalyst-Center-Assign-To-Site/README.md) | Devices placed under their designated site in the hierarchy |
-| 6.0 | [Templates GitHub](Support/Resources/Ansible/6.0-Cisco-Catalyst-Center-Templates-Github-integration/README.md) | Jinja2 and composite templates synced from GitHub into the Template Hub |
-| 7.0 | [Network Profile](Support/Resources/Ansible/7.0-Cisco-Catalyst-Center-Network-Profile/README.md) | Switching Network Profile created and bound to sites with Day-N templates |
-| 8.0 | [Provision Devices](Support/Resources/Ansible/8.0-Cisco-Catalyst-Center-Provision-Devices/README.md) | Devices provisioned to site; idempotent skip for already-provisioned devices |
-| 9.0 | [Provision Composite](Support/Resources/Ansible/9.0-Cisco-Catalyst-Center-Provision-Composite/README.md) | Composite Day-N templates deployed with async task verification |
-| 10.0 | [Backup My Configs](Support/Resources/Ansible/10.0-Backup-My-Configs/README.md) | Running configurations archived from Catalyst Center–managed devices |
+| 01 | [Site Hierarchy](Support/Resources/Ansible/docs/01-site-hierarchy.md) | Areas, Buildings, and Floors created in correct parent-before-child order |
+| 02 | [Settings](Support/Resources/Ansible/docs/02-network-settings.md) | DNS, NTP, Syslog, SNMP, AAA, and banner applied per site |
+| 03 | [Credentials](Support/Resources/Ansible/docs/03-credentials.md) | CLI, SNMP v2c R/W, and NETCONF global credentials created and assigned |
+| 04 | [Device Discovery](Support/Resources/Ansible/docs/04-device-discovery.md) | Devices discovered and added to inventory |
+| 05 | [Assign To Site](Support/Resources/Ansible/docs/05-assign-to-site.md) | Devices placed under their designated site in the hierarchy |
+| 06 | [Templates GitHub](Support/Resources/Ansible/docs/06-template-gitops.md) | Jinja2 and composite templates synced from GitHub into the Template Hub |
+| 07 | [Network Profile](Support/Resources/Ansible/docs/07-network-profile.md) | Switching Network Profile created and bound to sites with Day-N templates |
+| 08 | [Provision Devices](Support/Resources/Ansible/docs/08-provision-devices.md) | Devices provisioned to site; idempotent skip for already-provisioned devices |
+| 09 | [Provision Composite](Support/Resources/Ansible/docs/09-composite-deployment.md) | Composite Day-N templates deployed with async task verification |
+| 10 | [Backup My Configs](Support/Resources/Ansible/docs/10-backup-configs.md) | Running configurations archived from Catalyst Center–managed devices |
 
 #### Cisco Workflows
 
@@ -358,6 +358,6 @@ For dCloud device management addresses and credentials, see [Support/Labs/DCLOUD
 
 1. Import CML topology and start all nodes
 2. Run Python scripts `1.0` through `8.0` to learn the raw API surface
-3. Run Ansible playbooks `1.0` through `9.0` to experience the abstraction layer
+3. Run Ansible playbooks `01` through `09` (or `playbooks/00_site_deploy.yml` for all nine in one run) to experience the abstraction layer
 4. Import and run the seven Cisco Workflow JSON files in Workflow Manager
 5. Adapt `settings.json` and project templates to your production environment

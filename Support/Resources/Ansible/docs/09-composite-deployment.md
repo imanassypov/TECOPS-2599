@@ -1,7 +1,8 @@
-# 9.0 — Cisco Catalyst Center: Composite Template Deployment
+# 09 — Cisco Catalyst Center: Composite Template Deployment
 
-> **Playbook:** `deploy_composite_template.yml`  
-> **Included tasks:** `tasks/deploy_entry.yml`  
+> **Playbook:** [`playbooks/09_deploy_composite_template.yml`](../playbooks/09_deploy_composite_template.yml)  
+> **Role:** [`roles/composite_deployment/`](../roles/composite_deployment/) — `tasks/main.yml`, included `tasks/deploy_entry.yml`, tunables in `defaults/main.yml`  
+> **Shared role:** [`roles/catc_common/`](../roles/catc_common/) — loads and validates `settings.json`  
 > **Modules:** `ansible.builtin.uri` (all REST calls: auth, template query, device lookup, **deploy**, task polling)  
 > **API Endpoints:**  
 > &nbsp;&nbsp;`POST /dna/system/api/v1/auth/token` — obtain short-lived JWT  
@@ -40,7 +41,7 @@
      - [Step 2: Build Deploy Entries](#step-2-build-deploy-entries)
      - [Step 3: Authenticate to Catalyst Center](#step-3-authenticate-to-catalyst-center)
      - [Step 4: Process Each Deployment](#step-4-process-each-deployment)
-   - [Per-Template Task Walkthrough — `tasks/deploy_entry.yml`](#per-template-task-walkthrough--tasksdeployentryyml)
+   - [Per-Template Task Walkthrough — `roles/composite_deployment/tasks/deploy_entry.yml`](#per-template-task-walkthrough--rolescomposite_deploymenttasksdeploy_entryyml)
      - [Step A: Fetch All Project Templates with Version IDs](#step-a-fetch-all-project-templates-with-version-ids)
      - [Step B: Template Detail Fetch (containingTemplates)](#step-b-template-detail-fetch-containingtemplates)
      - [Step C: Device UUID Resolution](#step-c-device-uuid-resolution)
@@ -82,8 +83,8 @@ The playbook is data-driven: it reads the same `settings.json` file used across 
 | Extracts deployment push result from task progress | `set_fact` — regex-parses `failureReason` from task `progress` field (empty = SUCCESS) |
 
 > [!IMPORTANT]
-> **Why this step is necessary after 8.0 (Provision Devices):**
-> The SDA `provisionDevices` API (Step 8.0) pushes site-level network settings (NTP, DNS, SNMP, AAA, etc.) and creates the internal CatC provisioning record — but it does **not** apply any CLI templates. Day-N Jinja2/CLI templates (VRFs, loopbacks, overlay, NVE, multicast, etc.) are only pushed to the device through the template deployment API. This playbook is the step that actually applies that full CLI configuration stack to each managed device.
+> **Why this step is necessary after 08 ([Provision Devices](08-provision-devices.md)):**
+> The SDA `provisionDevices` API (stage 08) pushes site-level network settings (NTP, DNS, SNMP, AAA, etc.) and creates the internal CatC provisioning record — but it does **not** apply any CLI templates. Day-N Jinja2/CLI templates (VRFs, loopbacks, overlay, NVE, multicast, etc.) are only pushed to the device through the template deployment API. This playbook is the step that actually applies that full CLI configuration stack to each managed device.
 
 ### What makes composite deployment different
 
@@ -125,9 +126,9 @@ This playbook automates all three lookups so the operator only needs to specify 
 
 The diagram below shows every decision point and state transition from startup to completion:
 
-![Logical Flow](DIAGRAMS/logical-flow.png)
+![Logical Flow](diagrams/09-composite-deployment-logical-flow.png)
 
-> Source: [`DIAGRAMS/logical-flow.mmd`](DIAGRAMS/logical-flow.mmd) — re-render with `mmdc -i DIAGRAMS/logical-flow.mmd -o DIAGRAMS/logical-flow.png --scale 3`
+> Source: [`diagrams/09-composite-deployment-logical-flow.mmd`](diagrams/09-composite-deployment-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/09-composite-deployment-logical-flow.mmd -o diagrams/09-composite-deployment-logical-flow.png --scale 3`
 
 ---
 
@@ -140,30 +141,46 @@ The diagram below shows every decision point and state transition from startup t
 | `dnacentersdk` | >= 2.11.0 |
 | `cisco.dnac` collection | 6.46.0 |
 | Cisco Catalyst Center | >= 2.3.7.6 |
-| Composite template | Must already exist in CatC with member templates attached (run 6.0 first) |
-| Target devices | Must be discovered and managed in CatC (run 4.0 and 5.0 first) |
+| Composite template | Must already exist in CatC with member templates attached (run stage 06 first) |
+| Target devices | Must be discovered and managed in CatC (run stages 04 and 05 first) |
 
 ---
 
 ## Directory Structure
 
+Stage 09 files inside the shared Ansible project:
+
 ```
-9.0-Cisco-Catalyst-Center-Provision-Composite/
-├── ansible.cfg                         # Ansible defaults (inventory path)
-├── inventory.yml                       # CatC connection + deploy variables
-├── deploy_composite_template.yml       # Main playbook
-├── tasks/
-│   └── deploy_entry.yml                # Per-template included task file
-├── DIAGRAMS/
-│   ├── logical-flow.mmd                # Mermaid source — re-render with mmdc
-│   └── logical-flow.png                # Rendered flowchart (referenced by README)
-├── vault.yml                           # Ansible Vault encrypted credentials (git-ignored)
-├── vault.yml.example                   # Plain-text credential template
-├── .vault_pass                         # Vault password file (git-ignored, chmod 600)
-├── requirements.txt                    # Python pip dependencies
-├── requirements.yml                    # Ansible Galaxy collection dependencies
-└── README.md                           # This document
+Support/Resources/Ansible/
+├── ansible.cfg                         # Shared: inventory, roles_path, vault_password_file=~/.vault_pass
+├── inventory.yml                       # Shared: CatC connection (catc_*, derived dnac_*) + input file path
+├── requirements.txt                    # Shared Python pip dependencies
+├── requirements.yml                    # Shared Ansible Galaxy collection dependencies
+├── group_vars/
+│   └── all/
+│       ├── vault.yml                   # Shared Ansible Vault encrypted credentials (git-ignored)
+│       └── vault.yml.example           # Plain-text credential template
+├── playbooks/
+│   └── 09_deploy_composite_template.yml  # Playbook: module_defaults + roles
+├── roles/
+│   ├── catc_common/                    # Shared: resolve, load and validate settings.json (Step 1)
+│   │   └── tasks/
+│   │       ├── main.yml
+│   │       └── load_settings.yml
+│   └── composite_deployment/
+│       ├── defaults/
+│       │   └── main.yml                # Deploy variables: force_push_template, member_template_params, polling
+│       └── tasks/
+│           ├── main.yml                # Steps 2–4
+│           └── deploy_entry.yml        # Per-template included task file
+└── docs/
+    ├── 09-composite-deployment.md      # This document
+    └── diagrams/
+        ├── 09-composite-deployment-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        └── 09-composite-deployment-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
+
+Links: [ansible.cfg](../ansible.cfg) · [inventory.yml](../inventory.yml) · [vault.yml.example](../group_vars/all/vault.yml.example) · [requirements.txt](../requirements.txt) · [requirements.yml](../requirements.yml) · [09_deploy_composite_template.yml](../playbooks/09_deploy_composite_template.yml) · [catc_common/tasks/load_settings.yml](../roles/catc_common/tasks/load_settings.yml) · [composite_deployment/defaults/main.yml](../roles/composite_deployment/defaults/main.yml) · [composite_deployment/tasks/main.yml](../roles/composite_deployment/tasks/main.yml) · [deploy_entry.yml](../roles/composite_deployment/tasks/deploy_entry.yml)
 
 Input data comes from the shared `settings.json` in the project tree:
 
@@ -177,6 +194,12 @@ Projects/
 ---
 
 ## Installation
+
+Run every step from the Ansible root:
+
+```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
 
 ### 1. Install Python dependencies
 
@@ -192,9 +215,11 @@ ansible-galaxy collection install -r requirements.yml
 
 ### 3. Set up the vault password file
 
+The shared `ansible.cfg` reads the vault password from `~/.vault_pass`. If it does not exist yet:
+
 ```bash
-echo 'your_vault_password' > .vault_pass
-chmod 600 .vault_pass
+echo 'YourVaultPassword' > ~/.vault_pass
+chmod 600 ~/.vault_pass
 ```
 
 ---
@@ -203,7 +228,7 @@ chmod 600 .vault_pass
 
 ### Inventory
 
-**File:** `inventory.yml`
+**File:** [`inventory.yml`](../inventory.yml) (shared by every playbook; excerpt of host `catalyst_center`)
 
 ```yaml
 all:
@@ -214,50 +239,70 @@ all:
       ansible_python_interpreter: "{{ ansible_playbook_python }}"
 
       # Catalyst Center connection
-      dnac_host: 198.18.129.100
-      dnac_port: 443
-      dnac_version: 2.3.7.9
-      dnac_verify: false
-      dnac_debug: false
+      catc_host:    198.18.129.100
+      catc_port:    443
+      catc_version: "2.3.7.9"
+      catc_verify:  false
+      catc_debug:   false
+
+      # dnac_* aliases used by stages 04–09. Derived from catc_*; do not edit.
+      dnac_host:     "{{ catc_host }}"
+      dnac_port:     "{{ catc_port }}"
+      dnac_version:  "{{ catc_version }}"
+      dnac_verify:   "{{ catc_verify }}"
+      dnac_debug:    "{{ catc_debug }}"
+      dnac_username: "{{ catc_username }}"
+      dnac_password: "{{ catc_password }}"
       dnac_log: true
       dnac_log_level: INFO
 
       # Input file
-      settings_json_path: "../../../../Projects/BGP_EVPN/Settings/settings.json"
-
-      # Deploy behaviour
-      force_push_template: false
-
-      # Per-member template parameter overrides (keyed by template name)
-      member_template_params: {}
-
-      # Async task polling
-      task_poll_retries: 36
-      task_poll_delay: 5
+      settings_json_path: "../../../Projects/BGP_EVPN/Settings/settings.json"
 ```
 
-| Variable | Purpose | Default |
-|----------|---------|---------|
-| `settings_json_path` | Relative or absolute path to the `settings.json` input file | `../../../../Projects/BGP_EVPN/Settings/settings.json` |
-| `force_push_template` | When `true`, push to devices even if they appear in-sync with the template | `false` |
-| `member_template_params` | Dict of per-member template parameter overrides keyed by template name | `{}` |
-| `task_poll_retries` | Maximum number of task status polls after submitting a deploy request | `36` |
-| `task_poll_delay` | Seconds to wait between each status poll | `5` |
+### Role defaults
+
+**File:** [`roles/composite_deployment/defaults/main.yml`](../roles/composite_deployment/defaults/main.yml) (override in `inventory.yml` or with `-e`)
+
+```yaml
+# Deploy behaviour
+force_push_template: true
+
+# Per-member template parameter overrides (keyed by template name)
+member_template_params: {}
+
+# Async task polling
+task_poll_retries: 36
+task_poll_delay: 5
+```
+
+| Variable | Where | Purpose | Default |
+|----------|-------|---------|---------|
+| `settings_json_path` | `inventory.yml` | Path to the `settings.json` input file — absolute, or relative to `Support/Resources/Ansible`; resolved by the `catc_common` role | `../../../Projects/BGP_EVPN/Settings/settings.json` |
+| `force_push_template` | role defaults | When `true`, push to devices even if they appear in-sync with the template | `true` |
+| `member_template_params` | role defaults | Dict of per-member template parameter overrides keyed by template name | `{}` |
+| `task_poll_retries` | role defaults | Maximum number of task status polls after submitting a deploy request | `36` |
+| `task_poll_delay` | role defaults | Seconds to wait between each status poll | `5` |
 
 > **Tip:** With the defaults, the playbook will poll for up to `36 × 5 = 180 seconds` (3 minutes) before timing out a deployment task.
 
 ### Vault (Credentials)
 
+All playbooks share one vault, `group_vars/all/vault.yml`, which Ansible loads automatically. Set it up once (skip this if you already created it for another stage):
+
 ```bash
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file .vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# edit the placeholder values
+ansible-vault encrypt group_vars/all/vault.yml
+head -1 group_vars/all/vault.yml   # Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
-`vault.yml.example` contains:
+Keys used by this stage (from [`group_vars/all/vault.yml.example`](../group_vars/all/vault.yml.example)). `inventory.yml` maps them to `dnac_username` / `dnac_password`:
 
 ```yaml
-dnac_username: "admin"
-dnac_password: "your_catc_password_here"
+catc_username: "admin"
+catc_password: "your_catc_password_here"
 ```
 
 ---
@@ -351,10 +396,10 @@ In this example, one deployment is submitted: composite template `BGP-EVPN-BUILD
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│  deploy_composite_template.yml (Main Playbook)                              │
+│  playbooks/09_deploy_composite_template.yml (Main Playbook)                 │
 │                                                                             │
 │  ┌──────────────────────────────────────────────────────────────────────┐   │
-│  │ Step 1 — Load Input                                                  │   │
+│  │ Step 1 — Load Input (catc_common role)                               │   │
 │  │   lookup('file') → from_json → assert                               │   │
 │  │   settings.json → settings_data                                      │   │
 │  └──────────────────────────────────────────────────────────────────────┘   │
@@ -376,7 +421,7 @@ In this example, one deployment is submitted: composite template `BGP-EVPN-BUILD
 │  └──────────────────────────────────────────────────────────────────────┘   │
 │                                  │                                          │
 │  ┌──────────────────────────────────────────────────────────────────────┐   │
-│  │ Step 4 — Loop: include_tasks tasks/deploy_entry.yml                 │   │
+│  │ Step 4 — Loop: include_tasks deploy_entry.yml                        │   │
 │  │   One iteration per _deploy_entries[] item                           │   │
 │  └──────────────────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -384,7 +429,7 @@ In this example, one deployment is submitted: composite template `BGP-EVPN-BUILD
                     ┌──────────────┘
                     ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│  tasks/deploy_entry.yml (included once per composite template entry)        │
+│  roles/composite_deployment/tasks/deploy_entry.yml (once per entry)         │
 │                                                                             │
 │  Step A ─ GET /v1/template-programmer/template?projectNames=<project>      │
 │           └─ Build _template_version_map: name → { rootId, versionId }    │
@@ -420,12 +465,12 @@ In this example, one deployment is submitted: composite template `BGP-EVPN-BUILD
 
 #### Step 1: Load and Validate Input Data
 
-The path is resolved to absolute, then a single `set_fact` reads and parses the file:
+The shared `catc_common` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)) runs before the `composite_deployment` role. It resolves the path to absolute (relative paths from `Support/Resources/Ansible`), then a single `set_fact` reads and parses the file:
 
 ```yaml
-- name: Load settings input JSON
-  set_fact:
-    settings_data: "{{ lookup('file', _resolved_json_path) | from_json }}"
+- name: Load settings JSON
+  ansible.builtin.set_fact:
+    settings_data: "{{ lookup('ansible.builtin.file', catc_common_settings_path) | from_json }}"
 ```
 
 `lookup('file', ...)` reads the file from the controller filesystem and returns raw text; `from_json` parses it into a native Ansible dict. An `assert` task validates that `settings_data.project` is non-empty before any network calls are made.
@@ -451,7 +496,7 @@ An `assert` task validates that at least one entry was collected; the playbook f
 
 #### Step 3: Authenticate to Catalyst Center
 
-A single `POST /dna/system/api/v1/auth/token` call exchanges the vault credentials for a short-lived JWT. The token is stored as `_catc_token` and passed as the `X-Auth-Token` header in all subsequent REST calls made inside `deploy_entry.yml`.
+A single `POST /dna/system/api/v1/auth/token` call exchanges the vault credentials for a short-lived JWT. The token is stored as `_catc_token` and passed as the `X-Auth-Token` header in all subsequent REST calls made inside `roles/composite_deployment/tasks/deploy_entry.yml`.
 
 ```yaml
 - name: Authenticate to Catalyst Center
@@ -472,7 +517,7 @@ A single `POST /dna/system/api/v1/auth/token` call exchanges the vault credentia
 
 ```yaml
 - name: Process composite template deployment for each entry
-  include_tasks: tasks/deploy_entry.yml
+  ansible.builtin.include_tasks: deploy_entry.yml
   loop: "{{ _deploy_entries }}"
   loop_control:
     loop_var: deploy_entry
@@ -483,7 +528,7 @@ A single `POST /dna/system/api/v1/auth/token` call exchanges the vault credentia
 
 ---
 
-### Per-Template Task Walkthrough — `tasks/deploy_entry.yml`
+### Per-Template Task Walkthrough — `roles/composite_deployment/tasks/deploy_entry.yml`
 
 Each iteration of the main loop executes all steps in this file for one composite template deploy entry.
 
@@ -643,10 +688,10 @@ _member_deployment_info:
 
 **Param injection from `member_template_params`:**
 
-Each member template's `params` dict is sourced from the `member_template_params` inventory variable (a dict keyed by template name). If no entry exists for a given member template name, an empty dict `{}` is used:
+Each member template's `params` dict is sourced from the `member_template_params` variable (role default `{}`; a dict keyed by template name). If no entry exists for a given member template name, an empty dict `{}` is used:
 
 ```yaml
-# inventory.yml example — pass vrf_name only to FABRIC-VRF.j2
+# inventory.yml override example — pass vrf_name only to FABRIC-VRF.j2
 member_template_params:
   "FABRIC-VRF.j2":
     vrf_name: "PROD"
@@ -713,7 +758,7 @@ Because `containingTemplates` from Step B holds only root UUIDs, the member's ve
 | `templateId` | Latest composite version UUID from `_template_version_map` | Identifies the committed template snapshot to deploy. Must be the version UUID, not the root UUID. |
 | `mainTemplateId` | Composite root UUID from `_template_version_map` | CatC internal parent reference. Always the root UUID. |
 | `isComposite` | `true` | Signals to CatC that this is a composite deployment |
-| `forcePushTemplate` | From `force_push_template` inventory var | When `true`, bypasses CatC's in-sync check and always pushes config to device |
+| `forcePushTemplate` | From `force_push_template` (role default `true`) | When `true`, bypasses CatC's in-sync check and always pushes config to device |
 | `copyingConfig` | `true` | **Critical.** Tells CatC to actually push rendered config to the device. Without this, the deploy is intent-only (no config pushed). Must also appear in each `memberTemplateDeploymentInfo` entry. |
 | `targetInfo` | List with exactly one device entry per API call | Non-empty top-level `targetInfo` is required by CatC v2 composite deploy (empty list causes NCTP10028) |
 | `memberTemplateDeploymentInfo` | Built in Step D, sliced per device | Per-member deployment spec; each member carries `targetInfo`, params, `copyingConfig: true` |
@@ -962,11 +1007,11 @@ Member template version UUIDs are also resolved from the list endpoint response 
 
 ## Per-Member Template Parameters
 
-Template Jinja2 variables for each member template are supplied through the `member_template_params` inventory variable.
+Template Jinja2 variables for each member template are supplied through the `member_template_params` variable (role default `{}` in `roles/composite_deployment/defaults/main.yml`; override in `inventory.yml` or with `-e`).
 
 **Format:** A dict keyed by the exact template name as it appears in Catalyst Center, with each value being a flat dict of parameter name → value pairs.
 
-**Inventory example:**
+**Inventory override example:**
 
 ```yaml
 member_template_params:
@@ -980,12 +1025,11 @@ member_template_params:
 **Runtime override** (useful for CI pipelines or per-run overrides):
 
 ```bash
-ansible-playbook deploy_composite_template.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/09_deploy_composite_template.yml \
   -e '{"member_template_params": {"FABRIC-VRF.j2": {"vrf_name": "STAGING"}}}'
 ```
 
-Member templates not listed in `member_template_params` receive `params: {}`. If none of your member templates require explicit parameter injection (for example they all resolve variables from `__device.*` system bindings), leave `member_template_params: {}` in inventory.
+Member templates not listed in `member_template_params` receive `params: {}`. If none of your member templates require explicit parameter injection (for example they all resolve variables from `__device.*` system bindings), leave `member_template_params: {}` (the role default).
 
 ---
 
@@ -1100,41 +1144,43 @@ The deploy call is issued **once per device** (not once per template): a single 
 
 ## Running the Playbook
 
-**Basic run (all defaults from inventory):**
+Run every command from the Ansible root. `ansible.cfg` supplies the inventory and the vault password file.
 
 ```bash
-ansible-playbook deploy_composite_template.yml --vault-password-file .vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
+
+**Basic run (all defaults from inventory and role defaults):**
+
+```bash
+ansible-playbook playbooks/09_deploy_composite_template.yml
 ```
 
 **Override the input file:**
 
 ```bash
-ansible-playbook deploy_composite_template.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/09_deploy_composite_template.yml \
   -e settings_json_path=/absolute/path/to/custom_settings.json
 ```
 
 **Force-push templates regardless of sync state:**
 
 ```bash
-ansible-playbook deploy_composite_template.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/09_deploy_composite_template.yml \
   -e force_push_template=true
 ```
 
 **Override member template parameters at runtime:**
 
 ```bash
-ansible-playbook deploy_composite_template.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/09_deploy_composite_template.yml \
   -e '{"member_template_params": {"FABRIC-VRF.j2": {"vrf_name": "PROD"}}}'
 ```
 
 **Increase poll timeout for slow deployments:**
 
 ```bash
-ansible-playbook deploy_composite_template.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/09_deploy_composite_template.yml \
   -e task_poll_retries=60 \
   -e task_poll_delay=10
 ```
@@ -1146,8 +1192,10 @@ ansible-playbook deploy_composite_template.yml \
 Set the `DEBUG` environment variable to `true` to enable verbose intermediate output:
 
 ```bash
-DEBUG=true ansible-playbook deploy_composite_template.yml --vault-password-file .vault_pass
+DEBUG=true ansible-playbook playbooks/09_deploy_composite_template.yml
 ```
+
+The `catc_common` debug tasks (resolved `settings.json` path and raw JSON) follow `catc_debug` instead: add `-e catc_debug=true`.
 
 Debug tasks emit:
 
@@ -1175,67 +1223,67 @@ A successful run for one composite template across six devices looks like:
 ```
 PLAY [Deploy Composite Templates to Managed Devices from settings.json] *********
 
-TASK [Resolve settings_json_path to absolute] **********************************
+TASK [catc_common : Resolve settings_json_path to absolute] ********************
 ok: [catalyst_center]
 
-TASK [Load settings input JSON] ************************************************
+TASK [catc_common : Load settings JSON] ****************************************
 ok: [catalyst_center]
 
-TASK [Validate that project key exists in input data] **************************
-ok: [catalyst_center] => Input data loaded — 1 entries found.
+TASK [catc_common : Validate that project key exists in settings data] *********
+ok: [catalyst_center] => Settings data loaded — 1 entries found.
 
-TASK [Build DayN composite template deploy entries] ****************************
+TASK [composite_deployment : Build DayN composite template deploy entries] *****
 ok: [catalyst_center]
 
-TASK [Validate deploy entries exist] *******************************************
+TASK [composite_deployment : Validate deploy entries exist] ********************
 ok: [catalyst_center] => 1 composite deployment(s) to process.
 
-TASK [Authenticate to Catalyst Center] *****************************************
+TASK [composite_deployment : Authenticate to Catalyst Center] ******************
 ok: [catalyst_center]
 
-TASK [Process composite template deployment for each entry] ********************
-included: tasks/deploy_entry.yml for catalyst_center
+TASK [composite_deployment : Process composite template deployment for each entry] ***
+included: .../Support/Resources/Ansible/roles/composite_deployment/tasks/deploy_entry.yml for catalyst_center
 
-TASK [[BGP-EVPN-BUILD.j2] Fetch all project templates with versionsInfo] ******
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Fetch all project templates with versionsInfo] ******
 ok: [catalyst_center]
 
-TASK [[BGP-EVPN-BUILD.j2] Build template name → version/root ID map] **********
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Build template name → version/root ID map] **********
 ok: [catalyst_center]
 
-TASK [[BGP-EVPN-BUILD.j2] Assert composite template found] ********************
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Assert composite template found] ********************
 ok: [catalyst_center]
 
-TASK [[BGP-EVPN-BUILD.j2] Extract composite template root and version IDs] ****
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Extract composite template root and version IDs] ****
 ok: [catalyst_center]
 
-TASK [[BGP-EVPN-BUILD.j2] Fetch composite template detail] ********************
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Fetch composite template detail] ********************
 ok: [catalyst_center]
 
-TASK [[BGP-EVPN-BUILD.j2] Resolve device UUIDs for target IPs] ****************
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Resolve device UUIDs for target IPs] ****************
 ok: [catalyst_center] => (item=198.19.1.1) ...
 ok: [catalyst_center] => (item=198.19.1.2) ...
 ...
 
-TASK [[BGP-EVPN-BUILD.j2] Build memberTemplateDeploymentInfo] *****************
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Build memberTemplateDeploymentInfo] *****************
 ok: [catalyst_center]
 
-TASK [[BGP-EVPN-BUILD.j2] Deploy composite template to Spine-01 (198.19.1.1)] *
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Deploy composite template to Spine-01 (198.19.1.1)] *
 changed: [catalyst_center]
 
-TASK [[BGP-EVPN-BUILD.j2] Deploy composite template to Spine-02 (198.19.1.2)] *
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Deploy composite template to Spine-02 (198.19.1.2)] *
 changed: [catalyst_center]
 
 ...
 
-TASK [[BGP-EVPN-BUILD.j2] Poll async task status] *****************************
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Poll async task status] *****************************
 ok: [catalyst_center] => (item=198.19.1.1 → 019d225d-d9d4-...)
 ok: [catalyst_center] => (item=198.19.1.2 → 019d225d-dc4e-...)
 ...
 
-TASK [[BGP-EVPN-BUILD.j2] Extract Template Deployment IDs and failure reasons from task progress] ***
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Extract Template Deployment IDs and failure reasons from task progress] ***
 ok: [catalyst_center]
 
-TASK [[BGP-EVPN-BUILD.j2] Deployment summary] *********************************
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Deployment summary] *********************************
 ok: [catalyst_center] =>
   msg:
     - "Template          : BGP-EVPN-BUILD.j2"
@@ -1247,15 +1295,15 @@ ok: [catalyst_center] =>
     - "Any API error     : False"
     - "Deployment results: ['SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS']"
 
-TASK [[BGP-EVPN-BUILD.j2] Fail if any deploy API call returned an error] ******
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Fail if any deploy API call returned an error] ******
 skipping: [catalyst_center] => (item=198.19.1.1)
 ...
 
-TASK [[BGP-EVPN-BUILD.j2] Fail if any async task reported an error] ***********
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Fail if any async task reported an error] ***********
 skipping: [catalyst_center] => (item=198.19.1.1)
 ...
 
-TASK [[BGP-EVPN-BUILD.j2] Fail if any Template Deployment push reported failure] ***
+TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Fail if any Template Deployment push reported failure] ***
 skipping: [catalyst_center] => (item=198.19.1.1)
 ...
 
@@ -1272,39 +1320,41 @@ catalyst_center  : ok=25  changed=6  unreachable=0  failed=0
 This playbook sits at the end of the automation chain. All upstream steps must complete successfully before composite templates can be deployed:
 
 ```
-1.0 Site Hierarchy
+01 Site Hierarchy
         │
         ▼
-2.0 Network Settings
+02 Network Settings
         │
         ▼
-3.0 Device Credentials
+03 Device Credentials
         │
         ▼
-4.0 Device Discovery
+04 Device Discovery
         │
         ▼
-5.0 Assign Devices to Site
+05 Assign Devices to Site
         │
         ▼
-6.0 Template GitOps Sync ──→ Templates must exist in CatC as composite
-        │                     with member templates attached
+06 Template GitOps Sync ──→ Templates must exist in CatC as composite
+        │                    with member templates attached
         ▼
-7.0 Network Profile
+07 Network Profile
         │
         ▼
-8.0 Provision Devices  ← site-level settings pushed; SDA provisioning record created
+08 Provision Devices  ← site-level settings pushed; SDA provisioning record created
         │
         ▼
-9.0 Composite Template Deployment (this playbook)
+09 Composite Template Deployment (this playbook)
 ```
+
+[`playbooks/00_site_deploy.yml`](../playbooks/00_site_deploy.yml) runs stages 01–09 in this order (`ansible-playbook playbooks/00_site_deploy.yml`).
 
 | Dependency | Reason |
 |------------|--------|
-| 4.0 Discovery | Devices must be in CatC inventory before UUIDs can be resolved |
-| 5.0 Assign to Site | Devices must be at a known site for template scoping |
-| 6.0 Template Sync | The composite template and all its member templates must exist in CatC before the project lookup in Step A can succeed |
-| 8.0 Provision Devices | Devices must be provisioned to their site before CatC can push Day-N templates onto them |
+| [04 Discovery](04-device-discovery.md) | Devices must be in CatC inventory before UUIDs can be resolved |
+| [05 Assign to Site](05-assign-to-site.md) | Devices must be at a known site for template scoping |
+| [06 Template Sync](06-template-gitops.md) | The composite template and all its member templates must exist in CatC before the project lookup in Step A can succeed |
+| [08 Provision Devices](08-provision-devices.md) | Devices must be provisioned to their site before CatC can push Day-N templates onto them |
 
 ---
 
@@ -1318,11 +1368,11 @@ This playbook sits at the end of the automation chain. All upstream steps must c
 | `Deployment results show FAILURE` / `Fail if any Template Deployment push reported failure` | Config push rejected by the device after CatC accepted the deploy task | The `failureReason` field in the task progress string was non-empty. Check the exact reason in the Ansible error message and CatC Audit Log under `Provision → Audit Logs`. Common causes: device unreachable during CLi push, commit failure, Jinja2 render error in CatC. |
 | `isError: True` / `NCTP10028` in task status | `targetInfo` is empty or not populated at the composite level | Ensure top-level `targetInfo` has at least one device entry. An empty `[]` at the composite level causes this error regardless of member-level `targetInfo`. |
 | `isError: True` with template push error on device | Template apply error on device | Check CatC → Provision → Templates history for the specific device error. Common causes: unreachable device, Jinja2 render error, missing parameter. |
-| Task status poll times out | CatC is slow to process the deploy | Increase `task_poll_retries` and/or `task_poll_delay` to extend the polling window. |
+| Task status poll times out | CatC is slow to process the deploy | Increase `task_poll_retries` and/or `task_poll_delay` (role defaults; override in `inventory.yml` or with `-e`) to extend the polling window. |
 | `assert` fails: no deploy entries found | No `DayNTemplateNames` entries with `DeployTemplate: true` in `settings.json` | Verify at least one entry in `settings.json` has `DeployTemplate: true` and a non-null `TemplateName` and `Project` under `network_profile.DayNTemplateNames`. |
-| `401 Unauthorized` from REST calls | Vault credentials incorrect or expired | Verify `dnac_username` / `dnac_password` in `vault.yml`. Re-encrypt if recently changed. |
-| `SSL: CERTIFICATE_VERIFY_FAILED` | TLS verification enabled against self-signed cert | Set `dnac_verify: false` in inventory for lab environments, or add the CatC CA cert to the system trust store for production. |
-| Deploy succeeds but stale config is pushed to device | A non-latest `versionsInfo` entry (or the root UUID) was used as `templateId` | The playbook sorts `versionsInfo` by `versionTime` descending to select the latest version. This symptom can also appear if the template list endpoint was accidentally reverted to the project endpoint (which returns no `versionsInfo`). Ensure `deploy_entry.yml` uses `sort(attribute='versionTime', reverse=true) \| first` on `versionsInfo`. |
+| `401 Unauthorized` from REST calls | Vault credentials incorrect or expired | Verify `catc_username` / `catc_password` with `ansible-vault edit group_vars/all/vault.yml` (`dnac_username` / `dnac_password` are derived from them in `inventory.yml`). |
+| `SSL: CERTIFICATE_VERIFY_FAILED` | TLS verification enabled against self-signed cert | Set `catc_verify: false` in `inventory.yml` (`dnac_verify` is derived from it) for lab environments, or add the CatC CA cert to the system trust store for production. |
+| Deploy succeeds but stale config is pushed to device | A non-latest `versionsInfo` entry (or the root UUID) was used as `templateId` | The playbook sorts `versionsInfo` by `versionTime` descending to select the latest version. This symptom can also appear if the template list endpoint was accidentally reverted to the project endpoint (which returns no `versionsInfo`). Ensure `roles/composite_deployment/tasks/deploy_entry.yml` uses `sort(attribute='versionTime', reverse=true) \| first` on `versionsInfo`. |
 | Deploy succeeds but no config pushed to device | `copyingConfig: true` missing from payload | `copyingConfig` must be present at **both** the top level and inside each `memberTemplateDeploymentInfo` entry. The `cisco.dnac.configuration_template_deploy_v2` module silently drops this field — this is why the playbook uses `ansible.builtin.uri` for the deploy step instead. |
 | CatC Audit Log: "Error while deploying provisioning workflow" | Device unreachable during deploy | CatC wraps template pushes in a provisioning workflow. This audit log error means CatC could not reach the device to push config. Verify the device shows as Reachable in CatC Inventory (`Provision → Inventory`) and retry. |
 | `NCDP10000: Configuration failed on device … due to unreachability` | Target device not reachable from CatC at deploy time | The device was in CatC inventory but could not be reached via NETCONF/SSH. Check that the device is fully booted, management interface is up, and CatC has a route to the management IP. |

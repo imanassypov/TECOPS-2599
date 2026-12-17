@@ -1,7 +1,7 @@
-# 6.0 — Cisco Catalyst Center: Template GitHub Sync
+# 06 — Cisco Catalyst Center: Template GitHub Sync
 
-> **Playbook:** `ansible-git-catc.yml`  
-> **Task files:** `process-template.yml`, `process-composite.yml`  
+> **Playbook:** [`playbooks/06_sync_templates.yml`](../playbooks/06_sync_templates.yml)  
+> **Role:** [`roles/template_gitops/`](../roles/template_gitops/) — `tasks/main.yml`, included `tasks/process_template.yml` and `tasks/process_composite.yml`, tunables in `defaults/main.yml`  
 > **Module (CatC):** `cisco.dnac.template_workflow_manager`  
 > **Module (GitHub):** `ansible.builtin.uri`  
 > **Minimum Catalyst Center version:** 2.3.7.6  
@@ -32,8 +32,8 @@
    - [Stage 4 — Build Workflow Configurations](#stage-4--build-workflow-configurations)
    - [Stage 5 — Sync to Catalyst Center](#stage-5--sync-to-catalyst-center)
 8. [Task File Reference](#task-file-reference)
-   - [process-template.yml](#process-templateyml)
-   - [process-composite.yml](#process-compositeyml)
+   - [process_template.yml](#process_templateyml)
+   - [process_composite.yml](#process_compositeyml)
 9. [API Payload Reference](#api-payload-reference)
 10. [Running the Playbook](#running-the-playbook)
 11. [Debug Mode](#debug-mode)
@@ -52,7 +52,7 @@ Point the playbook at any GitHub repository subfolder containing `.j2` files and
 > **About the BGP EVPN example used throughout this document:**  
 > The working example in this playbook is the BGP EVPN template collection in [Projects/BGP_EVPN/DayNTemplates](../../../../Projects/BGP_EVPN/DayNTemplates/) of the [TECOPS-2599 development fork](https://github.com/imanassypov/TECOPS-2599). It is used here because it exercises the full range of playbook capabilities — particularly **composite (nested) templates** where one top-level template wraps an ordered set of member templates, and **cross-template Jinja2 includes** where configuration templates pull in shared data-definition and macro-library files at render time. A simpler flat template collection (just `.j2` files, no `.yml` composite definitions) works identically with zero additional configuration.
 >
-> **Cisco Live London 2027 only:** `inventory.yml` points at this fork (`git_repo_subfolder: "Projects/BGP_EVPN/DayNTemplates"`). Previous editions used the [CatalystCenter-BGP-EVPN-VXLAN](https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN) repository with subfolder `BGP EVPN`.
+> **Cisco Live London 2027 only:** [`roles/template_gitops/defaults/main.yml`](../roles/template_gitops/defaults/main.yml) points at this fork (`git_repo_subfolder: "Projects/BGP_EVPN/DayNTemplates"`). Previous editions used the [CatalystCenter-BGP-EVPN-VXLAN](https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN) repository with subfolder `BGP EVPN`.
 
 ### What It Does
 
@@ -99,9 +99,9 @@ Point the playbook at any GitHub repository subfolder containing `.j2` files and
 |---|---|---|
 | Python | ≥ 3.9 | [python.org](https://www.python.org) |
 | Ansible | ≥ 2.15 | `pip install ansible` |
-| `cisco.dnac` Ansible collection | 6.46.0 (tested) | `ansible-galaxy collection install -r requirements.yml` |
+| `cisco.dnac` Ansible collection | 6.46.0 (tested) | `ansible-galaxy collection install -r requirements.yml` (shared file in the Ansible root) |
 | `community.general` collection | ≥ 8.0 | Same `requirements.yml` |
-| `dnacentersdk` Python SDK | ≥ 2.8.6 | `pip install -r requirements.txt` |
+| `dnacentersdk` Python SDK | ≥ 2.8.6 | `pip install -r requirements.txt` (shared file in the Ansible root) |
 | Cisco Catalyst Center | ≥ 2.3.7.6 | — |
 | GitHub repository | public or private | — |
 
@@ -109,21 +109,36 @@ Point the playbook at any GitHub repository subfolder containing `.j2` files and
 
 ## Directory Structure
 
+Stage 06 files inside the shared Ansible project. Stage 06 does not use `settings.json` or the `catc_common` role.
+
 ```
-6.0-Cisco-Catalyst-Center-Templates-Github-integration/
-├── ansible.cfg              # Sets inventory = inventory.yml (no -i flag needed)
-├── ansible-git-catc.yml     # Main playbook — 5-stage GitOps sync
-├── process-template.yml     # Included task: builds one regular template config
-├── process-composite.yml    # Included task: builds one composite template config
-├── inventory.yml            # CatC connection + Git repo parameters
-├── vault.yml                # Encrypted credentials (gitignored, never commit plain)
-├── vault.yml.example        # Vault template — safe to commit
-├── requirements.txt         # Python package dependencies
-├── requirements.yml         # Ansible Galaxy collection dependencies
-└── DIAGRAMS/
-    ├── logical-flow.mmd     # Mermaid flowchart source
-    └── logical-flow.png     # Rendered diagram (embedded below)
+Support/Resources/Ansible/
+├── ansible.cfg                  # Shared: inventory = inventory.yml, roles_path, vault_password_file=~/.vault_pass
+├── inventory.yml                # Shared: CatC connection (catc_*, derived dnac_*)
+├── requirements.txt             # Shared Python package dependencies
+├── requirements.yml             # Shared Ansible Galaxy collection dependencies
+├── group_vars/
+│   └── all/
+│       ├── vault.yml            # Shared encrypted credentials (git-ignored, never commit plain)
+│       └── vault.yml.example    # Vault template — safe to commit
+├── playbooks/
+│   └── 06_sync_templates.yml    # Playbook: module_defaults + role
+├── roles/
+│   └── template_gitops/
+│       ├── defaults/
+│       │   └── main.yml         # Git repo, project name and template defaults
+│       └── tasks/
+│           ├── main.yml               # 5-stage GitOps sync
+│           ├── process_template.yml   # Included task: builds one regular template config
+│           └── process_composite.yml  # Included task: builds one composite template config
+└── docs/
+    ├── 06-template-gitops.md    # This file
+    └── diagrams/
+        ├── 06-template-gitops-logical-flow.mmd   # Mermaid flowchart source
+        └── 06-template-gitops-logical-flow.png   # Rendered diagram (embedded below)
 ```
+
+Links: [ansible.cfg](../ansible.cfg) · [inventory.yml](../inventory.yml) · [vault.yml.example](../group_vars/all/vault.yml.example) · [requirements.txt](../requirements.txt) · [requirements.yml](../requirements.yml) · [06_sync_templates.yml](../playbooks/06_sync_templates.yml) · [template_gitops/defaults/main.yml](../roles/template_gitops/defaults/main.yml) · [template_gitops/tasks/main.yml](../roles/template_gitops/tasks/main.yml) · [process_template.yml](../roles/template_gitops/tasks/process_template.yml) · [process_composite.yml](../roles/template_gitops/tasks/process_composite.yml)
 
 ---
 
@@ -131,8 +146,8 @@ Point the playbook at any GitHub repository subfolder containing `.j2` files and
 
 ```bash
 # 1. Activate your Python virtual environment
-cd 6.0-Cisco-Catalyst-Center-Templates-Github-integration/
-source ../.venv/bin/activate      # adjust path as needed
+cd ~/TECOPS-2599/Support/Resources/Ansible
+source ~/tecops-venv/bin/activate   # venv created by install-ansible.sh; adjust path as needed
 
 # 2. Install Python dependencies
 pip install -r requirements.txt
@@ -143,13 +158,15 @@ ansible-galaxy collection install -r requirements.yml
 # 4. Fix directory permissions (one-time — Ansible ignores ansible.cfg in world-writable dirs)
 chmod o-w .
 
-# 5. Set up vault credentials (see Configuration section below)
-cp vault.yml.example vault.yml
-# Edit vault.yml, then encrypt it:
-ansible-vault encrypt vault.yml
-echo 'your_vault_password_here' > .vault_pass
-chmod 600 .vault_pass
+# 5. Set up the shared vault once (see Configuration section below);
+#    skip this if you already created it for another stage
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# Edit group_vars/all/vault.yml, then encrypt it:
+ansible-vault encrypt group_vars/all/vault.yml
+head -1 group_vars/all/vault.yml   # Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
+
+`ansible.cfg` reads the vault password from `~/.vault_pass`. If it does not exist yet: `echo 'YourVaultPassword' > ~/.vault_pass && chmod 600 ~/.vault_pass`.
 
 ---
 
@@ -157,42 +174,46 @@ chmod 600 .vault_pass
 
 ### Inventory Variables
 
-All parameters live in `inventory.yml`. Nothing is hard-coded in the playbook.
+Connection settings live in the shared [`inventory.yml`](../inventory.yml) (host `catalyst_center`). The Git repository, project and template settings are role defaults in [`roles/template_gitops/defaults/main.yml`](../roles/template_gitops/defaults/main.yml); override any of them in `inventory.yml` or with `-e`. Nothing is hard-coded in the playbook.
 
 #### Catalyst Center Connection
 
-These variables authenticate to the CatC REST API via the `cisco.dnac` collection:
+These variables authenticate to the CatC REST API via the `cisco.dnac` collection. `inventory.yml` derives every `dnac_*` value from the matching `catc_*` value (and `dnac_username` / `dnac_password` from `catc_username` / `catc_password` in the vault), so edit `catc_*`:
 
 | Variable | Example | Description |
 |---|---|---|
-| `dnac_host` | `198.18.129.100` | CatC management IP or hostname |
-| `dnac_port` | `443` | HTTPS port (default: 443) |
-| `dnac_version` | `2.3.7.9` | CatC version — controls which SDK API paths are used. Set to the highest version that the SDK knows, even if your appliance is newer. |
-| `dnac_verify` | `false` | Set `true` for production (requires a trusted cert). `false` disables TLS verification for lab. |
-| `dnac_debug` | `true` | Enables SDK debug output to `dnac.log` |
+| `dnac_host` | `198.18.129.100` | CatC management IP or hostname (from `catc_host`) |
+| `dnac_port` | `443` | HTTPS port (default: 443) (from `catc_port`) |
+| `dnac_version` | `2.3.7.9` | CatC version — controls which SDK API paths are used. Set to the highest version that the SDK knows, even if your appliance is newer. (from `catc_version`) |
+| `dnac_verify` | `false` | Set `true` for production (requires a trusted cert). `false` disables TLS verification for lab. (from `catc_verify`) |
+| `dnac_debug` | `false` | Enables SDK debug output to `dnac.log`. Follows the shared `catc_debug: false`; stage 06 used to run with `dnac_debug: true` — use `-e catc_debug=true` for the old verbosity. |
 | `dnac_log_level` | `INFO` | Log verbosity: `DEBUG`, `INFO`, `WARNING`, `ERROR` |
-| `dnac_log` | `true` | Writes SDK log to `dnac.log` in the playbook directory |
+| `dnac_log` | `true` | Writes SDK log to `dnac.log` in the directory you run `ansible-playbook` from (`Support/Resources/Ansible`) |
 
 #### GitHub Repository
+
+Defaults in `roles/template_gitops/defaults/main.yml`:
 
 | Variable | Example | Description |
 |---|---|---|
 | `git_repo` | `https://github.com/org/repo.git` | Full GitHub repository URL |
 | `git_branch` | `main` | Branch to read templates from |
 | `git_repo_subfolder` | `Projects/BGP_EVPN/DayNTemplates` | Subfolder within the repo to scan for `.j2` and `.yml` files. Leave blank to scan the entire repository root. |
-| `git_api_base_url` | `https://api.github.com` | Override for GitHub Enterprise instances |
+| `git_api_base_url` | `https://api.github.com` | Override for GitHub Enterprise instances (commented out in the role defaults; the role falls back to `https://api.github.com`) |
 
-> **Note on `git_token`:** This variable is intentionally absent from `inventory.yml` and defined only in `vault.yml`. See the [Vault section](#vault--encrypted-credentials) below.
+> **Note on `git_token`:** This variable is intentionally absent from `inventory.yml` and the role defaults and is defined only in the shared vault, `group_vars/all/vault.yml`. See the [Vault section](#vault--encrypted-credentials) below.
 
 #### Catalyst Center Project
 
+Default in `roles/template_gitops/defaults/main.yml`:
+
 | Variable | Example | Description |
 |---|---|---|
-| `projectName` | `Building P0` | CatC project where templates are created or updated. If not set, the playbook derives it from the subfolder name (`dirname` of the first template path). |
+| `projectName` | `Building P0` | CatC project where templates are created or updated. If not set (comment it out in the role defaults), the playbook derives it from the subfolder name (`dirname` of the first template path). |
 
 #### Template Defaults
 
-These values are applied to every template created in CatC:
+These values, defined in `roles/template_gitops/defaults/main.yml`, are applied to every template created in CatC:
 
 | Variable | Default | Description |
 |---|---|---|
@@ -224,14 +245,14 @@ default_device_types:
 
 ### Vault — Encrypted Credentials
 
-Credentials are stored in `vault.yml` and **never committed in plain text**. The vault is automatically loaded by the playbook via `vars_files: [vault.yml]`.
+Credentials are stored in the shared vault, `group_vars/all/vault.yml`, and **never committed in plain text**. Ansible loads `group_vars/all/vault.yml` automatically for every playbook, so the playbook does not list it. `inventory.yml` maps `catc_username` / `catc_password` to `dnac_username` / `dnac_password`.
 
-#### vault.yml contents
+#### Vault keys used by this stage
 
 ```yaml
-dnac_username: "admin"
-dnac_password: "your_catc_password"
-# git_token: "ghp_yourGitHubPersonalAccessToken"
+catc_username: "admin"
+catc_password: "your_catc_password_here"
+# git_token: "your_github_pat_here"
 ```
 
 > **`git_token` — important for reliability**
@@ -246,17 +267,19 @@ dnac_password: "your_catc_password"
 
 #### Vault operations
 
+Run from `Support/Resources/Ansible`. `ansible.cfg` points `vault_password_file` at `~/.vault_pass`, so no password flag is needed.
+
 ```bash
-# Create and encrypt (first time)
-cp vault.yml.example vault.yml
-# edit vault.yml with your values
-ansible-vault encrypt vault.yml --vault-password-file .vault_pass
+# Create and encrypt (first time, once for all stages)
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# edit group_vars/all/vault.yml with your values
+ansible-vault encrypt group_vars/all/vault.yml
 
 # Edit an existing encrypted vault (stays encrypted on disk)
-EDITOR=nano ansible-vault edit vault.yml --vault-password-file .vault_pass
+EDITOR=nano ansible-vault edit group_vars/all/vault.yml
 
 # View without editing
-ansible-vault view vault.yml --vault-password-file .vault_pass
+ansible-vault view group_vars/all/vault.yml
 ```
 
 ---
@@ -358,7 +381,7 @@ The FABRIC-* templates reference DEFN-* and FUNC-* templates using a project-nam
 {% include "{{ TEMPLATE_PROJECT_NAME }}/FUNC-VRF-LOOKUP.j2" %}
 ```
 
-`{{ TEMPLATE_PROJECT_NAME }}` is replaced by the value of `projectName` from `inventory.yml` (e.g., `Building P0`) before the template is uploaded to CatC. This is why DEFN-* and FUNC-* templates must exist in CatC *before* the FABRIC-* templates that include them can be rendered correctly.
+`{{ TEMPLATE_PROJECT_NAME }}` is replaced by the value of `projectName` from the role defaults (e.g., `Building P0`) before the template is uploaded to CatC. This is why DEFN-* and FUNC-* templates must exist in CatC *before* the FABRIC-* templates that include them can be rendered correctly.
 
 ---
 
@@ -368,16 +391,16 @@ The playbook runs in five sequential stages. All five happen within a single Ans
 
 ### Logical Flow Diagram
 
-![Logical Flow](DIAGRAMS/logical-flow.png)
+![Logical Flow](diagrams/06-template-gitops-logical-flow.png)
 
-> Source: [`DIAGRAMS/logical-flow.mmd`](DIAGRAMS/logical-flow.mmd)  
-> Re-render: `mmdc -i DIAGRAMS/logical-flow.mmd -o DIAGRAMS/logical-flow.png --scale 3 && /usr/bin/sips -Z 4000 DIAGRAMS/logical-flow.png`
+> Source: [`diagrams/06-template-gitops-logical-flow.mmd`](diagrams/06-template-gitops-logical-flow.mmd)  
+> Re-render (from `docs/`): `mmdc -i diagrams/06-template-gitops-logical-flow.mmd -o diagrams/06-template-gitops-logical-flow.png --scale 3 && /usr/bin/sips -Z 4000 diagrams/06-template-gitops-logical-flow.png`
 
 ---
 
 ### Stage 1 — Pre-flight Checks & Fetch Repository Tree
 
-Before fetching any templates, the playbook validates that the repository and branch are accessible. This avoids wasting time on authentication failures or typos in `inventory.yml`.
+Before fetching any templates, the playbook validates that the repository and branch are accessible. This avoids wasting time on authentication failures or typos in `git_repo` / `git_branch`.
 
 **URL parsing:**
 
@@ -574,15 +597,15 @@ Adding or removing templates from the repository automatically adjusts the order
 
 ### Stage 4 — Build Workflow Configurations
 
-The playbook loops over the sorted template list and composite list, calling an included task file for each item. Each task file appends one configuration entry to a running list:
+The playbook loops over the sorted template list and composite list, calling an included role task file (`roles/template_gitops/tasks/`) for each item. Each task file appends one configuration entry to a running list:
 
 ```
 sorted_template_files[] (20 entries)
-  └── include_tasks: process-template.yml  (runs 20 times)
+  └── include_tasks: process_template.yml  (runs 20 times)
         └── appends one entry to template_workflow_configs[]
 
 enriched_composite_files[] (1 entry)
-  └── include_tasks: process-composite.yml (runs 1 time)
+  └── include_tasks: process_composite.yml (runs 1 time)
         └── appends one entry to composite_workflow_configs[]
 ```
 
@@ -623,7 +646,9 @@ Both calls are **idempotent**: if a template already exists in CatC with identic
 
 ## Task File Reference
 
-### process-template.yml
+### process_template.yml
+
+File: [`roles/template_gitops/tasks/process_template.yml`](../roles/template_gitops/tasks/process_template.yml)
 
 Called once per template in the `sorted_template_files` loop. Receives the `template_file` loop variable.
 
@@ -642,7 +667,7 @@ diff_content: ""   # empty when include_diff_header: false
 ```
 Step 1 — Resolve project name placeholder
   Replace every occurrence of {{ TEMPLATE_PROJECT_NAME }} in template content
-  with the value of projectName from inventory (e.g., "Building P0")
+  with the value of projectName from the role defaults (e.g., "Building P0")
 
   Before: {% include "{{ TEMPLATE_PROJECT_NAME }}/DEFN-VRF.j2" %}
   After:  {% include "Building P0/DEFN-VRF.j2" %}
@@ -688,7 +713,9 @@ configuration_templates:
 
 ---
 
-### process-composite.yml
+### process_composite.yml
+
+File: [`roles/template_gitops/tasks/process_composite.yml`](../roles/template_gitops/tasks/process_composite.yml)
 
 Called once per composite definition file. Receives the `composite_file` loop variable.
 
@@ -845,29 +872,30 @@ The `cisco.dnac.template_workflow_manager` module translates each `configuration
 
 ## Running the Playbook
 
-All commands assume you are in the playbook directory with the virtual environment activated.
+All commands assume you are in the Ansible root with the virtual environment activated. `ansible.cfg` supplies the inventory and the vault password file (`~/.vault_pass`).
 
 ```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
+
 # Standard run — reads inventory.yml automatically via ansible.cfg
-ansible-playbook ansible-git-catc.yml --vault-password-file .vault_pass
+ansible-playbook playbooks/06_sync_templates.yml
 
-# Interactive vault prompt (if .vault_pass not set up)
-ansible-playbook ansible-git-catc.yml --ask-vault-pass
-
-# Override specific inventory variables at runtime
-ansible-playbook ansible-git-catc.yml \
-  --vault-password-file .vault_pass \
+# Override specific role defaults at runtime
+ansible-playbook playbooks/06_sync_templates.yml \
   -e "projectName=MyTestProject" \
   -e "git_branch=feature-xyz"
 
 # Debug mode — prints enriched template list, workflow configs, and CatC sync results
-DEBUG=true ansible-playbook ansible-git-catc.yml --vault-password-file .vault_pass
+DEBUG=true ansible-playbook playbooks/06_sync_templates.yml
+
+# Verbose SDK output (stage 06 used to run with dnac_debug: true)
+ansible-playbook playbooks/06_sync_templates.yml -e catc_debug=true
 
 # Syntax check (no connection required)
-ansible-playbook ansible-git-catc.yml --syntax-check --vault-password-file .vault_pass
+ansible-playbook playbooks/06_sync_templates.yml --syntax-check
 
 # Dry run — shows what would change without actually connecting to CatC
-ansible-playbook ansible-git-catc.yml --check --vault-password-file .vault_pass
+ansible-playbook playbooks/06_sync_templates.yml --check
 ```
 
 ---
@@ -877,7 +905,7 @@ ansible-playbook ansible-git-catc.yml --check --vault-password-file .vault_pass
 Set `DEBUG=true` as an environment variable before the playbook command to enable verbose output.
 
 ```bash
-DEBUG=true ansible-playbook ansible-git-catc.yml --vault-password-file .vault_pass
+DEBUG=true ansible-playbook playbooks/06_sync_templates.yml
 ```
 
 | Debug task | Variable / content shown |
@@ -901,45 +929,45 @@ A successful run with 20 regular templates and 1 composite (all already up to da
 ```
 PLAY [Template Synchronization from Git using Template Workflow Manager] ******
 
-TASK [Set execution timestamp] ************************************************
+TASK [template_gitops : Set execution timestamp] ******************************
 ok: [catalyst_center]
 
-TASK [Parse GitHub repository slug from git_repo URL] ************************
+TASK [template_gitops : Parse GitHub repository slug from git_repo URL] ******
 ok: [catalyst_center]
 
-TASK [Verify GitHub repository is accessible] ********************************
+TASK [template_gitops : Verify GitHub repository is accessible] **************
 ok: [catalyst_center]
 
-TASK [Verify Git branch exists in repository] ********************************
+TASK [template_gitops : Verify Git branch exists in repository] **************
 ok: [catalyst_center]
 
-TASK [Fetch repository file tree from GitHub API] ****************************
+TASK [template_gitops : Fetch repository file tree from GitHub API] **********
 ok: [catalyst_center]
 
-TASK [Build template and composite file lists from repository tree] **********
+TASK [template_gitops : Build template and composite file lists from repository tree] ***
 ok: [catalyst_center]
 
-TASK [Fetch template file contents from GitHub] ******************************
+TASK [template_gitops : Fetch template file contents from GitHub] ************
 ok: [catalyst_center] => (item=DEFN-CLIENT-PORTS.j2)
 ok: [catalyst_center] => (item=DEFN-VRF.j2)
 ...
 ok: [catalyst_center] => (item=FABRIC-VRF.j2)
 
-TASK [Fetch last commit info for each template file] *************************
+TASK [template_gitops : Fetch last commit info for each template file] *******
 ok: [catalyst_center] => (item=DEFN-CLIENT-PORTS.j2)
 ...
 
-TASK [Build enriched template file objects] **********************************
+TASK [template_gitops : Build enriched template file objects] ****************
 ok: [catalyst_center] => (item=DEFN-CLIENT-PORTS.j2)
 ...
 
-TASK [Synchronize all templates using template_workflow_manager] *************
+TASK [template_gitops : Synchronize all templates using template_workflow_manager] ***
 ok: [catalyst_center]    ← "ok" means templates already exist with matching content
 
-TASK [Synchronize composite templates using template_workflow_manager] ********
+TASK [template_gitops : Synchronize composite templates using template_workflow_manager] ***
 ok: [catalyst_center]
 
-TASK [Display synchronization summary] ***************************************
+TASK [template_gitops : Display synchronization summary] *********************
 ok: [catalyst_center] =>
   msg:
     - "Template synchronization completed successfully"
@@ -961,20 +989,23 @@ catalyst_center : ok=108  changed=0  unreachable=0  failed=0  skipped=5  rescued
 
 ## Playbook Ordering Dependency
 
-This playbook is **Step 6** in the full lab automation chain. Templates must exist in CatC before a network profile (Step 7) can bind them to a site, and network profiles must exist before devices can be provisioned (Step 8).
+This playbook is **stage 06** in the full lab automation chain. Templates must exist in CatC before a network profile (stage 07) can bind them to a site, and network profiles must exist before devices can be provisioned (stage 08).
 
 ```
-1.0 Site Hierarchy
-2.0 Settings
-3.0 Credentials
-4.0 Device Discovery
-5.0 Assign to Site
-6.0 Templates (this playbook) ←── syncs Jinja2 templates from GitHub to CatC
-7.0 Network Profile            ←── binds templates to site hierarchy
-8.0 Provision Composite        ←── deploys composite template to managed devices
+01 Site Hierarchy
+02 Settings
+03 Credentials
+04 Device Discovery
+05 Assign to Site
+06 Templates (this playbook) ←── syncs Jinja2 templates from GitHub to CatC
+07 Network Profile            ←── binds templates to site hierarchy
+08 Provision Devices          ←── provisions devices to their site
+09 Composite Deployment       ←── deploys composite template to managed devices
 ```
 
-> Running playbooks out of order will result in errors. For example, running 8.0 before 6.0 will fail because the composite `BGP-EVPN-BUILD.j2` does not yet exist in CatC.
+[`playbooks/00_site_deploy.yml`](../playbooks/00_site_deploy.yml) runs stages 01–09 in this order.
+
+> Running playbooks out of order will result in errors. For example, running 09 before 06 will fail because the composite `BGP-EVPN-BUILD.j2` does not yet exist in CatC.
 
 ---
 
@@ -998,7 +1029,7 @@ enriched_composite_files[] = [{ name, path, content (YAML parsed) }]
     template     in composite_referenced → priority_template_list[]  ← FABRIC-*
 sorted_template_files = regular_template_list + priority_template_list
     │                ← un-referenced templates first, composite members last
-    ▼ Stage 4 — include_tasks: process-template.yml / process-composite.yml
+    ▼ Stage 4 — include_tasks: process_template.yml / process_composite.yml
 template_workflow_configs[]  ← one entry per .j2 file
 composite_workflow_configs[] ← one entry per .yml composite file
     │
@@ -1089,13 +1120,13 @@ Templates are synced in two separate `template_workflow_manager` calls: all indi
 
 | Symptom | Likely Cause | Resolution |
 |---|---|---|
-| `No inventory was parsed` | `ansible.cfg` is being ignored | Run `chmod o-w .` — Ansible ignores `ansible.cfg` in world-writable directories |
-| `Repository not found` (404 from GitHub) | `git_repo` URL incorrect, or repo is private without a token | Verify the URL in `inventory.yml`; set `git_token` in `vault.yml` for private repos |
-| `Branch not found` (404 from GitHub) | `git_branch` does not exist in the repository | Verify the branch name in `inventory.yml` |
-| `HTTP Error 403: rate limit exceeded` | No `git_token` set; GitHub limits unauthenticated calls to 60/hr per IP | Set `git_token` in `vault.yml` — authenticated calls allow 5,000/hr |
+| `No inventory was parsed` | `ansible.cfg` is being ignored | Run `chmod o-w .` in `Support/Resources/Ansible` — Ansible ignores `ansible.cfg` in world-writable directories |
+| `Repository not found` (404 from GitHub) | `git_repo` URL incorrect, or repo is private without a token | Verify `git_repo` in `roles/template_gitops/defaults/main.yml` (or your override in `inventory.yml` / `-e`); set `git_token` in `group_vars/all/vault.yml` for private repos |
+| `Branch not found` (404 from GitHub) | `git_branch` does not exist in the repository | Verify `git_branch` in `roles/template_gitops/defaults/main.yml` (or your override in `inventory.yml` / `-e`) |
+| `HTTP Error 403: rate limit exceeded` | No `git_token` set; GitHub limits unauthenticated calls to 60/hr per IP | Set `git_token` in `group_vars/all/vault.yml` — authenticated calls allow 5,000/hr |
 | `NCTP10073: syntax error in template` | CatC Jinja2 parser limitation — some Python Jinja2 syntax is not supported (e.g., `not X in Y` vs `X not in Y`) | Rewrite the affected line in the source template; `not in` may need to be written as `not X in Y` |
 | Composite created but device config is wrong | Member templates applied in wrong order | Check the `templates:` list order in your `.yml` composite definition — the order maps directly to the device config rendering sequence |
 | Template update not reflected in CatC | Template content appears identical to CatC | `template_workflow_manager` compares content — ensure the file actually changed in Git before running the sync |
 | `VAULT_CiPHER_SUITE unavailable` | Python `cryptography` package not installed | Run `pip install -r requirements.txt` |
 | Missing templates after partial run | Playbook was interrupted mid-run (process killed, connection lost) | Re-run the playbook — `state: merged` is idempotent; completed templates are skipped, missing ones are created |
-| Wrong templates synced (wrong project or subfolder) | `projectName` or `git_repo_subfolder` misconfigured | Verify both in `inventory.yml`; use `DEBUG=true` to check `projectName` and the sorted template list |
+| Wrong templates synced (wrong project or subfolder) | `projectName` or `git_repo_subfolder` misconfigured | Verify both in `roles/template_gitops/defaults/main.yml` (or your overrides); use `DEBUG=true` to check `projectName` and the sorted template list |

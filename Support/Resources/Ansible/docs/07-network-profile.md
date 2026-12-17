@@ -1,6 +1,8 @@
-# 7.0 — Cisco Catalyst Center: Network Switching Profile Automation
+# 07 — Cisco Catalyst Center: Network Switching Profile Automation
 
-> **Playbook:** `network_profile.yml`  
+> **Playbook:** [`playbooks/07_network_profile.yml`](../playbooks/07_network_profile.yml)  
+> **Role:** [`roles/network_profile/`](../roles/network_profile/) — `tasks/main.yml`  
+> **Shared role:** [`roles/catc_common/`](../roles/catc_common/) — loads and validates `settings.json`  
 > **Module:** `cisco.dnac.network_profile_switching_workflow_manager`  
 > **Minimum Catalyst Center version:** 2.3.7.9  
 > **Minimum Ansible version:** 2.15  
@@ -77,9 +79,9 @@ The playbook is data-driven: it reads a `settings.json` file (shared with other 
 
 The diagram below shows every decision point and state transition from startup to completion:
 
-![Logical Flow](DIAGRAMS/logical-flow.png)
+![Logical Flow](diagrams/07-network-profile-logical-flow.png)
 
-> Source: [`DIAGRAMS/logical-flow.mmd`](DIAGRAMS/logical-flow.mmd) — re-render with `mmdc -i DIAGRAMS/logical-flow.mmd -o DIAGRAMS/logical-flow.png --scale 3`
+> Source: [`diagrams/07-network-profile-logical-flow.mmd`](diagrams/07-network-profile-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/07-network-profile-logical-flow.mmd -o diagrams/07-network-profile-logical-flow.png --scale 3`
 
 ---
 
@@ -90,9 +92,9 @@ The diagram below shows every decision point and state transition from startup t
 | Ansible | >= 2.15 |
 | Python | >= 3.9 |
 | `dnacentersdk` | >= 2.11.0 (Python package) |
-| `cisco.dnac` collection | 6.46.0 (pinned in `requirements.yml`) |
+| `cisco.dnac` collection | 6.46.0 (pinned in the shared `requirements.yml`) |
 | Cisco Catalyst Center | >= 2.3.7.9 (for `network_profile_switching_workflow_manager`) |
-| Ansible Vault passphrase | Required to decrypt `vault.yml` |
+| Ansible Vault passphrase | Required to decrypt the shared `group_vars/all/vault.yml` (read from `~/.vault_pass`) |
 
 > **Note:** The `network_profile_switching_workflow_manager` module was introduced in the `cisco.dnac` collection aligned with Catalyst Center 2.3.7.9. Earlier appliance versions do not expose the required API endpoints.
 
@@ -100,21 +102,36 @@ The diagram below shows every decision point and state transition from startup t
 
 ## Directory Structure
 
+Stage 07 files inside the shared Ansible project:
+
 ```
-7.0-Cisco-Catalyst-Center-Network-Profile/
-├── ansible.cfg                 # Ansible defaults (inventory path, host key checking)
-├── inventory.yml               # Catalyst Center host + connection variables
-├── network_profile.yml         # Main playbook (this file)
-├── vault.yml                   # Ansible Vault encrypted credentials (git-ignored)
-├── vault.yml.example           # Plain-text template for vault.yml
-├── .vault_pass                 # Vault password file (git-ignored, chmod 600)
-├── requirements.txt            # Python pip dependencies
-├── requirements.yml            # Ansible Galaxy collection dependencies
-├── DIAGRAMS/
-│   ├── logical-flow.mmd        # Mermaid source — re-render with mmdc
-│   └── logical-flow.png        # Rendered flowchart (referenced by README)
-└── README.md                   # This document
+Support/Resources/Ansible/
+├── ansible.cfg                 # Shared: inventory, roles_path, vault_password_file=~/.vault_pass, host key checking
+├── inventory.yml               # Shared: Catalyst Center host + connection variables (catc_*, derived dnac_*)
+├── requirements.txt            # Shared Python pip dependencies
+├── requirements.yml            # Shared Ansible Galaxy collection dependencies
+├── group_vars/
+│   └── all/
+│       ├── vault.yml           # Shared Ansible Vault encrypted credentials (git-ignored)
+│       └── vault.yml.example   # Plain-text template for vault.yml
+├── playbooks/
+│   └── 07_network_profile.yml  # Playbook: module_defaults + roles
+├── roles/
+│   ├── catc_common/            # Shared: resolve, load and validate settings.json (Step 1)
+│   │   └── tasks/
+│   │       ├── main.yml
+│   │       └── load_settings.yml
+│   └── network_profile/
+│       └── tasks/
+│           └── main.yml        # Steps 2–4
+└── docs/
+    ├── 07-network-profile.md   # This document
+    └── diagrams/
+        ├── 07-network-profile-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        └── 07-network-profile-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
+
+Links: [ansible.cfg](../ansible.cfg) · [inventory.yml](../inventory.yml) · [vault.yml.example](../group_vars/all/vault.yml.example) · [requirements.txt](../requirements.txt) · [requirements.yml](../requirements.yml) · [07_network_profile.yml](../playbooks/07_network_profile.yml) · [catc_common/tasks/load_settings.yml](../roles/catc_common/tasks/load_settings.yml) · [network_profile/tasks/main.yml](../roles/network_profile/tasks/main.yml)
 
 The playbook references a shared `settings.json` file located in the project tree:
 
@@ -131,13 +148,19 @@ The path is configurable at runtime (see [Running the Playbook](#running-the-pla
 
 ## Installation
 
+Run every step from the Ansible root:
+
+```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
+
 ### 1. Install Python dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-This installs:
+This installs (among the packages for the other stages):
 - `dnacentersdk >= 2.11.0` — the underlying SDK used by the `cisco.dnac` collection
 - `ansible >= 2.15`
 
@@ -147,17 +170,17 @@ This installs:
 ansible-galaxy collection install -r requirements.yml
 ```
 
-This installs:
+This installs (among the collections for the other stages):
 - `cisco.dnac 6.46.0` — the Cisco-maintained Ansible collection for Catalyst Center
 
 ### 3. Set up the vault password file
 
 ```bash
-echo 'your_vault_password' > .vault_pass
-chmod 600 .vault_pass
+echo 'YourVaultPassword' > ~/.vault_pass
+chmod 600 ~/.vault_pass
 ```
 
-The `ansible.cfg` file does **not** pre-configure the vault password file path; pass it explicitly at runtime (see below).
+The shared `ansible.cfg` sets `vault_password_file = ~/.vault_pass`, so no `--vault-password-file` flag is needed at runtime. Skip this step if `~/.vault_pass` already exists (`install-ansible.sh` checks for it).
 
 ---
 
@@ -165,7 +188,7 @@ The `ansible.cfg` file does **not** pre-configure the vault password file path; 
 
 ### Inventory
 
-**File:** `inventory.yml`
+**File:** [`inventory.yml`](../inventory.yml) (shared by every playbook; excerpt of host `catalyst_center`)
 
 ```yaml
 all:
@@ -176,49 +199,61 @@ all:
       ansible_python_interpreter: "{{ ansible_playbook_python }}"
 
       # Catalyst Center connection
-      dnac_host: 198.18.129.100
-      dnac_port: 443
-      dnac_version: 2.3.7.9
-      dnac_verify: false       # Set true in production with valid TLS cert
-      dnac_debug: false
+      catc_host:    198.18.129.100
+      catc_port:    443
+      catc_version: "2.3.7.9"
+      catc_verify:  false        # Set true in production with valid TLS cert
+      catc_debug:   false
+
+      # dnac_* aliases used by stages 04–09. Derived from catc_*; do not edit.
+      dnac_host:     "{{ catc_host }}"
+      dnac_port:     "{{ catc_port }}"
+      dnac_version:  "{{ catc_version }}"
+      dnac_verify:   "{{ catc_verify }}"
+      dnac_debug:    "{{ catc_debug }}"
+      dnac_username: "{{ catc_username }}"
+      dnac_password: "{{ catc_password }}"
       dnac_log: true
       dnac_log_level: INFO
 
       # Path to the settings.json input file
-      settings_json_path: "../../../../Projects/BGP_EVPN/Settings/settings.json"
+      settings_json_path: "../../../Projects/BGP_EVPN/Settings/settings.json"
 ```
 
 Key variables:
 
 | Variable | Purpose | Example |
 |----------|---------|---------|
-| `dnac_host` | IP or FQDN of the Catalyst Center appliance | `198.18.129.100` |
-| `dnac_port` | HTTPS port | `443` |
-| `dnac_version` | SDK API version — must not exceed the lowest version the appliance supports | `2.3.7.9` |
-| `dnac_verify` | TLS certificate verification (`true` in production) | `false` |
+| `dnac_host` | IP or FQDN of the Catalyst Center appliance (derived from `catc_host`) | `198.18.129.100` |
+| `dnac_port` | HTTPS port (derived from `catc_port`) | `443` |
+| `dnac_version` | SDK API version — must not exceed the lowest version the appliance supports (derived from `catc_version`) | `2.3.7.9` |
+| `dnac_verify` | TLS certificate verification (`true` in production) (derived from `catc_verify`) | `false` |
 | `dnac_log` | Enable SDK-level logging to `dnac.log` | `true` |
 | `dnac_log_level` | Log verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`) | `INFO` |
 | `settings_json_path` | Relative or absolute path to the input JSON file | see above |
 
-> **Tip:** `settings_json_path` can be a relative path. The playbook resolves it to absolute using `playbook_dir` so it works regardless of where `ansible-playbook` is invoked from.
+> **Tip:** `settings_json_path` can be a relative path. The `catc_common` role resolves it to absolute from the inventory folder (`Support/Resources/Ansible`) so it works regardless of where `ansible-playbook` is invoked from.
 
 ### Vault (Credentials)
 
-**Template:** `vault.yml.example`
+**Template:** [`group_vars/all/vault.yml.example`](../group_vars/all/vault.yml.example) (keys used by this stage)
 
 ```yaml
-dnac_username: "admin"
-dnac_password: "your_catc_password_here"
+catc_username: "admin"
+catc_password: "your_catc_password_here"
 ```
 
-**Setup:**
+**Setup** (once for all stages; skip this if you already created the vault for another stage):
 
 ```bash
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file .vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# edit the placeholder values
+ansible-vault encrypt group_vars/all/vault.yml
+head -1 group_vars/all/vault.yml   # Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
-The playbook loads `vault.yml` via `vars_files` and passes both variables to the module through the `module_defaults` block, so they do not need to be repeated per task.
+Ansible loads `group_vars/all/vault.yml` automatically. `inventory.yml` maps `catc_username` / `catc_password` to `dnac_username` / `dnac_password`, and the playbook passes them to the module through the `module_defaults` block, so they do not need to be repeated per task.
 
 ---
 
@@ -343,35 +378,37 @@ To create a second profile that spans multiple sites and uses both template type
 
 #### Task 1.1 — Resolve the input file path
 
+Step 1 runs in the shared `catc_common` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)) before the `network_profile` role.
+
 ```yaml
 - name: Resolve settings_json_path to absolute
-  set_fact:
-    _resolved_json_path: >-
+  ansible.builtin.set_fact:
+    catc_common_settings_path: >-
       {{ settings_json_path if settings_json_path.startswith('/')
-         else (playbook_dir + '/' + settings_json_path) }}
+         else (inventory_dir + '/' + settings_json_path) | ansible.builtin.normpath }}
 ```
 
-`playbook_dir` is an Ansible magic variable that holds the directory containing the playbook file. For a relative path like `../../../../Projects/BGP_EVPN/Settings/settings.json`, the resolved value would be:
+`inventory_dir` is an Ansible magic variable that holds the directory containing the inventory file (`Support/Resources/Ansible`). For a relative path like `../../../Projects/BGP_EVPN/Settings/settings.json`, the resolved value would be:
 
 ```
-/path/to/repo/Support/Resources/Ansible/7.0-Cisco-Catalyst-Center-Network-Profile/
-../../../../Projects/BGP_EVPN/Settings/settings.json
+/path/to/repo/Support/Resources/Ansible/
+../../../Projects/BGP_EVPN/Settings/settings.json
 → /path/to/repo/Projects/BGP_EVPN/Settings/settings.json
 ```
 
 You can override `settings_json_path` entirely at runtime:
 
 ```bash
-ansible-playbook network_profile.yml \
+ansible-playbook playbooks/07_network_profile.yml \
   -e settings_json_path=/absolute/path/to/my_settings.json
 ```
 
 #### Task 1.2 — Load and parse
 
 ```yaml
-- name: Load settings input JSON
-  set_fact:
-    settings_data: "{{ lookup('file', _resolved_json_path) | from_json }}"
+- name: Load settings JSON
+  ansible.builtin.set_fact:
+    settings_data: "{{ lookup('ansible.builtin.file', catc_common_settings_path) | from_json }}"
 ```
 
 The `lookup('file', ...)` plugin reads the file from the controller filesystem and returns its raw text content. The `from_json` filter parses that text into a native Ansible dictionary. After this task, `settings_data` is a Python dictionary equivalent to the full parsed JSON file.
@@ -379,11 +416,11 @@ The `lookup('file', ...)` plugin reads the file from the controller filesystem a
 #### Task 1.3 — Assert validity
 
 ```yaml
-- name: Validate that project key exists in input data
-  assert:
+- name: Validate that project key exists in settings data
+  ansible.builtin.assert:
     that: settings_data.project is defined and settings_data.project | length > 0
-    fail_msg: "Input JSON must contain a non-empty 'project' list."
-    success_msg: "Input data loaded — {{ settings_data.project | length }} entries found."
+    fail_msg: "settings.json must contain a non-empty 'project' list."
+    success_msg: "Settings data loaded — {{ settings_data.project | length }} entries found."
 ```
 
 This guard prevents confusing downstream failures. If `project` is missing or empty, the play fails immediately with a clear error message.
@@ -542,14 +579,14 @@ Output profile_list (2 entries):
 
 #### Connection parameters
 
-All connection parameters (`dnac_host`, `dnac_username`, etc.) are injected via the `module_defaults` block at the play level:
+All connection parameters (`dnac_host`, `dnac_username`, etc.) are injected via the `module_defaults` block at the play level in `playbooks/07_network_profile.yml`:
 
 ```yaml
 module_defaults:
   cisco.dnac.network_profile_switching_workflow_manager:
     dnac_host:      "{{ dnac_host }}"
-    dnac_username:  "{{ dnac_username }}"   # from vault.yml
-    dnac_password:  "{{ dnac_password }}"   # from vault.yml
+    dnac_username:  "{{ dnac_username }}"   # catc_username from group_vars/all/vault.yml
+    dnac_password:  "{{ dnac_password }}"   # catc_password from group_vars/all/vault.yml
     dnac_verify:    "{{ dnac_verify }}"
     dnac_port:      "{{ dnac_port }}"
     dnac_version:   "{{ dnac_version }}"
@@ -664,28 +701,33 @@ The module resolves both template names and site path strings to UUIDs internall
 
 ## Running the Playbook
 
+Run every command from the Ansible root. `ansible.cfg` supplies the inventory and the vault password file.
+
+```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
+
 ### Basic execution (uses `settings_json_path` from `inventory.yml`)
 
 ```bash
-ansible-playbook network_profile.yml \
-  --vault-password-file .vault_pass
+ansible-playbook playbooks/07_network_profile.yml
 ```
 
 ### Override the input file at runtime
 
 ```bash
-ansible-playbook network_profile.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/07_network_profile.yml \
   -e settings_json_path=/absolute/path/to/custom_settings.json
 ```
 
 ### Run against a different Catalyst Center host
 
 ```bash
-ansible-playbook network_profile.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/07_network_profile.yml \
   -e dnac_host=10.0.0.50
 ```
+
+`-e catc_host=10.0.0.50` also works, because `inventory.yml` derives `dnac_host` from `catc_host`.
 
 ### Dry-run (check mode)
 
@@ -698,8 +740,7 @@ The `cisco.dnac` collection modules do not natively support `--check` mode; runn
 Set the `DEBUG` environment variable to `true` to enable two additional debug tasks that print intermediate variables.
 
 ```bash
-DEBUG=true ansible-playbook network_profile.yml \
-  --vault-password-file .vault_pass
+DEBUG=true ansible-playbook playbooks/07_network_profile.yml
 ```
 
 This will print:
@@ -707,7 +748,7 @@ This will print:
 **After Step 2** — the fully built `profile_list`:
 
 ```
-TASK [--DEBUG-- Network profile config list] *****
+TASK [network_profile : --DEBUG-- Network profile config list] *****
 ok: [catalyst_center] => {
     "msg": [
         {
@@ -722,7 +763,7 @@ ok: [catalyst_center] => {
 **After Step 3** — the raw module return value including changed status and any API response details:
 
 ```
-TASK [--DEBUG-- Profile results] *****
+TASK [network_profile : --DEBUG-- Profile results] *****
 ok: [catalyst_center] => {
     "msg": {
         "changed": true,
@@ -742,34 +783,34 @@ A successful run with one profile produces output similar to the following:
 ```
 PLAY [Create and Assign Network Switching Profiles from settings.json] *********
 
-TASK [Resolve settings_json_path to absolute] **********************************
+TASK [catc_common : Require settings_json_path] ********************************
 ok: [catalyst_center]
 
-TASK [Load settings input JSON] ************************************************
+TASK [catc_common : Resolve settings_json_path to absolute] ********************
 ok: [catalyst_center]
 
-TASK [Parse settings input JSON] ***********************************************
+TASK [catc_common : Load settings JSON] ****************************************
 ok: [catalyst_center]
 
-TASK [Validate that project key exists in input data] **************************
+TASK [catc_common : Validate that project key exists in settings data] *********
 ok: [catalyst_center] => {
     "changed": false,
-    "msg": "Input data loaded — 1 entries found."
+    "msg": "Settings data loaded — 1 entries found."
 }
 
-TASK [Build network profile config list] ***************************************
+TASK [network_profile : Build network profile config list] *********************
 ok: [catalyst_center]
 
-TASK [Validate profile list is non-empty] **************************************
+TASK [network_profile : Validate profile list is non-empty] ********************
 ok: [catalyst_center] => {
     "changed": false,
     "msg": "1 network profile(s) to create/update."
 }
 
-TASK [Create/update switching network profile] *********************************
+TASK [network_profile : Create/update switching network profile] **************
 changed: [catalyst_center]
 
-TASK [Network profile creation complete] ***************************************
+TASK [network_profile : Network profile creation complete] *********************
 ok: [catalyst_center] => {
     "msg": [
         "Switching network profile(s) created/updated successfully",
@@ -790,7 +831,7 @@ catalyst_center  : ok=7   changed=1   unreachable=0   failed=0   skipped=1
 
 ## Troubleshooting
 
-### `assert` fails: "Input JSON must contain a non-empty 'project' list"
+### `assert` fails: "settings.json must contain a non-empty 'project' list"
 
 - Verify the path in `settings_json_path` (in `inventory.yml` or passed via `-e`) points to the correct file.
 - Confirm the file is valid JSON: `python3 -m json.tool settings.json`
@@ -808,24 +849,24 @@ catalyst_center  : ok=7   changed=1   unreachable=0   failed=0   skipped=1
 
 ### `dnac_version` mismatch warnings
 
-- The `dnac_version` in `inventory.yml` should be set to the **highest API version the SDK knows that does not exceed the appliance's version**.
-- If the appliance runs CatC 2.3.7.10, set `dnac_version: 2.3.7.9` (the highest version the SDK supports as of this writing).
+- The `dnac_version` (derived from `catc_version` in `inventory.yml`) should be set to the **highest API version the SDK knows that does not exceed the appliance's version**.
+- If the appliance runs CatC 2.3.7.10, set `catc_version: "2.3.7.9"` (the highest version the SDK supports as of this writing).
 - Setting `dnac_version` higher than the appliance version may result in API call failures.
 
 ### SSL/TLS errors
 
-- In lab environments, set `dnac_verify: false` to skip certificate verification.
-- In production, set `dnac_verify: true` and ensure the appliance certificate is trusted by the Ansible control node's CA bundle.
+- In lab environments, set `catc_verify: false` in `inventory.yml` (`dnac_verify` is derived from it) to skip certificate verification.
+- In production, set `catc_verify: true` and ensure the appliance certificate is trusted by the Ansible control node's CA bundle.
 
 ### Authentication failures
 
-- Confirm `vault.yml` was encrypted with the same password stored in `.vault_pass`.
-- Re-encrypt if needed: `ansible-vault rekey vault.yml --vault-password-file .vault_pass`
+- Confirm `group_vars/all/vault.yml` was encrypted with the same password stored in `~/.vault_pass`.
+- Re-key if needed: `ansible-vault rekey group_vars/all/vault.yml`
 - Verify the credentials with a direct API call: `curl -k -u admin:password https://<dnac_host>/dna/system/api/v1/auth/token -X POST`
 
 ### Viewing the SDK log
 
-When `dnac_log: true`, the SDK writes detailed request/response logs to `dnac.log` in the playbook directory. This is the first place to look for HTTP-level errors:
+When `dnac_log: true`, the SDK writes detailed request/response logs to `dnac.log` in the directory you run `ansible-playbook` from (`Support/Resources/Ansible`). This is the first place to look for HTTP-level errors:
 
 ```bash
 tail -f dnac.log

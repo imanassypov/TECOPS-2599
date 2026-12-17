@@ -1,7 +1,8 @@
-# 8.0 — Cisco Catalyst Center: Device Provisioning
+# 08 — Cisco Catalyst Center: Device Provisioning
 
-> **Playbook:** `provision_devices.yml`  
-> **Included tasks:** `tasks/provision_site.yml`  
+> **Playbook:** [`playbooks/08_provision_devices.yml`](../playbooks/08_provision_devices.yml)  
+> **Role:** [`roles/device_provisioning/`](../roles/device_provisioning/) — `tasks/main.yml`, included `tasks/provision_site.yml`, tunables in `defaults/main.yml`  
+> **Shared role:** [`roles/catc_common/`](../roles/catc_common/) — loads and validates `settings.json` (imported by `device_provisioning` after authentication)  
 > **Modules:** `ansible.builtin.uri` (all REST calls: auth, site lookup, device lookup, provision, task polling)  
 > **API Endpoints:**  
 > &nbsp;&nbsp;`POST /dna/system/api/v1/auth/token` — obtain short-lived JWT  
@@ -33,11 +34,11 @@
 6. [Input Data Structure — `settings.json`](#input-data-structure--settingsjson)
 7. [How It Works](#how-it-works)
    - [Main Playbook Walkthrough](#main-playbook-walkthrough)
-     - [Step 1: Load and Validate Input Data](#step-1-load-and-validate-input-data)
-     - [Step 2: Build Per-Site Device Map](#step-2-build-per-site-device-map)
-     - [Step 3: Authenticate to Catalyst Center](#step-3-authenticate-to-catalyst-center)
+     - [Step 1: Authenticate to Catalyst Center](#step-1-authenticate-to-catalyst-center)
+     - [Step 2: Load and Validate Input Data](#step-2-load-and-validate-input-data)
+     - [Step 3: Build Per-Site Device Map](#step-3-build-per-site-device-map)
      - [Step 4: Process Each Site](#step-4-process-each-site)
-   - [Per-Site Task Walkthrough — `tasks/provision_site.yml`](#per-site-task-walkthrough--tasksprovision_siteyml)
+   - [Per-Site Task Walkthrough — `roles/device_provisioning/tasks/provision_site.yml`](#per-site-task-walkthrough--rolesdevice_provisioningtasksprovision_siteyml)
      - [Step A: Resolve Site UUID](#step-a-resolve-site-uuid)
      - [Step B: Resolve Device UUIDs](#step-b-resolve-device-uuids)
      - [Step C: Check Already-Provisioned State](#step-c-check-already-provisioned-state)
@@ -65,9 +66,9 @@ The playbook is data-driven: it reads the central `settings.json` file used acro
 
 | Action | Mechanism |
 |--------|-----------|
-| Loads and validates input JSON | `lookup('file', path) \| from_json` + `assert` |
-| Groups devices by their target site path | `set_fact` with Jinja2 dict-building loop |
 | Authenticates once for all REST calls | `ansible.builtin.uri` — `POST /v1/auth/token` |
+| Loads and validates input JSON (after authentication) | `catc_common` role: `lookup('file', path) \| from_json` + `assert` |
+| Groups devices by their target site path | `set_fact` with Jinja2 dict-building loop |
 | Resolves site UUID from hierarchy path | `GET /v1/site?name=<encoded_path>` |
 | Resolves device UUID from management IP | `GET /v1/network-device?managementIpAddress=<ip>` |
 | Checks already-provisioned state per site | `GET /v1/sda/provisionDevices?siteId=<uuid>&limit=500` |
@@ -80,19 +81,19 @@ The playbook is data-driven: it reads the central `settings.json` file used acro
 
 Device provisioning in Catalyst Center is more than just "putting a device on a site". When you provision a device, CatC:
 
-1. **Pushes site-level network settings** — DNS, NTP, SNMP, syslog, netflow, AAA servers — configured in Step 2 (Settings) are applied to the device at this point.
-2. **Establishes the SDA provisioning record** — creates a CatC-internal record that links the `networkDeviceId` to a `siteId`. This record is required by the Day-N composite template deployment pipeline (Step 9.0) to validate device ownership.
-3. **Enables template association** — the Network Profile (Step 7.0) attached Day-N templates to the site; provisioning is what causes CatC to associate those templates with the physical devices.
+1. **Pushes site-level network settings** — DNS, NTP, SNMP, syslog, netflow, AAA servers — configured in stage 02 (Settings) are applied to the device at this point.
+2. **Establishes the SDA provisioning record** — creates a CatC-internal record that links the `networkDeviceId` to a `siteId`. This record is required by the Day-N composite template deployment pipeline (stage 09) to validate device ownership.
+3. **Enables template association** — the Network Profile (stage 07) attached Day-N templates to the site; provisioning is what causes CatC to associate those templates with the physical devices.
 
 > [!IMPORTANT]
 > **Provisioning via the SDA API does NOT apply CLI templates to devices.**
-> This step pushes site-level network settings (NTP, DNS, SNMP, AAA, etc.) and creates the internal CatC provisioning record — but it does **not** render or push any Jinja2/CLI templates. CLI template configuration is applied in the next step: **9.0 — Composite Template Deployment**. If you skip Step 9.0, devices will have site settings but will be missing their full Day-N configuration (VRFs, loopbacks, overlay, NVE, multicast, etc.).
+> This step pushes site-level network settings (NTP, DNS, SNMP, AAA, etc.) and creates the internal CatC provisioning record — but it does **not** render or push any Jinja2/CLI templates. CLI template configuration is applied in the next step: **[09 — Composite Template Deployment](09-composite-deployment.md)**. If you skip stage 09, devices will have site settings but will be missing their full Day-N configuration (VRFs, loopbacks, overlay, NVE, multicast, etc.).
 
-> **Ordering is critical.** This playbook must run **after** Step 7.0 (Network Profile) and **before** Step 9.0 (Composite Template Deployment). See [Playbook Ordering Dependency](#playbook-ordering-dependency).
+> **Ordering is critical.** This playbook must run **after** stage 07 ([Network Profile](07-network-profile.md)) and **before** stage 09 ([Composite Template Deployment](09-composite-deployment.md)). See [Playbook Ordering Dependency](#playbook-ordering-dependency).
 
 ### Idempotency
 
-The playbook is safe to run more than once. Before submitting a provision request, it queries CatC for all devices already provisioned at each target site. Devices found in that list are silently skipped and reported in the summary. Set `force_reprovision: true` in `inventory.yml` (or pass `-e force_reprovision=true` at runtime) to re-trigger provisioning for devices that are already provisioned.
+The playbook is safe to run more than once. Before submitting a provision request, it queries CatC for all devices already provisioned at each target site. Devices found in that list are silently skipped and reported in the summary. Set `force_reprovision: true` (default `false` in [`roles/device_provisioning/defaults/main.yml`](../roles/device_provisioning/defaults/main.yml); override in `inventory.yml` or pass `-e force_reprovision=true` at runtime) to re-trigger provisioning for devices that are already provisioned.
 
 ---
 
@@ -124,9 +125,9 @@ The playbook is safe to run more than once. Before submitting a provision reques
 
 The diagram below shows every decision point and state transition from startup to completion:
 
-![Logical Flow](DIAGRAMS/logical-flow.png)
+![Logical Flow](diagrams/08-provision-devices-logical-flow.png)
 
-> Source: [`DIAGRAMS/logical-flow.mmd`](DIAGRAMS/logical-flow.mmd) — re-render with `mmdc -i DIAGRAMS/logical-flow.mmd -o DIAGRAMS/logical-flow.png --scale 3`
+> Source: [`diagrams/08-provision-devices-logical-flow.mmd`](diagrams/08-provision-devices-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/08-provision-devices-logical-flow.mmd -o diagrams/08-provision-devices-logical-flow.png --scale 3`
 
 ---
 
@@ -136,35 +137,53 @@ The diagram below shows every decision point and state transition from startup t
 |-------------|-----------------|
 | Ansible | ≥ 2.15 |
 | Python | ≥ 3.9 |
-| `cisco.dnac` collection | 6.46.0 (see `requirements.yml`) |
+| `cisco.dnac` collection | 6.46.0 (see the shared `requirements.yml`) |
 | Catalyst Center | ≥ 2.3.7.6 |
-| Site Hierarchy | Must exist (Step 1.0) |
-| Devices | Must be discovered and managed (Step 4.0) |
-| Credentials | Must be assigned to the site (Step 3.0) |
-| Network settings | Must be configured for the site (Step 2.0) |
-| Network Profile | Must be created and assigned (Step 7.0) |
+| Site Hierarchy | Must exist (stage 01) |
+| Devices | Must be discovered and managed (stage 04) |
+| Credentials | Must be assigned to the site (stage 03) |
+| Network settings | Must be configured for the site (stage 02) |
+| Network Profile | Must be created and assigned (stage 07) |
 | `settings.json` | Must have non-empty `device_list` per project entry |
-| Vault password file | `.vault_pass` in this directory |
+| Vault password file | `~/.vault_pass` (set as `vault_password_file` in the shared `ansible.cfg`) |
 
 ---
 
 ## Directory Structure
 
+Stage 08 files inside the shared Ansible project:
+
 ```
-8.0-Cisco-Catalyst-Center-Provision-Devices/
-├── provision_devices.yml   # Main playbook — loads data, authenticates, loops per site
-├── tasks/
-│   └── provision_site.yml  # Per-site task — resolves UUIDs, checks state, provisions
-├── inventory.yml           # Connection params, input paths, behavioural flags
-├── vault.yml               # Encrypted CatC credentials (gitignored)
-├── vault.yml.example       # Template for vault.yml
-├── ansible.cfg             # Ansible defaults (inventory, result format)
-├── requirements.yml        # cisco.dnac collection pin
-├── DIAGRAMS/
-│   ├── logical-flow.mmd    # Mermaid source — re-render with mmdc
-│   └── logical-flow.png    # Rendered flowchart (referenced by README)
-└── README.md               # This document
+Support/Resources/Ansible/
+├── ansible.cfg                 # Shared: inventory, roles_path, vault_password_file=~/.vault_pass, result format
+├── inventory.yml               # Shared: connection params (catc_*, derived dnac_*), input path
+├── requirements.txt            # Shared Python pip dependencies
+├── requirements.yml            # Shared Ansible Galaxy collections (includes the cisco.dnac pin)
+├── group_vars/
+│   └── all/
+│       ├── vault.yml           # Shared encrypted CatC credentials (git-ignored)
+│       └── vault.yml.example   # Template for vault.yml
+├── playbooks/
+│   └── 08_provision_devices.yml  # Playbook: runs the device_provisioning role
+├── roles/
+│   ├── catc_common/            # Shared: loads and validates settings.json (imported after authentication)
+│   │   └── tasks/
+│   │       ├── main.yml
+│   │       └── load_settings.yml
+│   └── device_provisioning/
+│       ├── defaults/
+│       │   └── main.yml        # Behavioural flags: force_reprovision, task_poll_retries, task_poll_delay
+│       └── tasks/
+│           ├── main.yml            # Authenticates, imports catc_common, loops per site
+│           └── provision_site.yml  # Per-site task — resolves UUIDs, checks state, provisions
+└── docs/
+    ├── 08-provision-devices.md # This document
+    └── diagrams/
+        ├── 08-provision-devices-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        └── 08-provision-devices-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
+
+Links: [ansible.cfg](../ansible.cfg) · [inventory.yml](../inventory.yml) · [vault.yml.example](../group_vars/all/vault.yml.example) · [requirements.txt](../requirements.txt) · [requirements.yml](../requirements.yml) · [08_provision_devices.yml](../playbooks/08_provision_devices.yml) · [catc_common/tasks/load_settings.yml](../roles/catc_common/tasks/load_settings.yml) · [device_provisioning/defaults/main.yml](../roles/device_provisioning/defaults/main.yml) · [device_provisioning/tasks/main.yml](../roles/device_provisioning/tasks/main.yml) · [provision_site.yml](../roles/device_provisioning/tasks/provision_site.yml)
 
 ---
 
@@ -173,15 +192,17 @@ The diagram below shows every decision point and state transition from startup t
 ```bash
 # 1. Clone the repository (if not already done)
 git clone <repo-url>
-cd "Support/Resources/Ansible/8.0-Cisco-Catalyst-Center-Provision-Devices"
+cd "Support/Resources/Ansible"
 
-# 2. Install the required Ansible collection
+# 2. Install the required Python packages and Ansible collections (shared files)
+pip install -r requirements.txt
 ansible-galaxy collection install -r requirements.yml
 
-# 3. Create and encrypt the vault
-cp vault.yml.example vault.yml
-# Edit vault.yml with actual CatC credentials
-ansible-vault encrypt vault.yml --vault-password-file .vault_pass
+# 3. Create and encrypt the shared vault (once for all stages; skip if it already exists)
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# Edit group_vars/all/vault.yml with actual CatC credentials
+ansible-vault encrypt group_vars/all/vault.yml
+head -1 group_vars/all/vault.yml   # Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
 ---
@@ -190,35 +211,37 @@ ansible-vault encrypt vault.yml --vault-password-file .vault_pass
 
 ### Inventory
 
-All runtime parameters are controlled from `inventory.yml`.  No other files need to be edited for standard operation.
+Connection settings and the input path are in the shared [`inventory.yml`](../inventory.yml) (host `catalyst_center`). The behavioural flags are role defaults in [`roles/device_provisioning/defaults/main.yml`](../roles/device_provisioning/defaults/main.yml); override them in `inventory.yml` or with `-e`. No other files need to be edited for standard operation.
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `dnac_host` | `198.18.129.100` | Catalyst Center management IP or hostname |
-| `dnac_port` | `443` | HTTPS port |
-| `dnac_version` | `2.3.7.9` | CatC API version reported by the SDK |
-| `dnac_verify` | `false` | Set `true` to enforce TLS certificate validation |
-| `dnac_debug` | `false` | Enable SDK debug logging |
-| `dnac_log` | `true` | Enable collection-level logging |
-| `dnac_log_level` | `INFO` | Log verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
-| `settings_json_path` | `../../../../Projects/BGP_EVPN/Settings/settings.json` | Path to the input JSON file. Relative paths are resolved from the playbook directory |
-| `force_reprovision` | `false` | Re-provision devices already provisioned at the target site |
-| `task_poll_retries` | `36` | Maximum poll attempts before giving up on an async task |
-| `task_poll_delay` | `5` | Seconds between poll attempts (36 × 5 s = 3 minutes maximum) |
+| Variable | Where | Default | Description |
+|----------|-------|---------|-------------|
+| `dnac_host` | `inventory.yml` (from `catc_host`) | `198.18.129.100` | Catalyst Center management IP or hostname |
+| `dnac_port` | `inventory.yml` (from `catc_port`) | `443` | HTTPS port |
+| `dnac_version` | `inventory.yml` (from `catc_version`) | `2.3.7.9` | CatC API version reported by the SDK |
+| `dnac_verify` | `inventory.yml` (from `catc_verify`) | `false` | Set `catc_verify: true` to enforce TLS certificate validation |
+| `dnac_debug` | `inventory.yml` (from `catc_debug`) | `false` | Enable SDK debug logging |
+| `dnac_log` | `inventory.yml` | `true` | Enable collection-level logging |
+| `dnac_log_level` | `inventory.yml` | `INFO` | Log verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
+| `settings_json_path` | `inventory.yml` | `../../../Projects/BGP_EVPN/Settings/settings.json` | Path to the input JSON file. Relative paths are resolved from `Support/Resources/Ansible` (the inventory folder) by the `catc_common` role |
+| `force_reprovision` | role defaults | `false` | Re-provision devices already provisioned at the target site |
+| `task_poll_retries` | role defaults | `36` | Maximum poll attempts before giving up on an async task |
+| `task_poll_delay` | role defaults | `5` | Seconds between poll attempts (36 × 5 s = 3 minutes maximum) |
 
 ### Vault (Credentials)
 
+Keys used by this stage in the shared `group_vars/all/vault.yml` (Ansible loads it automatically). `inventory.yml` maps them to `dnac_username` / `dnac_password`:
+
 ```yaml
-# vault.yml (encrypted)
-dnac_username: "admin"
-dnac_password: "your_catc_password_here"
+# group_vars/all/vault.yml (encrypted)
+catc_username: "admin"
+catc_password: "your_catc_password_here"
 ```
 
-Create the vault password file before running:
+The shared `ansible.cfg` reads the vault password from `~/.vault_pass`. Create it before running if it does not exist yet:
 
 ```bash
-echo "your_vault_password" > .vault_pass
-chmod 600 .vault_pass
+echo 'YourVaultPassword' > ~/.vault_pass
+chmod 600 ~/.vault_pass
 ```
 
 ---
@@ -266,17 +289,26 @@ Global/PODS + POD 0 + Building P0 + Floor 1
 
 ### Main Playbook Walkthrough
 
-#### Step 1: Load and Validate Input Data
+#### Step 1: Authenticate to Catalyst Center
 
 ```yaml
-- name: Resolve settings_json_path to absolute
-- name: Load settings input JSON
-- name: Validate that project key exists in input data
+- name: Authenticate to Catalyst Center
+- name: Store auth token
 ```
 
-The playbook resolves the path to `settings.json` to an absolute path (supporting both absolute and repo-relative paths passed via `-e`). It then loads and validates the JSON, asserting that the `project` array is non-empty.
+A `POST /dna/system/api/v1/auth/token` call with HTTP Basic credentials returns a short-lived JWT.  The token is cached in `_catc_token` with `no_log: true` and reused for every subsequent REST call in the run. This is the first task of the `device_provisioning` role — if authentication fails the play aborts before any data is loaded.
 
-#### Step 2: Build Per-Site Device Map
+#### Step 2: Load and Validate Input Data
+
+```yaml
+- name: Load and validate settings.json
+  ansible.builtin.import_role:
+    name: catc_common
+```
+
+After authentication, the `device_provisioning` role imports the shared `catc_common` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It resolves the path to `settings.json` to an absolute path (absolute paths pass through; relative paths, including ones passed via `-e`, are resolved from `Support/Resources/Ansible`). It then loads and validates the JSON, asserting that the `project` array is non-empty.
+
+#### Step 3: Build Per-Site Device Map
 
 ```yaml
 - name: Build per-site device map
@@ -295,28 +327,19 @@ Iterates all project entries and groups device IPs by their reconstructed site p
 
 Multiple project entries that share the same site path are merged into a single site key.
 
-#### Step 3: Authenticate to Catalyst Center
-
-```yaml
-- name: Authenticate to Catalyst Center
-- name: Store auth token
-```
-
-A `POST /dna/system/api/v1/auth/token` call with HTTP Basic credentials returns a short-lived JWT.  The token is cached in `_catc_token` with `no_log: true` and reused for every subsequent REST call in the run.
-
 #### Step 4: Process Each Site
 
 ```yaml
 - name: Process device provisioning for each site
-  include_tasks: tasks/provision_site.yml
+  ansible.builtin.include_tasks: provision_site.yml
   loop: "{{ _site_device_map | dict2items }}"
 ```
 
-For each site in `_site_device_map`, `tasks/provision_site.yml` is called with `site_entry.key` (the site path) and `site_entry.value` (the device IP list).
+For each site in `_site_device_map`, `roles/device_provisioning/tasks/provision_site.yml` is called with `site_entry.key` (the site path) and `site_entry.value` (the device IP list).
 
 ---
 
-### Per-Site Task Walkthrough — `tasks/provision_site.yml`
+### Per-Site Task Walkthrough — `roles/device_provisioning/tasks/provision_site.yml`
 
 #### Step A: Resolve Site UUID
 
@@ -525,52 +548,54 @@ This playbook uses `ansible.builtin.uri` for all Catalyst Center interactions ra
 
 3. **Full payload control** — direct REST calls expose every field in the request and response, making the playbook easier to debug and extend.
 
-4. **Consistency** — the same pattern is used in Step 9.0 (Composite Template Deployment) and throughout the lab series for all operations where the Ansible module does not fully expose the API.
+4. **Consistency** — the same pattern is used in stage 09 (Composite Template Deployment) and throughout the lab series for all operations where the Ansible module does not fully expose the API.
 
 ---
 
 ## Running the Playbook
 
-### Basic run (uses inventory defaults)
+Run every command from the Ansible root. `ansible.cfg` supplies the inventory and the vault password file.
 
 ```bash
-ansible-playbook provision_devices.yml --vault-password-file .vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
+
+### Basic run (uses inventory and role defaults)
+
+```bash
+ansible-playbook playbooks/08_provision_devices.yml
 ```
 
 ### Override input file path
 
 ```bash
-ansible-playbook provision_devices.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/08_provision_devices.yml \
   -e settings_json_path=/path/to/your/settings.json
 ```
 
 ### Force re-provision already-provisioned devices
 
 ```bash
-ansible-playbook provision_devices.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/08_provision_devices.yml \
   -e force_reprovision=true
 ```
 
 ### Enable debug output
 
 ```bash
-DEBUG=true ansible-playbook provision_devices.yml \
-  --vault-password-file .vault_pass
+DEBUG=true ansible-playbook playbooks/08_provision_devices.yml
 ```
 
 ### Syntax check (no vault needed)
 
 ```bash
-ansible-playbook provision_devices.yml --syntax-check
+ansible-playbook playbooks/08_provision_devices.yml --syntax-check
 ```
 
 ### Dry-run with verbose output
 
 ```bash
-ansible-playbook provision_devices.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/08_provision_devices.yml \
   -e '{"force_reprovision": false}' \
   -v
 ```
@@ -582,8 +607,10 @@ ansible-playbook provision_devices.yml \
 Set the environment variable `DEBUG=true` before the `ansible-playbook` command to enable verbose task output at every step.
 
 ```bash
-DEBUG=true ansible-playbook provision_devices.yml --vault-password-file .vault_pass
+DEBUG=true ansible-playbook playbooks/08_provision_devices.yml
 ```
+
+The `catc_common` debug tasks (resolved `settings.json` path and raw JSON) follow `catc_debug` instead: add `-e catc_debug=true`.
 
 | Debug variable | Contents |
 |----------------|----------|
@@ -603,22 +630,22 @@ DEBUG=true ansible-playbook provision_devices.yml --vault-password-file .vault_p
 A successful run against a single site with 6 devices (2 already provisioned) looks like this:
 
 ```
-TASK [Input data loaded — 1 entries found.] ************************************
-ok: [catalyst_center]
+TASK [catc_common : Validate that project key exists in settings data] *********
+ok: [catalyst_center] => Settings data loaded — 1 entries found.
 
-TASK [Validate site device map is non-empty] ***********************************
+TASK [device_provisioning : Validate site device map is non-empty] *************
 ok: [catalyst_center] => 1 site(s) / 6 device(s) to provision.
 
-TASK [[Global/PODS/POD 0/Building P0/Floor 1] Report skipped (already provisioned) devices]
+TASK [device_provisioning : [Global/PODS/POD 0/Building P0/Floor 1] Report skipped (already provisioned) devices]
 ok: [catalyst_center] =>
   msg: Skipping 2 already-provisioned device(s) (set force_reprovision=true to override): 198.19.1.5, 198.19.1.6
 
-TASK [[Global/PODS/POD 0/Building P0/Floor 1] Poll async provision task]
+TASK [device_provisioning : [Global/PODS/POD 0/Building P0/Floor 1] Poll async provision task]
 FAILED - RETRYING: ... (34 retries left)
 FAILED - RETRYING: ... (33 retries left)
 ok: [catalyst_center]
 
-TASK [[Global/PODS/POD 0/Building P0/Floor 1] Provisioning result summary]
+TASK [device_provisioning : [Global/PODS/POD 0/Building P0/Floor 1] Provisioning result summary]
 ok: [catalyst_center] =>
   msg:
     - ┌─────────────────────────────────────────────────────────────────┐
@@ -639,32 +666,34 @@ catalyst_center : ok=18   changed=0   unreachable=0   failed=0
 
 ## Playbook Ordering Dependency
 
-This playbook sits at position **8.0** in the automation chain.  It must run **after** Step 7.0 (network profile creation and site assignment) and **before** Step 9.0 (composite Day-N template deployment).
+This playbook sits at position **08** in the automation chain.  It must run **after** stage 07 (network profile creation and site assignment) and **before** stage 09 (composite Day-N template deployment).
 
 ```
-  1.0 Site Hierarchy
+  01 Site Hierarchy
        │
-  2.0 Settings
+  02 Settings
        │
-  3.0 Credentials
+  03 Credentials
        │
-  4.0 Device Discovery
+  04 Device Discovery
        │
-  5.0 Assign to Site
+  05 Assign to Site
        │
-  6.0 Templates (GitHub sync)
+  06 Templates (GitHub sync)
        │
-  7.0 Network Profile
+  07 Network Profile
        │
-  8.0 Provision Devices  ◄── YOU ARE HERE
+  08 Provision Devices  ◄── YOU ARE HERE
        │
-  9.0 Composite Deployment
+  09 Composite Deployment
        │
- 10.0 Backup Configs
+  10 Backup Configs
 ```
+
+[`playbooks/00_site_deploy.yml`](../playbooks/00_site_deploy.yml) runs stages 01–09 in this order; stage 10 runs separately.
 
 > **Why after Network Profile?**  
-> The Network Profile (Step 7.0) associates Day-N templates with a site.  When CatC provisions a device in Step 8.0, it reads the network profile attached to the site and registers the device's template associations.  Running 8.0 before 7.0 means devices are provisioned without template bindings — you would need to re-provision them after creating the profile.
+> The Network Profile (stage 07) associates Day-N templates with a site.  When CatC provisions a device in stage 08, it reads the network profile attached to the site and registers the device's template associations.  Running 08 before 07 means devices are provisioned without template bindings — you would need to re-provision them after creating the profile.
 
 ---
 
@@ -672,13 +701,13 @@ This playbook sits at position **8.0** in the automation chain.  It must run **a
 
 | Symptom | Likely Cause | Resolution |
 |---------|-------------|------------|
-| `Site 'Global/…' was not found in Catalyst Center` | Site hierarchy path doesn't match exactly what's in CatC | Run Step 1.0 first; verify path with `GET /dna/intent/api/v1/site` |
-| `Device with management IP '…' was not found` | Device is not yet discovered or managed | Run Step 4.0 (Device Discovery) first; verify in CatC inventory |
+| `Site 'Global/…' was not found in Catalyst Center` | Site hierarchy path doesn't match exactly what's in CatC | Run stage 01 first; verify path with `GET /dna/intent/api/v1/site` |
+| `Device with management IP '…' was not found` | Device is not yet discovered or managed | Run stage 04 (Device Discovery) first; verify in CatC inventory |
 | `No taskId returned from provisionDevices POST` | API returned HTTP 4xx — bad payload or device state | Enable `DEBUG=true` and inspect `_provision_result` for the full response body |
-| Task polls time out (`retries exceeded`) | CatC provisioning is taking longer than 3 minutes | Increase `task_poll_retries` in `inventory.yml` (e.g. `72` for 6 minutes) |
+| Task polls time out (`retries exceeded`) | CatC provisioning is taking longer than 3 minutes | Increase `task_poll_retries` (role default `36`; override in `inventory.yml` or with `-e task_poll_retries=72` for 6 minutes) |
 | `isError: true` with `failureReason: Device is in error state` | Device lost connectivity during provisioning | Verify device reachability; check CatC device health; re-run with `force_reprovision=true` |
-| `isError: true` with `failureReason: Site not enabled for SDA` | Target site is not configured as a fabric site | Ensure the site was added to SDA fabric before running; Step 1.0 creates the hierarchy but SDA fabric enablement may be separate |
+| `isError: true` with `failureReason: Site not enabled for SDA` | Target site is not configured as a fabric site | Ensure the site was added to SDA fabric before running; stage 01 creates the hierarchy but SDA fabric enablement may be separate |
 | All devices show as SKIPPED even after config changes | `force_reprovision=false` and devices are already in provisioned state | Pass `-e force_reprovision=true` to re-trigger provisioning |
-| `ansible-vault: Decryption failed` | Wrong vault password | Verify `.vault_pass` contains the correct password |
-| `HTTP 401 Unauthorized` from CatC auth token call | Wrong credentials in `vault.yml` | Re-encrypt `vault.yml` with correct `dnac_username` / `dnac_password` |
+| `ansible-vault: Decryption failed` | Wrong vault password | Verify `~/.vault_pass` contains the correct password |
+| `HTTP 401 Unauthorized` from CatC auth token call | Wrong credentials in `group_vars/all/vault.yml` | Correct `catc_username` / `catc_password` with `ansible-vault edit group_vars/all/vault.yml` (`dnac_username` / `dnac_password` are derived from them) |
 | `HTTP 403 Forbidden` on provisioning API | CatC user lacks Network-Admin or Super-Admin role | Grant correct CatC role to the API user |

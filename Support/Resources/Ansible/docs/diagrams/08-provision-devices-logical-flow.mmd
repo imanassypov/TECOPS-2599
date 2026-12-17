@@ -3,7 +3,7 @@ flowchart TD
 
     S1["Step 1 — Authenticate to Catalyst Center<br/>POST /dna/system/api/v1/auth/token<br/>Store short-lived JWT → _catc_token"]
     S1 --> S1C{Auth<br/>successful?}
-    S1C -->|No| FAIL_AUTH([Fail: authentication failed<br/>Check dnac_username / dnac_password])
+    S1C -->|No| FAIL_AUTH([Fail: authentication failed<br/>Check catc_username / catc_password<br/>in group_vars/all/vault.yml])
     S1C -->|Yes| S2
 
     S2["Step 2 — Load input data<br/>Resolve settings_json_path (relative → absolute)<br/>lookup('file') → from_json → settings_data"]

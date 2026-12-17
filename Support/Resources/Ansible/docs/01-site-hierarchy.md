@@ -1,16 +1,17 @@
-# 1.0 - Cisco Catalyst Center Site Hierarchy Automation
+# 01 - Cisco Catalyst Center Site Hierarchy Automation
 
-> Playbook: site_hierarchy.yml  
-> Task files: tasks/create_or_update_site.yml, tasks/delete_site.yml  
+> Playbook: [playbooks/01_site_hierarchy.yml](../playbooks/01_site_hierarchy.yml)  
+> Role: [roles/site_hierarchy/](../roles/site_hierarchy/) (tasks/main.yml, tasks/create_or_update_site.yml, tasks/delete_site.yml, defaults/main.yml)  
+> Shared role: [roles/catc_common/](../roles/catc_common/) (loads and validates settings.json)  
 > Collection modules: cisco.catalystcenter.sites_info, areas, buildings, floors
 
 ## Overview
 
-This playbook builds or deletes Catalyst Center site hierarchy objects (areas, buildings, floors) from the project settings JSON.
+This playbook builds or deletes Catalyst Center site hierarchy objects (areas, buildings, floors) from the project settings JSON. It runs two roles: catc_common loads settings.json, then site_hierarchy builds or deletes the sites.
 
 Important behavior:
 
-1. It reads settings.json from settings_json_path (inventory default points to Projects/BGP_EVPN/Settings/settings.json).
+1. The catc_common role reads settings.json from settings_json_path (inventory.yml default `../../../Projects/BGP_EVPN/Settings/settings.json`, resolved from Support/Resources/Ansible).
 2. It synthesizes hierarchy paths from these fields in each project entry:
    - HierarchyParent
    - HierarchyArea
@@ -19,11 +20,11 @@ Important behavior:
    - HierarchyBldgAddress
 3. It computes a depth-sorted path list so parent nodes are always processed before children.
 4. It fetches existing Catalyst Center site UUIDs and builds site_id_map.
-5. It runs create/update (state=merged) or delete (state=deleted) task components with include_tasks.
+5. It runs create/update (state=merged) or delete (state=deleted) role task files with include_tasks.
 
 ## API Endpoints and Modules Summary
 
-This section summarizes all API actions exercised by this 1.0 workflow, mapped to the Ansible Galaxy modules used.
+This section summarizes all API actions exercised by this stage 01 workflow, mapped to the Ansible Galaxy modules used.
 
 ### Modules Summary
 
@@ -59,23 +60,40 @@ This section summarizes all API actions exercised by this 1.0 workflow, mapped t
 
 ## Directory Structure
 
+Stage 01 files inside the shared Ansible project (Support/Resources/Ansible/):
+
 ```text
-1.0-Cisco-Catalyst-Center-Site-Hierarchy/
-|-- ansible.cfg
-|-- inventory.yml
-|-- requirements.txt
-|-- requirements.yml
-|-- site_hierarchy.yml
-|-- tasks/
-|   |-- create_or_update_site.yml
-|   `-- delete_site.yml
-|-- vault.yml.example
-|-- vault.yml            # local encrypted file (not committed)
-|-- .vault_pass          # local vault password file (not committed)
-`-- DIAGRAMS/
-    |-- logical-flow.mmd
-    `-- logical-flow.png
+Support/Resources/Ansible/
+|-- ansible.cfg                      # shared: inventory, roles_path, vault_password_file=~/.vault_pass
+|-- inventory.yml                    # shared: host catalyst_center (catc_*, settings_json_path)
+|-- requirements.txt                 # shared pip packages
+|-- requirements.yml                 # shared Galaxy collections
+|-- group_vars/
+|   `-- all/
+|       |-- vault.yml.example        # shared vault template
+|       `-- vault.yml                # local encrypted file (git-ignored)
+|-- playbooks/
+|   `-- 01_site_hierarchy.yml
+|-- roles/
+|   |-- catc_common/                 # shared: loads and validates settings.json
+|   |   `-- tasks/
+|   |       |-- main.yml
+|   |       `-- load_settings.yml
+|   `-- site_hierarchy/
+|       |-- defaults/
+|       |   `-- main.yml             # default_building_*, default_floor_*
+|       `-- tasks/
+|           |-- main.yml
+|           |-- create_or_update_site.yml
+|           `-- delete_site.yml
+`-- docs/
+    |-- 01-site-hierarchy.md         # this file
+    `-- diagrams/
+        |-- 01-site-hierarchy-logical-flow.mmd
+        `-- 01-site-hierarchy-logical-flow.png
 ```
+
+Links: [ansible.cfg](../ansible.cfg) · [inventory.yml](../inventory.yml) · [vault.yml.example](../group_vars/all/vault.yml.example) · [requirements.txt](../requirements.txt) · [requirements.yml](../requirements.yml) · [01_site_hierarchy.yml](../playbooks/01_site_hierarchy.yml) · [catc_common/tasks/load_settings.yml](../roles/catc_common/tasks/load_settings.yml) · [site_hierarchy/tasks/main.yml](../roles/site_hierarchy/tasks/main.yml) · [site_hierarchy/defaults/main.yml](../roles/site_hierarchy/defaults/main.yml)
 
 ## Prerequisites
 
@@ -87,9 +105,10 @@ This section summarizes all API actions exercised by this 1.0 workflow, mapped t
 | cisco.catalystcenter | 2.1.3 |
 | ansible.utils | >=2.11.0 |
 
-Install dependencies:
+Install dependencies (one shared file each, from the Ansible root):
 
 ```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
 pip install -r requirements.txt
 ansible-galaxy collection install -r requirements.yml
 ```
@@ -98,23 +117,35 @@ ansible-galaxy collection install -r requirements.yml
 
 ### Inventory
 
-File: inventory.yml
+File: [inventory.yml](../inventory.yml) (shared), host catalyst_center
 
 Key variables:
 
 - catc_host, catc_port, catc_version, catc_verify, catc_debug
-- settings_json_path
+- settings_json_path (default `../../../Projects/BGP_EVPN/Settings/settings.json`, resolved from Support/Resources/Ansible by the catc_common role)
+
+### Role defaults
+
+File: [roles/site_hierarchy/defaults/main.yml](../roles/site_hierarchy/defaults/main.yml) (override in inventory.yml or with -e)
+
 - default_building_address, default_building_country, default_building_latitude, default_building_longitude
 - default_floor_rf_model, default_floor_units_of_measure, default_floor_width, default_floor_length, default_floor_height, default_floor_number
 
 ### Credentials (Vault)
 
+All playbooks share one vault, group_vars/all/vault.yml, which Ansible loads automatically. ansible.cfg points vault_password_file at ~/.vault_pass, so no password flag is needed. Set it up once (skip this if you already created it for another stage):
+
 ```bash
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file .vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# edit the placeholder values
+ansible-vault encrypt group_vars/all/vault.yml
+head -1 group_vars/all/vault.yml   # Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
-vault.yml keys:
+If ~/.vault_pass does not exist yet: `echo 'YourVaultPassword' > ~/.vault_pass && chmod 600 ~/.vault_pass`.
+
+Keys used by this stage:
 
 ```yaml
 catc_username: "admin"
@@ -123,7 +154,7 @@ catc_password: "your_catc_password_here"
 
 ## Input Data (settings.json)
 
-The playbook consumes settings_data.project[] and synthesizes site_data.project[] entries. It does not require SiteType in the source JSON.
+The site_hierarchy role consumes settings_data.project[] (loaded by catc_common) and synthesizes site_data.project[] entries. It does not require SiteType in the source JSON.
 
 Expected source fields per project entry:
 
@@ -144,17 +175,19 @@ Synthesis behavior:
 
 ### Logical Flow Diagram
 
-The execution flow below matches the current task orchestration in site_hierarchy.yml and tasks/*.yml.
+The execution flow below matches the current task orchestration in playbooks/01_site_hierarchy.yml and roles/site_hierarchy/tasks/*.yml (settings.json is loaded by roles/catc_common before Step 1b).
 
-![Logical flow for site hierarchy automation](DIAGRAMS/logical-flow.png)
+![Logical flow for site hierarchy automation](diagrams/01-site-hierarchy-logical-flow.png)
 
-Source file: DIAGRAMS/logical-flow.mmd
+Source file: [diagrams/01-site-hierarchy-logical-flow.mmd](diagrams/01-site-hierarchy-logical-flow.mmd)
 
-### Main Playbook Flow (site_hierarchy.yml)
+Re-render (from docs/): `mmdc -i diagrams/01-site-hierarchy-logical-flow.mmd -o diagrams/01-site-hierarchy-logical-flow.png --scale 3`
 
-1. Resolve and load settings JSON.
-2. Validate project key is present and non-empty.
-3. Synthesize normalized site_data.project records.
+### Main Playbook Flow (playbooks/01_site_hierarchy.yml)
+
+1. catc_common: resolve and load settings JSON.
+2. catc_common: validate project key is present and non-empty.
+3. site_hierarchy (tasks/main.yml): synthesize normalized site_data.project records.
 4. Build lookup maps:
    - site_type_map
    - building_info_map
@@ -162,10 +195,10 @@ Source file: DIAGRAMS/logical-flow.mmd
 5. Generate all_site_paths including intermediate nodes (depth >= 2).
 6. Build site_configs_list payloads.
 7. Phase A: Query existing sites with cisco.catalystcenter.sites_info and build site_id_map.
-8. Phase B (state=merged): include_tasks tasks/create_or_update_site.yml in shallow-to-deep order.
-9. Phase C (state=deleted): include_tasks tasks/delete_site.yml in deep-to-shallow order.
+8. Phase B (state=merged): include_tasks create_or_update_site.yml (roles/site_hierarchy/tasks/) in shallow-to-deep order.
+9. Phase C (state=deleted): include_tasks delete_site.yml (roles/site_hierarchy/tasks/) in deep-to-shallow order.
 
-### Create/Update Task File (tasks/create_or_update_site.yml)
+### Create/Update Task File (roles/site_hierarchy/tasks/create_or_update_site.yml)
 
 Per-site responsibilities:
 
@@ -180,7 +213,7 @@ Per-site responsibilities:
 6. After create, query UUID with sites_info nameHierarchy.
 7. Update site_id_map immediately so child iterations can use parent IDs.
 
-### Delete Task File (tasks/delete_site.yml)
+### Delete Task File (roles/site_hierarchy/tasks/delete_site.yml)
 
 Per-site responsibilities:
 
@@ -188,42 +221,57 @@ Per-site responsibilities:
 2. Derive _path and _site_id.
 3. If site exists, delete with matching module and id.
 
-Deletion order is controlled by the caller (main playbook) using reverse list traversal, so children are deleted before parents.
+Deletion order is controlled by the caller (roles/site_hierarchy/tasks/main.yml) using reverse list traversal, so children are deleted before parents.
 
 ## Running
+
+Run every command from the Ansible root. ansible.cfg supplies the inventory and the vault password file.
+
+```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
 
 ### Create/Update (default)
 
 ```bash
-ansible-playbook site_hierarchy.yml --vault-password-file .vault_pass
+ansible-playbook playbooks/01_site_hierarchy.yml
 ```
 
 ### Delete
 
 ```bash
-ansible-playbook site_hierarchy.yml --vault-password-file .vault_pass -e state=deleted
+ansible-playbook playbooks/01_site_hierarchy.yml -e state=deleted
 ```
 
 ### Override settings path
 
+A relative path is resolved from Support/Resources/Ansible.
+
 ```bash
-ansible-playbook site_hierarchy.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/01_site_hierarchy.yml \
   -e settings_json_path=/absolute/path/to/settings.json
 ```
 
 ### Debug mode
 
 ```bash
-ansible-playbook site_hierarchy.yml --vault-password-file .vault_pass -e catc_debug=true
+ansible-playbook playbooks/01_site_hierarchy.yml -e catc_debug=true
+```
+
+### All stages
+
+[playbooks/00_site_deploy.yml](../playbooks/00_site_deploy.yml) runs stages 01–09 in order:
+
+```bash
+ansible-playbook playbooks/00_site_deploy.yml
 ```
 
 ## Notes and Limits
 
 - cisco.catalystcenter modules used here do not support Ansible check mode.
 - Top-level root Global is not created by this playbook (depth 1 is skipped).
-- For floors, units_of_measure defaults from inventory and maps to unitsOfMeasure in module calls.
-- If state type is missing for an intermediate path, site_hierarchy.yml applies fallback name-pattern inference:
+- For floors, units_of_measure defaults from default_floor_units_of_measure in roles/site_hierarchy/defaults/main.yml and maps to unitsOfMeasure in module calls.
+- If state type is missing for an intermediate path, roles/site_hierarchy/tasks/main.yml applies fallback name-pattern inference:
   - FLOOR / FL* -> floor
   - BUILDING / BLDG* -> building
   - otherwise -> area
@@ -232,8 +280,8 @@ ansible-playbook site_hierarchy.yml --vault-password-file .vault_pass -e catc_de
 
 | Symptom | Likely Cause | Resolution |
 |---|---|---|
-| Authentication failed | Invalid credentials | Re-encrypt vault.yml with correct catc_username/catc_password |
+| Authentication failed | Invalid credentials | Correct catc_username/catc_password with `ansible-vault edit group_vars/all/vault.yml` |
 | Parent site not found / parentId missing | Parent path has no UUID in site_id_map yet | Verify hierarchy names and order in source data |
-| country should not be None | Building metadata missing | Set defaults in inventory or include building fields |
+| country should not be None | Building metadata missing | Set default_building_* in roles/site_hierarchy/defaults/main.yml (or override in inventory.yml) or include building fields |
 | Floor API validation errors | Missing floor metadata | Verify defaults and floor fields, especially units_of_measure and floor_number |
 | Collection/SDK import errors | Missing dependencies | Re-run pip and ansible-galaxy installs |

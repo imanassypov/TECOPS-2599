@@ -55,7 +55,7 @@ Support/
 │   ├── LICENSE                    # Lab content license
 │   └── README.md                  # Labs index, module map, and DCLOUD reference
 └── Resources/                     # Production-ready automation implementations
-    ├── Ansible/                   # 10 Ansible playbook folders — full provisioning lifecycle + backup
+    ├── Ansible/                   # One Ansible project: playbooks 01–11 + roles — provisioning, backup, reset
     ├── Cisco Workflows/           # 7 Cisco Workflow JSON folders — GitOps provisioning
     ├── Python/                    # 12 Python REST API scripts — raw API reference
     ├── CML/                       # Cisco Modeling Labs topology, scripts, and startup configs
@@ -196,22 +196,23 @@ Each tooling path is a complete, self-contained implementation that:
 | [CML/](Resources/CML/) | Cisco Modeling Labs | Lab engineers, training leads | CML server import |
 | [Docs/](Resources/Docs/) | Reference documentation | All personas | Reference only |
 
-#### Ansible — 10 Playbook Folders
+#### Ansible — Playbooks 01–11, One Project
 
 | # | Playbook | Catalyst Center Outcome |
 |---|----------|------------------------|
-| 1.0 | `site_hierarchy.yml` | Areas, Buildings, and Floors created in correct parent-before-child order |
-| 2.0 | `network_settings.yml` | DNS, NTP, Syslog, SNMP, AAA, and banner applied per site |
-| 3.0 | `credentials.yml` | CLI, SNMP v2c R/W, and NETCONF global credentials created and assigned |
-| 4.0 | `device_discovery.yml` | Devices discovered and added to inventory |
-| 5.0 | `assign_to_site.yml` | Devices placed under their designated site in the hierarchy |
-| 6.0 | `ansible-git-catc.yml` | Jinja2 and composite templates synced from GitHub into the Template Hub |
-| 7.0 | `network_profile.yml` | Switching Network Profile created and bound to sites with Day-N templates |
-| 8.0 | `provision_devices.yml` | Devices provisioned to site; idempotent skip for already-provisioned devices |
-| 9.0 | `deploy_composite_template.yml` | Composite Day-N templates deployed with async task verification |
-| 10.0 | `backup_my_configs.yml` | Running configurations archived from Catalyst Center–managed devices |
+| 01 | `playbooks/01_site_hierarchy.yml` | Areas, Buildings, and Floors created in correct parent-before-child order |
+| 02 | `playbooks/02_network_settings.yml` | DNS, NTP, Syslog, SNMP, AAA, and banner applied per site |
+| 03 | `playbooks/03_credentials.yml` | CLI, SNMP v2c R/W, and NETCONF global credentials created and assigned |
+| 04 | `playbooks/04_device_discovery.yml` | Devices discovered and added to inventory |
+| 05 | `playbooks/05_assign_to_site.yml` | Devices placed under their designated site in the hierarchy |
+| 06 | `playbooks/06_sync_templates.yml` | Jinja2 and composite templates synced from GitHub into the Template Hub |
+| 07 | `playbooks/07_network_profile.yml` | Switching Network Profile created and bound to sites with Day-N templates |
+| 08 | `playbooks/08_provision_devices.yml` | Devices provisioned to site; idempotent skip for already-provisioned devices |
+| 09 | `playbooks/09_deploy_composite_template.yml` | Composite Day-N templates deployed with async task verification |
+| 10 | `playbooks/10_backup_configs.yml` | Running configurations archived from Catalyst Center–managed devices |
+| 11 | `playbooks/11_reset.yml` | DESTRUCTIVE: removes what 01–09 created, in reverse order, to return Catalyst Center to its starting state |
 
-The Ansible folder also includes `install-ansible.sh`, a `DIAGRAMS/` reference set, and a `Recordings/` walk-through library.
+Each playbook lives in `playbooks/` and runs one role from `roles/`; all of them share one `ansible.cfg`, `inventory.yml` and vault (`group_vars/all/vault.yml`). `playbooks/00_site_deploy.yml` runs 01–09 in order. The Ansible folder also includes `install-ansible.sh`, per-stage documentation and diagrams in `docs/`, and a `Recordings/` walk-through library.
 
 #### Cisco Workflows — 7 GitOps Workflows
 
@@ -267,7 +268,7 @@ The Cisco Workflows folder also includes a `DIAGRAMS/` reference set.
 | Need a safe lab environment to test against | [Resources/CML/](Resources/CML/) |
 | Evaluating which tooling path to use | [Resources/README.md — Tooling Comparison](Resources/README.md#tooling-comparison) |
 
-> Resources/Ansible includes a 10th folder, [10.0 Backup My Configs](Resources/Ansible/10.0-Backup-My-Configs/), with no matching guided lab module — it is a companion playbook for archiving running configurations.
+> Resources/Ansible includes a 10th playbook, [10 Backup My Configs](Resources/Ansible/docs/10-backup-configs.md), with no matching guided lab module — it is a companion playbook for archiving running configurations.
 
 ---
 

@@ -1,6 +1,8 @@
-# 5.0 — Cisco Catalyst Center: Assign Devices to Site Automation
+# 05 — Cisco Catalyst Center: Assign Devices to Site Automation
 
-> **Playbook:** `assign_to_site.yml`  
+> **Playbook:** [`playbooks/05_assign_to_site.yml`](../playbooks/05_assign_to_site.yml)  
+> **Role:** [`roles/site_assignment/`](../roles/site_assignment/) — `tasks/main.yml`  
+> **Shared role:** [`roles/catc_common/`](../roles/catc_common/) — loads and validates `settings.json`  
 > **Modules:** `cisco.dnac.site_info`, `cisco.dnac.assign_device_to_site`  
 > **Minimum Catalyst Center version:** 2.3.7.6  
 > **Minimum Ansible version:** 2.15  
@@ -40,7 +42,7 @@
 
 ## Overview
 
-This playbook assigns already-discovered devices to their designated sites in Cisco Catalyst Center. After [4.0 — Device Discovery](../4.0-Cisco-Catalyst-Center-Device-Discovery/README.md) adds devices to the CatC inventory, they appear in the **Global** site by default. This playbook reads the same `settings.json` file, reconstructs each site path from split hierarchy fields, groups device IPs by target site, looks up the site UUID from CatC, and calls `assign_device_to_site` to move each device into its correct site position.
+This playbook assigns already-discovered devices to their designated sites in Cisco Catalyst Center. After [04 — Device Discovery](04-device-discovery.md) adds devices to the CatC inventory, they appear in the **Global** site by default. This playbook reads the same `settings.json` file, reconstructs each site path from split hierarchy fields, groups device IPs by target site, looks up the site UUID from CatC, and calls `assign_device_to_site` to move each device into its correct site position.
 
 Site assignment is a prerequisite for template deployment, SWIM software management, and network profile application — all of which require devices to be anchored to a specific site.
 
@@ -73,30 +75,30 @@ Site assignment is a prerequisite for template deployment, SWIM software managem
 ### Notes
 
 - This workflow is module-driven; no direct uri tasks are used.
-- Assignment requires both existing site hierarchy (1.0) and discovered devices (4.0).
+- Assignment requires both existing site hierarchy (stage 01) and discovered devices (stage 04).
 
 
 ### Logical Flow
 
 The diagram below shows every decision point and state transition from startup to completion:
 
-![Logical Flow](DIAGRAMS/logical-flow.png)
+![Logical Flow](diagrams/05-assign-to-site-logical-flow.png)
 
-> Source: [`DIAGRAMS/logical-flow.mmd`](DIAGRAMS/logical-flow.mmd) — re-render with `mmdc -i DIAGRAMS/logical-flow.mmd -o DIAGRAMS/logical-flow.png --scale 3`
+> Source: [`diagrams/05-assign-to-site-logical-flow.mmd`](diagrams/05-assign-to-site-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/05-assign-to-site-logical-flow.mmd -o diagrams/05-assign-to-site-logical-flow.png --scale 3`
 
 ### Playbook ordering dependency
 
 ```
-1.0 Site Hierarchy  →  2.0 Settings  →  3.0 Credentials  →  4.0 Discovery
-                                                                      ↓
-                                                          5.0 Assign to Site (this)
-                                                                      ↓
-                                           6.0 Templates  →  7.0 Network Profile
-                                                                      ↓
-                                                       9.0 Composite Deployment
+01 Site Hierarchy  →  02 Settings  →  03 Credentials  →  04 Discovery
+                                                                  ↓
+                                                      05 Assign to Site (this)
+                                                                  ↓
+                                         06 Templates  →  07 Network Profile
+                                                                  ↓
+                                                   09 Composite Deployment
 ```
 
-Devices must exist in the CatC inventory (discovered by 4.0) before they can be assigned. Sites must exist (created by 1.0) before they can receive devices.
+Devices must exist in the CatC inventory (discovered by stage 04) before they can be assigned. Sites must exist (created by stage 01) before they can receive devices. [`playbooks/00_site_deploy.yml`](../playbooks/00_site_deploy.yml) runs stages 01–09 in order.
 
 ---
 
@@ -109,27 +111,43 @@ Devices must exist in the CatC inventory (discovered by 4.0) before they can be 
 | `dnacentersdk` | >= 2.11.0 |
 | `cisco.dnac` collection | 6.46.0 |
 | Cisco Catalyst Center | >= 2.3.7.6 |
-| Site hierarchy | Must exist (run 1.0 first) |
-| Devices in inventory | Must be discovered (run 4.0 first) |
+| Site hierarchy | Must exist (run stage 01 first) |
+| Devices in inventory | Must be discovered (run stage 04 first) |
 
 ---
 
 ## Directory Structure
 
+Stage 05 files inside the shared Ansible project:
+
 ```
-5.0-Cisco-Catalyst-Center-Assign-To-Site/
-├── ansible.cfg                 # Ansible defaults (inventory path)
-├── inventory.yml               # CatC connection + input file path
-├── assign_to_site.yml          # Main playbook
-├── vault.yml                   # Ansible Vault encrypted credentials (git-ignored)
-├── vault.yml.example           # Plain-text credential template
-├── .vault_pass                 # Vault password file (git-ignored, chmod 600)
-├── requirements.txt            # Python pip dependencies
-├── requirements.yml            # Ansible Galaxy collection dependencies
-└── DIAGRAMS/
-    ├── logical-flow.mmd        # Mermaid source — re-render with mmdc
-    └── logical-flow.png        # Rendered flowchart (referenced by README)
+Support/Resources/Ansible/
+├── ansible.cfg                 # Shared: inventory, roles_path, vault_password_file=~/.vault_pass
+├── inventory.yml               # Shared: CatC connection (catc_*, derived dnac_*) + input file path
+├── requirements.txt            # Shared Python pip dependencies
+├── requirements.yml            # Shared Ansible Galaxy collection dependencies
+├── group_vars/
+│   └── all/
+│       ├── vault.yml           # Shared Ansible Vault encrypted credentials (git-ignored)
+│       └── vault.yml.example   # Plain-text credential template
+├── playbooks/
+│   └── 05_assign_to_site.yml   # Playbook: module_defaults + roles
+├── roles/
+│   ├── catc_common/            # Shared: resolve, load and validate settings.json (Step 1)
+│   │   └── tasks/
+│   │       ├── main.yml
+│   │       └── load_settings.yml
+│   └── site_assignment/
+│       └── tasks/
+│           └── main.yml        # Steps 2–5
+└── docs/
+    ├── 05-assign-to-site.md    # This file
+    └── diagrams/
+        ├── 05-assign-to-site-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        └── 05-assign-to-site-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
+
+Links: [ansible.cfg](../ansible.cfg) · [inventory.yml](../inventory.yml) · [vault.yml.example](../group_vars/all/vault.yml.example) · [requirements.txt](../requirements.txt) · [requirements.yml](../requirements.yml) · [05_assign_to_site.yml](../playbooks/05_assign_to_site.yml) · [catc_common/tasks/load_settings.yml](../roles/catc_common/tasks/load_settings.yml) · [site_assignment/tasks/main.yml](../roles/site_assignment/tasks/main.yml)
 
 Input data comes from the shared `settings.json`:
 
@@ -144,10 +162,18 @@ Projects/
 
 ## Installation
 
+Run from the Ansible root (one shared requirements file each):
+
 ```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
 pip install -r requirements.txt
 ansible-galaxy collection install -r requirements.yml
-echo 'your_vault_password' > .vault_pass && chmod 600 .vault_pass
+```
+
+`ansible.cfg` reads the vault password from `~/.vault_pass`. If it does not exist yet:
+
+```bash
+echo 'YourVaultPassword' > ~/.vault_pass && chmod 600 ~/.vault_pass
 ```
 
 ---
@@ -156,7 +182,7 @@ echo 'your_vault_password' > .vault_pass && chmod 600 .vault_pass
 
 ### Inventory
 
-**File:** `inventory.yml`
+**File:** [`inventory.yml`](../inventory.yml) (shared by every playbook; excerpt of host `catalyst_center`)
 
 ```yaml
 all:
@@ -166,33 +192,49 @@ all:
       ansible_connection: local
       ansible_python_interpreter: "{{ ansible_playbook_python }}"
 
-      dnac_host: 198.18.129.100
-      dnac_port: 443
-      dnac_version: 2.3.7.9
-      dnac_verify: false
-      dnac_debug: false
+      catc_host:    198.18.129.100
+      catc_port:    443
+      catc_version: "2.3.7.9"
+      catc_verify:  false
+      catc_debug:   false
+
+      # dnac_* aliases used by stages 04–09. Derived from catc_*; do not edit.
+      dnac_host:     "{{ catc_host }}"
+      dnac_port:     "{{ catc_port }}"
+      dnac_version:  "{{ catc_version }}"
+      dnac_verify:   "{{ catc_verify }}"
+      dnac_debug:    "{{ catc_debug }}"
+      dnac_username: "{{ catc_username }}"
+      dnac_password: "{{ catc_password }}"
       dnac_log: true
       dnac_log_level: INFO
 
-      settings_json_path: "../../../../Projects/BGP_EVPN/Settings/settings.json"
+      settings_json_path: "../../../Projects/BGP_EVPN/Settings/settings.json"
 ```
 
 | Variable | Purpose |
 |----------|---------|
-| `settings_json_path` | Relative or absolute path to the `settings.json` input file |
+| `catc_*` | CatC connection settings; edit these, not the `dnac_*` aliases |
+| `dnac_*` | Values passed to `cisco.dnac.site_info` / `assign_device_to_site` via `module_defaults`; derived from `catc_*` |
+| `settings_json_path` | Path to the `settings.json` input file — absolute, or relative to `Support/Resources/Ansible`; resolved by the `catc_common` role |
 
 ### Vault (Credentials)
 
+All playbooks share one vault, `group_vars/all/vault.yml`, which Ansible loads automatically. Set it up once (skip this if you already created it for another stage):
+
 ```bash
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file .vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+# edit the placeholder values
+ansible-vault encrypt group_vars/all/vault.yml
+head -1 group_vars/all/vault.yml   # Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
-`vault.yml.example`:
+Keys used by this stage (from [`group_vars/all/vault.yml.example`](../group_vars/all/vault.yml.example)). `inventory.yml` maps them to `dnac_username` / `dnac_password`, so no `dnac_*` keys are set in the vault:
 
 ```yaml
-dnac_username: "admin"
-dnac_password: "your_catc_password_here"
+catc_username: "admin"
+catc_password: "your_catc_password_here"
 ```
 
 ---
@@ -222,7 +264,7 @@ This playbook only processes entries where `device_list` is non-null. The recons
 
 ### The `device_list` Field
 
-`device_list` is a **comma-separated string** of management IP addresses matching the addresses used during discovery. These must be the management IPs as CatC resolved them — if `preferred_mgmt_ip_method: UseLoopBack` was used in playbook 4.0, these must be the loopback addresses.
+`device_list` is a **comma-separated string** of management IP addresses matching the addresses used during discovery. These must be the management IPs as CatC resolved them — if `preferred_mgmt_ip_method: UseLoopBack` was used in stage 04, these must be the loopback addresses.
 
 ```json
 "device_list": "198.19.1.1,198.19.1.2,198.19.1.3,198.19.1.4,198.19.1.5,198.19.1.6"
@@ -282,25 +324,27 @@ This entry will assign all six devices to `Global/PODS/POD 0/Building P0/Floor 1
 
 ### Step 1: Load and Validate Input Data
 
-The path is resolved to absolute, then `lookup('file', _resolved_json_path) | from_json` reads and parses the JSON in one step. An `assert` task validates the shape before any processing begins.
+The shared `catc_common` role runs before the `site_assignment` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It resolves the path to absolute (relative paths are expanded from the inventory folder, `Support/Resources/Ansible`), then `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. An `assert` task validates the shape before any processing begins.
 
 ```yaml
 - name: Resolve settings_json_path to absolute
-  set_fact:
-    _resolved_json_path: >-
+  ansible.builtin.set_fact:
+    catc_common_settings_path: >-
       {{ settings_json_path if settings_json_path.startswith('/')
-         else (playbook_dir + '/' + settings_json_path) }}
+         else (inventory_dir + '/' + settings_json_path) | ansible.builtin.normpath }}
 
-- name: Load settings input JSON
-  set_fact:
-    settings_data: "{{ lookup('file', _resolved_json_path) | from_json }}"
+- name: Load settings JSON
+  ansible.builtin.set_fact:
+    settings_data: "{{ lookup('ansible.builtin.file', catc_common_settings_path) | from_json }}"
 
-- name: Validate that project key exists in input data
-  assert:
+- name: Validate that project key exists in settings data
+  ansible.builtin.assert:
     that: settings_data.project is defined and settings_data.project | length > 0
-    fail_msg: "Input JSON must contain a non-empty 'project' list."
-    success_msg: "Input data loaded — {{ settings_data.project | length }} entries found."
+    fail_msg: "settings.json must contain a non-empty 'project' list."
+    success_msg: "Settings data loaded — {{ settings_data.project | length }} entries found."
 ```
+
+Steps 2–5 run in [`roles/site_assignment/tasks/main.yml`](../roles/site_assignment/tasks/main.yml).
 
 ### Step 2: Build Per-Site Assignment Map
 
@@ -531,26 +575,32 @@ The `siteId` is resolved from `site_info_results.results[n].dnac_response.respon
 
 ## Running the Playbook
 
+Run every command from the Ansible root. `ansible.cfg` supplies the inventory and the vault password file.
+
+```bash
+cd ~/TECOPS-2599/Support/Resources/Ansible
+```
+
 ### Assign devices using the default input file
 
 ```bash
-ansible-playbook assign_to_site.yml --vault-password-file .vault_pass
+ansible-playbook playbooks/05_assign_to_site.yml
 ```
 
 ### Override the input file at runtime
 
 ```bash
-ansible-playbook assign_to_site.yml \
-  --vault-password-file .vault_pass \
+ansible-playbook playbooks/05_assign_to_site.yml \
   -e settings_json_path=/absolute/path/to/settings.json
 ```
 
 ### Use a different project's settings
 
+The relative path is resolved from `Support/Resources/Ansible`.
+
 ```bash
-ansible-playbook assign_to_site.yml \
-  --vault-password-file .vault_pass \
-  -e settings_json_path=../../../../Projects/TRADITIONAL/Settings/settings.json
+ansible-playbook playbooks/05_assign_to_site.yml \
+  -e settings_json_path=../../../Projects/TRADITIONAL/Settings/settings.json
 ```
 
 ---
@@ -558,7 +608,7 @@ ansible-playbook assign_to_site.yml \
 ## Debug Mode
 
 ```bash
-DEBUG=true ansible-playbook assign_to_site.yml --vault-password-file .vault_pass
+DEBUG=true ansible-playbook playbooks/05_assign_to_site.yml
 ```
 
 Prints:
@@ -566,24 +616,26 @@ Prints:
 - `site_info_results` — the raw site UUID lookup responses
 - `assignment_results` — the raw assignment API responses
 
+The `catc_common` debug tasks (resolved `settings.json` path and raw JSON) and verbose SDK output follow `catc_debug` instead: add `-e catc_debug=true`.
+
 ---
 
 ## Expected Output
 
 ```
-TASK [Validate that project key exists in input data] **************************
-ok: [catalyst_center] => { "msg": "Input data loaded — 1 entries found." }
+TASK [catc_common : Validate that project key exists in settings data] *********
+ok: [catalyst_center] => { "msg": "Settings data loaded — 1 entries found." }
 
-TASK [Validate assignment map is non-empty] ************************************
+TASK [site_assignment : Validate assignment map is non-empty] ******************
 ok: [catalyst_center] => { "msg": "1 site(s) to assign devices to." }
 
-TASK [Look up site UUID — "Global/PODS/POD 0/Building P0/Floor 1"] *************
+TASK [site_assignment : Look up site UUID — "Global/PODS/POD 0/Building P0/Floor 1"] ***
 ok: [catalyst_center]
 
-TASK [Assign devices to site] **************************************************
+TASK [site_assignment : Assign devices to site] ********************************
 changed: [catalyst_center] => (item=Global/PODS/POD 0/Building P0/Floor 1)
 
-TASK [Site assignment complete] ************************************************
+TASK [site_assignment : Site assignment complete] ******************************
 ok: [catalyst_center] => {
     "msg": [
         "Device-to-site assignment submitted successfully",
@@ -605,11 +657,11 @@ After assignment, devices appear under the correct site in **CatC → Provision 
 | Symptom | Likely Cause | Resolution |
 |---------|-------------|------------|
 | `No entries with device_list found` | All `device_list` values are null | Add IP addresses to the `device_list` field for floor-level entries in `settings.json` |
-| `Site not found` | Reconstructed site path does not exist in CatC | Run playbook 1.0 first to create the site hierarchy. Verify `HierarchyParent/Area/Bldg/Floor` values match exactly. |
-| `Device not found` | Device IP not in the CatC inventory | Run playbook 4.0 first to discover the devices |
+| `Site not found` | Reconstructed site path does not exist in CatC | Run stage 01 (`playbooks/01_site_hierarchy.yml`) first to create the site hierarchy. Verify `HierarchyParent/Area/Bldg/Floor` values match exactly. |
+| `Device not found` | Device IP not in the CatC inventory | Run stage 04 (`playbooks/04_device_discovery.yml`) first to discover the devices |
 | `Device already assigned` | Device already in the correct site | Idempotent — the module will not error, it confirms the existing assignment |
-| `response[0].id` KeyError | `site_info` returned empty `response` | Verify the reconstructed site path matches exactly what was created in 1.0 (case-sensitive, spaces included) |
-| `IP must match management IP` | CatC resolved to loopback but input has interface IP | Use the loopback IP (same address used as `preferred_mgmt_ip_method: UseLoopBack` in 4.0) |
-| `dnac_version mismatch` | SDK version exceeds appliance version | Set `dnac_version: 2.3.7.9` in `inventory.yml` |
-| TLS errors | Self-signed certificate | Set `dnac_verify: false` for lab environments |
+| `response[0].id` KeyError | `site_info` returned empty `response` | Verify the reconstructed site path matches exactly what was created in stage 01 (case-sensitive, spaces included) |
+| `IP must match management IP` | CatC resolved to loopback but input has interface IP | Use the loopback IP (same address used as `preferred_mgmt_ip_method: UseLoopBack` in stage 04) |
+| `dnac_version mismatch` | SDK version exceeds appliance version | Set `catc_version: "2.3.7.9"` in `inventory.yml` (`dnac_version` is derived from it) |
+| TLS errors | Self-signed certificate | Set `catc_verify: false` in `inventory.yml` for lab environments (`dnac_verify` is derived from it) |
 | Assignment succeeds but device not in site | CatC propagation delay | Wait 30–60 seconds and refresh the CatC inventory view |
