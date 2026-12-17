@@ -1,0 +1,89 @@
+---
+# Stage 05 — Assign discovered devices to their site from settings.json.
+# Expects settings_data from the catc_common role (Step 1).
+
+# ── Step 2: Build per-site assignment map ─────────────────────────────────
+#
+# Group IPs by their target site path (reconstructed from split hierarchy
+# fields) so we can look up the site UUID once per unique site and call
+# assign_device_to_site once per site.
+#
+- name: Build per-site assignment map
+  ansible.builtin.set_fact:
+    site_device_map: >-
+      {%- set ns = namespace(result={}) -%}
+      {%- for entry in settings_data.project -%}
+        {%- if entry.device_list -%}
+          {%- set ips = entry.device_list.split(',') | map('trim') | list -%}
+          {%- set parent = entry.HierarchyParent | default('Global') -%}
+          {%- set area   = entry.HierarchyArea   | default('') -%}
+          {%- set bldg   = entry.HierarchyBldg   | default('') -%}
+          {%- set floor  = entry.HierarchyFloor  | default('') -%}
+          {%- if floor -%}
+            {%- set site = parent + '/' + area + '/' + bldg + '/' + floor -%}
+          {%- elif bldg -%}
+            {%- set site = parent + '/' + area + '/' + bldg -%}
+          {%- elif area -%}
+            {%- set site = parent + '/' + area -%}
+          {%- else -%}
+            {%- set site = parent -%}
+          {%- endif -%}
+          {%- if site in ns.result -%}
+            {%- set ns.result = ns.result | combine({site: ns.result[site] + ips}) -%}
+          {%- else -%}
+            {%- set ns.result = ns.result | combine({site: ips}) -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.result }}
+
+- name: --DEBUG-- Per-site assignment map
+  when: DEBUG
+  ansible.builtin.debug:
+    msg: "{{ site_device_map }}"
+
+- name: Validate assignment map is non-empty
+  ansible.builtin.assert:
+    that: site_device_map | length > 0
+    fail_msg: "No entries with device_list found in input JSON."
+    success_msg: "{{ site_device_map | length }} site(s) to assign devices to."
+
+# ── Step 3: Look up site UUID for each target site ────────────────────────
+- name: "Look up site UUIDs"
+  cisco.dnac.site_info:
+    name: "{{ item.key }}"
+  loop: "{{ site_device_map | dict2items }}"
+  register: site_info_results
+
+- name: --DEBUG-- Site info results
+  when: DEBUG
+  ansible.builtin.debug:
+    msg: "{{ site_info_results }}"
+
+# ── Step 4: Assign devices to their site ─────────────────────────────────
+- name: Assign devices to site
+  cisco.dnac.assign_device_to_site:
+    siteId: "{{ item.dnac_response.response[0].id }}"
+    device: >-
+      {%- set ns = namespace(result=[]) -%}
+      {%- for ip in site_device_map[item.item.key] -%}
+        {%- set ns.result = ns.result + [{'ip': ip}] -%}
+      {%- endfor -%}
+      {{ ns.result }}
+  loop: "{{ site_info_results.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  register: assignment_results
+
+- name: --DEBUG-- Assignment results
+  when: DEBUG
+  ansible.builtin.debug:
+    msg: "{{ assignment_results }}"
+
+# ── Step 5: Summary ────────────────────────────────────────────────────────
+- name: Site assignment complete
+  ansible.builtin.debug:
+    msg:
+      - "Device-to-site assignment submitted successfully"
+      - "Sites processed: {{ site_device_map.keys() | list | join(', ') }}"
+      - "Total devices assigned: {{ site_device_map.values() | map('length') | sum }}"
