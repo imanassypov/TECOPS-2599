@@ -1,0 +1,6 @@
+---
+# Runs on localhost once per playbook run. Every device play reads the value
+# through hostvars['localhost']['backup_timestamp'] so all devices share one folder.
+- name: Set shared backup timestamp
+  ansible.builtin.set_fact:
+    backup_timestamp: "{{ lookup('pipe', 'date +%Y%m%d-%H%M%S') }}"

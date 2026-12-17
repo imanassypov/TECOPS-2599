@@ -1,0 +1,14 @@
+---
+# Stage 10 — configuration backup defaults.
+# Override in inventory.yml or with -e.
+
+# Parent folder for the timestamped backup folders. A relative value is
+# resolved from the current working directory, so the default is anchored to
+# the inventory folder (Support/Resources/Ansible).
+backup_root_dir: "{{ inventory_dir }}/config-backups"
+
+# Number of newest timestamped backup folders to keep.
+backup_retention_count: 3
+
+# Per-run folder; backup_timestamp is set once on localhost by timestamp.yml.
+backup_output_dir: "{{ backup_root_dir }}/{{ hostvars['localhost']['backup_timestamp'] }}"

@@ -1,0 +1,35 @@
+---
+# Stage 10 — Back up the running configuration of every lab device.
+# Writes config-backups/<YYYYMMDD-HHMMSS>/<hostname>.cfg in this folder and
+# keeps the newest backup_retention_count runs (roles/config_backup/defaults).
+- name: Initialize shared backup timestamp
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Set shared backup timestamp
+      ansible.builtin.import_role:
+        name: config_backup
+        tasks_from: timestamp.yml
+
+- name: Backup running-config from IOS-XE devices
+  hosts: iosxe
+  gather_facts: false
+  tasks:
+    - name: Back up IOS-XE devices
+      ansible.builtin.import_role:
+        name: config_backup
+        tasks_from: iosxe.yml
+
+- name: Backup running-config from NX-OS devices
+  hosts: nxos
+  gather_facts: false
+  tasks:
+    - name: Back up NX-OS devices
+      ansible.builtin.import_role:
+        name: config_backup
+        tasks_from: nxos.yml
+
+    - name: Prune old backups
+      ansible.builtin.import_role:
+        name: config_backup
+        tasks_from: prune.yml
