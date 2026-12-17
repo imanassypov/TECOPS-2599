@@ -1,0 +1,401 @@
+---
+# Read-only: every request in this file is a GET. The plan facts it builds
+# hold only objects that exist in Catalyst Center AND match settings.json, so
+# a re-run after a complete cleanup finds nothing to do.
+
+# ── Sites (01) ──────────────────────────────────────────────────────────────
+- name: Read the site hierarchy
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/sites?limit=500"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  register: _catc_cleanup_sites_read
+
+# Pipeline paths are every prefix (below Global) of the site paths, shallow first.
+- name: Index the sites and the pipeline's site paths
+  ansible.builtin.set_fact:
+    _catc_cleanup_site_ids: "{{ _sites | items2dict(key_name='nameHierarchy', value_name='id') }}"
+    _catc_cleanup_site_types: "{{ _sites | items2dict(key_name='nameHierarchy', value_name='type') }}"
+    _catc_cleanup_global_id: >-
+      {{ _catc_cleanup_sites_read.json.response | selectattr('type', 'equalto', 'global')
+         | map(attribute='id') | first | default('') }}
+    _catc_cleanup_pipeline_paths: >-
+      {%- set ns = namespace(paths=[], result=[]) -%}
+      {%- for s in catc_cleanup_sites -%}
+        {%- set parts = s.split('/') -%}
+        {%- for d in range(2, parts | length + 1) if parts[:d] | join('/') not in ns.paths -%}
+          {%- set ns.paths = ns.paths + [parts[:d] | join('/')] -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {%- for d in range(2, 20) -%}
+        {%- set ns.result = ns.result + (ns.paths | select('search', '^([^/]+/){' ~ (d - 1) ~ '}[^/]+$') | list) -%}
+      {%- endfor -%}
+      {{ ns.result }}
+  vars:
+    _sites: >-
+      {{ _catc_cleanup_sites_read.json.response | default([]) | selectattr('nameHierarchy', 'defined')
+         | rejectattr('type', 'equalto', 'global') | list }}
+
+- name: Select the pipeline's sites that exist
+  ansible.builtin.set_fact:
+    _catc_cleanup_present_paths: "{{ _catc_cleanup_pipeline_paths | select('in', _catc_cleanup_site_ids) | list }}"
+    _catc_cleanup_site_paths_by_id: "{{ _catc_cleanup_site_ids | dict2items | items2dict(key_name='value', value_name='key') }}"
+
+# ── Devices (04 / 05) and provisioning (08) ───────────────────────────────
+- name: Read the pipeline's devices from the inventory
+  ansible.builtin.uri:
+    url: >-
+      {{ catc_cleanup_base_url }}/dna/intent/api/v1/network-device?{{
+         catc_cleanup_device_ips | map('regex_replace', '^', 'managementIpAddress=') | join('&') }}
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  register: _catc_cleanup_devices_read
+  when: catc_cleanup_device_ips | length > 0
+
+- name: Keep only exact management IP matches
+  ansible.builtin.set_fact:
+    _catc_cleanup_devices: >-
+      {%- set out = [] -%}
+      {%- for d in (_catc_cleanup_devices_read.json | default({})).response | default([])
+            if d.managementIpAddress in catc_cleanup_device_ips -%}
+        {%- set _ = out.append({'ip': d.managementIpAddress, 'id': d.id, 'hostname': d.hostname | default('')}) -%}
+      {%- endfor -%}
+      {{ out | sort(attribute='ip') }}
+
+- name: Read the provisioning records of the pipeline's devices
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/sda/provisionDevices?networkDeviceId={{ item.id }}"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  loop: "{{ _catc_cleanup_devices }}"
+  loop_control:
+    label: "{{ item.ip }}"
+  register: _catc_cleanup_prov_read
+
+- name: Read the devices assigned to the pipeline's sites
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/networkDevices/assignedToSite?siteId={{ _catc_cleanup_site_ids[item] }}&limit=500"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  loop: "{{ _catc_cleanup_present_paths }}"
+  register: _catc_cleanup_members_read
+
+# ── Network profiles (07) ───────────────────────────────────────────────────
+- name: Read the switching network profiles
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/networkProfilesForSites?type=Switching&limit=500"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  register: _catc_cleanup_profiles_read
+  when: catc_cleanup_profiles | length > 0
+
+- name: Select the pipeline's network profiles
+  ansible.builtin.set_fact:
+    _catc_cleanup_profiles_found: >-
+      {{ (_catc_cleanup_profiles_read.json | default({})).response | default([])
+         | selectattr('name', 'in', catc_cleanup_profiles) | list }}
+
+- name: Read the site assignments of the pipeline's network profiles
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/networkProfilesForSites/{{ item.id }}/siteAssignments?limit=500"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  loop: "{{ _catc_cleanup_profiles_found }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: _catc_cleanup_profile_sites_read
+
+# ── Templates (06) ──────────────────────────────────────────────────────────
+- name: Read the templates of the pipeline's template projects
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/template-programmer/template?projectNames={{ item.project | urlencode }}"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  loop: "{{ catc_cleanup_template_projects }}"
+  loop_control:
+    label: "{{ item.project }}"
+  register: _catc_cleanup_templates_read
+
+- name: Read the pipeline's template projects
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/template-programmer/project?name={{ item.project | urlencode }}"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  loop: "{{ catc_cleanup_template_projects }}"
+  loop_control:
+    label: "{{ item.project }}"
+  register: _catc_cleanup_projects_read
+
+# ── Discovery jobs (04) ─────────────────────────────────────────────────────
+- name: Read the discovery jobs
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/discovery/1/500"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  register: _catc_cleanup_discovery_read
+  when: catc_cleanup_discovery_names | length > 0
+
+# ── Credentials (03) ────────────────────────────────────────────────────────
+# The response can carry SNMP community strings, so it is never logged.
+- name: Read the global device credentials
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v2/global-credential"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  register: _catc_cleanup_creds_read
+  when: catc_cleanup_credentials | length > 0
+  no_log: true
+
+- name: Read the credentials assigned at Global
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/sites/{{ _catc_cleanup_global_id }}/deviceCredentials"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  register: _catc_cleanup_global_creds_read
+  when:
+    - catc_cleanup_credentials | length > 0
+    - _catc_cleanup_global_id | length > 0
+
+# ── Site network settings (02) ──────────────────────────────────────────────
+# settings.json network_settings key -> v1 site settings endpoint and attribute it lands in.
+- name: Map the network settings the pipeline set to site settings endpoints
+  ansible.builtin.set_fact:
+    _catc_cleanup_settings_reads: >-
+      {%- set out = [] -%}
+      {%- for e in catc_cleanup_network_settings if e.site in _catc_cleanup_site_ids -%}
+        {%- set eps = {} -%}
+        {%- for k in e['keys'] if k in _endpoints -%}
+          {%- set ep, attr = _endpoints[k] -%}
+          {%- set _ = eps.update({ep: (eps[ep] | default([])) + [attr]}) -%}
+        {%- endfor -%}
+        {%- for ep, attrs in eps | dictsort -%}
+          {%- set _ = out.append({'site': e.site, 'site_id': _catc_cleanup_site_ids[e.site], 'endpoint': ep, 'attrs': attrs}) -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+  vars:
+    _endpoints:
+      dhcp_server: [dhcpSettings, dhcp]
+      dns_server: [dnsSettings, dns]
+      ntp_server: [ntpSettings, ntp]
+      timezone: [timeZoneSettings, timeZone]
+      message_of_the_day: [bannerSettings, banner]
+      snmp_server: [telemetrySettings, snmpTraps]
+      syslog_server: [telemetrySettings, syslogs]
+      netflow_server: [telemetrySettings, applicationVisibility]
+      network_aaa: [aaaSettings, aaaNetwork]
+      client_and_endpoint_aaa: [aaaSettings, aaaClient]
+
+- name: Read the site-level setting overrides
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/sites/{{ item.site_id }}/{{ item.endpoint }}?_inherited=false"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  loop: "{{ _catc_cleanup_settings_reads }}"
+  loop_control:
+    label: "{{ item.site }} {{ item.endpoint }}"
+  register: _catc_cleanup_settings_read
+
+# ── Build the plan ───────────────────────────────────────────────────────────
+- name: Decide which of the pipeline's sites can be deleted
+  ansible.builtin.set_fact:
+    _catc_cleanup_foreign_members: "{{ _foreign_members }}"
+    _catc_cleanup_kept_sites: "{{ _kept }}"
+  vars:
+    # Devices that stay in the inventory after this run block their site.
+    _removed_ids: "{{ [] if 'devices' in catc_cleanup_skip else _catc_cleanup_devices | map(attribute='id') | list }}"
+    _ip_by_id: >-
+      {%- set m = {} -%}
+      {%- for r in _catc_cleanup_members_read.results | default([]) -%}
+        {%- for a in r.json.response | default([]) -%}
+          {%- set _ = m.update({a.deviceId: a.deviceId}) -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ m | combine(_catc_cleanup_devices | items2dict(key_name='id', value_name='ip')) }}
+    _foreign_members: >-
+      {%- set out = {} -%}
+      {%- for r in _catc_cleanup_members_read.results | default([]) -%}
+        {%- set ids = r.json.response | default([]) | map(attribute='deviceId') | reject('in', _removed_ids) | list -%}
+        {%- if ids -%}
+          {%- set _ = out.update({r.item: ids | map('extract', _ip_by_id) | list}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+    _kept: >-
+      {%- set ns = namespace(keep=[]) -%}
+      {%- for p in _catc_cleanup_present_paths -%}
+        {%- set foreign = _catc_cleanup_site_ids.keys() | reject('in', _catc_cleanup_pipeline_paths)
+                          | select('search', '^' ~ (p | regex_escape) ~ '/') | list -%}
+        {%- if foreign or p in _foreign_members or p in catc_cleanup_keep_sites or 'sites' in catc_cleanup_skip -%}
+          {%- set ns.keep = ns.keep + [p] -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {%- set out = [] -%}
+      {%- for p in _catc_cleanup_present_paths -%}
+        {%- for k in ns.keep + catc_cleanup_keep_sites if k == p or k.startswith(p ~ '/') -%}
+          {%- if p not in out -%}
+            {%- set _ = out.append(p) -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+
+- name: Build the cleanup plan
+  ansible.builtin.set_fact:
+    catc_cleanup_plan:
+      deployments: "{{ _deployments }}"
+      unprovision: "{{ [] if 'provisioning' in catc_cleanup_skip else _unprovision }}"
+      profile_unassign: "{{ [] if 'profiles' in catc_cleanup_skip else _profile_unassign }}"
+      profile_delete: "{{ [] if 'profiles' in catc_cleanup_skip else _profile_delete }}"
+      profile_kept: "{{ _profile_kept }}"
+      templates: "{{ [] if 'templates' in catc_cleanup_skip else _templates }}"
+      projects: "{{ [] if 'templates' in catc_cleanup_skip else _projects }}"
+      templates_kept: "{{ _templates_kept }}"
+      devices: "{{ [] if 'devices' in catc_cleanup_skip else _catc_cleanup_devices }}"
+      discovery: "{{ [] if 'discovery' in catc_cleanup_skip else _discovery }}"
+      credentials: "{{ [] if 'credentials' in catc_cleanup_skip else _creds | rejectattr('assigned_at_global') | list }}"
+      credentials_kept: "{{ _creds | selectattr('assigned_at_global') | list }}"
+      settings_reset: "{{ [] if 'network_settings' in catc_cleanup_skip else _settings | selectattr('site', 'in', _catc_cleanup_kept_sites) | list }}"
+      settings_with_site: "{{ _settings | rejectattr('site', 'in', _catc_cleanup_kept_sites) | list }}"
+      sites: "{{ _catc_cleanup_present_paths | reject('in', _catc_cleanup_kept_sites) | list }}"
+      sites_kept: "{{ _catc_cleanup_kept_sites }}"
+      foreign_members: "{{ _catc_cleanup_foreign_members }}"
+  vars:
+    _pipeline_site_ids: "{{ _catc_cleanup_present_paths | map('extract', _catc_cleanup_site_ids) | list }}"
+    _deployments: >-
+      {%- set ips = _catc_cleanup_devices | map(attribute='ip') | list -%}
+      {%- set out = [] -%}
+      {%- for d in catc_cleanup_deployments -%}
+        {%- set _ = out.append({'template': d.template, 'project': d.project,
+                                'targets': d.targets | select('in', ips) | list}) -%}
+      {%- endfor -%}
+      {{ out }}
+    _unprovision: >-
+      {%- set out = [] -%}
+      {%- for r in _catc_cleanup_prov_read.results | default([]) -%}
+        {%- for rec in r.json.response | default([]) -%}
+          {%- set _ = out.append({'id': rec.id, 'ip': r.item.ip, 'hostname': r.item.hostname,
+                                  'site': _catc_cleanup_site_paths_by_id.get(rec.siteId | default(''), rec.siteId | default(''))}) -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+    _profile_unassign: >-
+      {%- set out = [] -%}
+      {%- for r in _catc_cleanup_profile_sites_read.results | default([]) -%}
+        {%- for a in r.json.response | default([]) if a.id in _pipeline_site_ids -%}
+          {%- set _ = out.append({'profile': r.item.name, 'profile_id': r.item.id,
+                                  'site': _catc_cleanup_site_paths_by_id[a.id], 'site_id': a.id}) -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+    _profile_foreign: >-
+      {%- set out = {} -%}
+      {%- for r in _catc_cleanup_profile_sites_read.results | default([]) -%}
+        {%- set ids = r.json.response | default([]) | map(attribute='id') | reject('in', _pipeline_site_ids) | list -%}
+        {%- if ids -%}
+          {%- set _ = out.update({r.item.name: ids | map('extract', _catc_cleanup_site_paths_by_id) | select | list}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+    _profile_delete: "{{ _catc_cleanup_profiles_found | rejectattr('name', 'in', _profile_foreign) | list }}"
+    _profile_kept: "{{ _profile_foreign | dict2items(key_name='profile', value_name='other_sites') }}"
+    # A template is the pipeline's when stage 06 would create its name from the
+    # template folder or settings.json, or when the template or one of its
+    # versions carries stage 06's description.
+    _template_rows: >-
+      {%- set out = [] -%}
+      {%- for r in _catc_cleanup_templates_read.results | default([]) -%}
+        {%- for t in r.json if t is mapping and t.projectName | default('') == r.item.project -%}
+          {%- set descs = (t.versionsInfo | default([]) | map(attribute='description', default='') | list
+                          + [t.description | default('')]) | select | list -%}
+          {%- set owned = t.name in r.item.templates or descs | select('search', catc_cleanup_template_signature) | list | length > 0 -%}
+          {%- set _ = out.append({'project': r.item.project, 'name': t.name, 'id': t.templateId,
+                                  'composite': t.composite | default(false) | bool, 'owned': owned}) -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+    # Composites first: they reference the member templates.
+    _templates: >-
+      {{ _template_rows | selectattr('owned') | selectattr('composite') | list
+         + _template_rows | selectattr('owned') | rejectattr('composite') | list }}
+    _templates_kept: "{{ _template_rows | rejectattr('owned') | list }}"
+    # A project is deleted only when nothing but the pipeline's templates is in it.
+    _projects: >-
+      {%- set out = [] -%}
+      {%- for r in _catc_cleanup_projects_read.results | default([]) -%}
+        {%- for p in r.json if p is mapping and p.name == r.item.project
+              and p.isDeletable | default(false) | bool
+              and _templates_kept | selectattr('project', 'equalto', p.name) | list | length == 0 -%}
+          {%- set _ = out.append({'name': p.name, 'id': p.id}) -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+    _discovery: >-
+      {%- set out = [] -%}
+      {%- for d in (_catc_cleanup_discovery_read.json | default({})).response | default([])
+            if d.name in catc_cleanup_discovery_names -%}
+        {%- set _ = out.append({'id': d.id, 'name': d.name}) -%}
+      {%- endfor -%}
+      {{ out }}
+    _global_cred_ids: >-
+      {%- set out = [] -%}
+      {%- for v in ((_catc_cleanup_global_creds_read.json | default({})).response | default({})).values() if v -%}
+        {%- set _ = out.append(v.credentialsId | default('') if v is mapping else v) -%}
+      {%- endfor -%}
+      {{ out | select | list }}
+    _creds: >-
+      {%- set have = (_catc_cleanup_creds_read.json | default({})).response | default({}) -%}
+      {%- set out = [] -%}
+      {%- for want in catc_cleanup_credentials -%}
+        {%- for c in have.get(want.type) or []
+              if c.description | default('') == want.description
+              and (want.username | default('') | length == 0 or c.username | default('') == want.username) -%}
+          {%- set _ = out.append({'type': want.type, 'description': c.description, 'id': c.id,
+                                  'assigned_at_global': c.id in _global_cred_ids}) -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out }}
+    _settings: >-
+      {%- set out = [] -%}
+      {%- for r in _catc_cleanup_settings_read.results | default([]) -%}
+        {%- set resp = r.json.response | default({}) -%}
+        {%- set attrs = r.item.attrs | select('in', resp) | list -%}
+        {%- set overridden = [] -%}
+        {%- for a in attrs if resp[a] is mapping and resp[a] | length > 0 -%}
+          {%- set _ = overridden.append(a) -%}
+        {%- endfor -%}
+        {%- if overridden -%}
+          {#- A null value tells Catalyst Center to inherit the setting from the parent site. -#}
+          {%- set body = {} -%}
+          {%- for a in overridden -%}
+            {%- set _ = body.update({a: none}) -%}
+          {%- endfor -%}
+          {%- set _ = out.append(r.item | combine({'attrs': overridden, 'body': body})) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ out }}
+
+# apply.yml deletes this list in reverse (deepest first) with the site_hierarchy
+# role's delete_site.yml, exactly as 01_site_hierarchy.yml -e state=deleted does.
+- name: Build the site deletion list for the site_hierarchy role
+  ansible.builtin.set_fact:
+    catc_cleanup_site_configs: >-
+      {%- set out = [] -%}
+      {%- for p in catc_cleanup_plan.sites -%}
+        {%- set t = _catc_cleanup_site_types[p] -%}
+        {%- set _ = out.append({'site_type': t, 'site': {t: {'name': p.split('/')[-1],
+                                'parent_name': p.split('/')[:-1] | join('/')}}}) -%}
+      {%- endfor -%}
+      {{ out }}

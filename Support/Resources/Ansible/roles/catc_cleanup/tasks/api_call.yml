@@ -1,0 +1,43 @@
+---
+# One mutating REST call plus its async task. Input: catc_cleanup_call
+# {label, method, path, body (optional)}.
+
+- name: "Call the API | {{ catc_cleanup_call.label }}"
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}{{ catc_cleanup_call.path }}"
+    method: "{{ catc_cleanup_call.method }}"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+      Content-Type: application/json
+    body_format: json
+    body: "{{ catc_cleanup_call.body | default(omit) }}"
+    validate_certs: "{{ catc_verify }}"
+    status_code: [200, 202, 204]
+  register: _catc_cleanup_call_result
+  changed_when: true
+
+- name: "Wait for the task | {{ catc_cleanup_call.label }}"
+  ansible.builtin.uri:
+    url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/task/{{ _task_id }}"
+    headers:
+      X-Auth-Token: "{{ catc_cleanup_token }}"
+    validate_certs: "{{ catc_verify }}"
+  register: _catc_cleanup_task
+  until: >-
+    _catc_cleanup_task.json.response.endTime is defined
+    or _catc_cleanup_task.json.response.isError | default(false) | bool
+  retries: "{{ catc_cleanup_task_retries }}"
+  delay: "{{ catc_cleanup_task_delay }}"
+  when: _task_id | length > 0
+  vars:
+    _body: "{{ _catc_cleanup_call_result.json | default({}) }}"
+    _task_id: "{{ (_body.response | default({})).taskId | default(_body.taskId | default('')) if _body is mapping else '' }}"
+
+- name: "Check the task | {{ catc_cleanup_call.label }}"
+  ansible.builtin.assert:
+    that: not _catc_cleanup_task.json.response.isError | default(false) | bool
+    fail_msg: >-
+      {{ catc_cleanup_call.label }} failed:
+      {{ _catc_cleanup_task.json.response.failureReason | default(_catc_cleanup_task.json.response.progress | default('no reason given')) }}
+    quiet: true
+  when: _catc_cleanup_task is not skipped

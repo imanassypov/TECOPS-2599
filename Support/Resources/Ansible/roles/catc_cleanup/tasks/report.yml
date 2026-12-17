@@ -1,0 +1,42 @@
+---
+- name: Cleanup plan (reverse of stages 09 -> 01)
+  ansible.builtin.debug:
+    msg:
+      - "Mode: {{ 'PLAN ONLY - nothing will be changed' if catc_cleanup_plan_only | bool else 'APPLY' }}
+         | skipped steps: {{ catc_cleanup_skip | join(', ') if catc_cleanup_skip else 'none' }}
+         | device config cleanup: {{ catc_cleanup_device_config | bool }}"
+      - "09 composite deployments: nothing to delete in Catalyst Center (template pushes cannot be undone);
+         device config stays. Targets still in inventory:
+         {{ _p.deployments | map(attribute='targets') | flatten | join(', ') or 'none' }}"
+      - "08 un-provision: {{ _p.unprovision | map(attribute='ip') | join(', ') or 'none' }}"
+      - "07 profile unassign: {{ _p.profile_unassign | map(attribute='profile') | zip(_p.profile_unassign | map(attribute='site'))
+         | map('join', ' @ ') | join('; ') or 'none' }}
+         | profile delete: {{ _p.profile_delete | map(attribute='name') | join(', ') or 'none' }}"
+      - "06 templates: {{ _p.templates | map(attribute='name') | join(', ') or 'none' }}
+         | projects: {{ _p.projects | map(attribute='name') | join(', ') or 'none' }}"
+      - "05/04 devices removed from inventory (site assignment and role go with them):
+         {{ _p.devices | map(attribute='ip') | join(', ') or 'none' }}"
+      - "04 discovery jobs: {{ _p.discovery | map(attribute='name') | join(', ') or 'none' }}"
+      - "03 credentials: {{ _p.credentials | map(attribute='type') | zip(_p.credentials | map(attribute='description'))
+         | map('join', ' ') | join(', ') or 'none' }}"
+      - "02 site setting overrides reset to inherit:
+         {{ _p.settings_reset | map(attribute='site') | zip(_p.settings_reset | map(attribute='attrs') | map('join', '/'))
+            | map('join', ': ') | join('; ') or 'none' }}
+         | removed with their site: {{ _p.settings_with_site | map(attribute='attrs') | flatten | unique | join(', ') or 'none' }}"
+      - "01 sites (deepest first): {{ _p.sites | reverse | join(', ') or 'none' }}"
+  vars:
+    _p: "{{ catc_cleanup_plan }}"
+
+- name: Objects settings.json names but this run keeps
+  ansible.builtin.debug:
+    msg:
+      - "Sites kept: {{ _p.sites_kept | join(', ') or 'none' }}"
+      - "Devices that stay assigned to those sites (outside settings.json, or kept by the skip list): {{ _p.foreign_members | to_json }}"
+      - "Profiles kept (also assigned to other sites): {{ _p.profile_kept | to_json }}"
+      - "Templates kept (not created by stage 06): {{ _p.templates_kept | map(attribute='name') | join(', ') or 'none' }}"
+      - "Credentials kept (assigned at Global): {{ _p.credentials_kept | map(attribute='description') | join(', ') or 'none' }}"
+  when: >-
+    _p.sites_kept | length > 0 or _p.foreign_members | length > 0 or _p.profile_kept | length > 0
+    or _p.templates_kept | length > 0 or _p.credentials_kept | length > 0
+  vars:
+    _p: "{{ catc_cleanup_plan }}"

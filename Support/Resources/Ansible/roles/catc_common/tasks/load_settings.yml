@@ -19,18 +19,19 @@
 
 - name: Resolve settings_json_path to absolute
   ansible.builtin.set_fact:
-    _resolved_json_path: >-
+    catc_common_settings_path: >-
       {{ settings_json_path if settings_json_path.startswith('/')
          else (inventory_dir + '/' + settings_json_path) | ansible.builtin.normpath }}
 
 - name: "DEBUG | Resolved settings JSON path"
   ansible.builtin.debug:
-    var: _resolved_json_path
+    var: catc_common_settings_path
   when: catc_debug | default(false) | bool
 
+# settings_data keeps its pre-refactor name: every stage role reads it.
 - name: Load settings JSON
-  ansible.builtin.set_fact:
-    settings_data: "{{ lookup('ansible.builtin.file', _resolved_json_path) | from_json }}"
+  ansible.builtin.set_fact:  # noqa: var-naming[no-role-prefix]
+    settings_data: "{{ lookup('ansible.builtin.file', catc_common_settings_path) | from_json }}"
 
 - name: "DEBUG | settings_data (raw JSON)"
   ansible.builtin.debug:
