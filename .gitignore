@@ -18,3 +18,17 @@ __pycache__/
 **/__pycache__/
 **/dnac.log
 *.log
+
+# Local Cisco Workflows appliance packages and tenant registration files
+/Support/Resources/Cisco Workflows/0.0-Workflows-Remote-Bootstrap/**/*.tar.gz
+/Support/Resources/Cisco Workflows/0.0-Workflows-Remote-Bootstrap/**/*.zip
+remotePackage*.zip
+
+# CML MCP client configs (contain Base64-encoded CML and device credentials)
+/Support/Resources/CML/cml-mcp/*.json
+
+# Local Copilot workspace MCP configuration
+/.mcp.json
+
+# Local repository notes
+/AGENTS.md

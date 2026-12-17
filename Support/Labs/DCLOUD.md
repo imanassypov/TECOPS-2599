@@ -40,9 +40,9 @@ The following diagram shows the DCLOUD topology.
 | Catalyst Center | 198.18.129.100 | admin         | C1sco12345  |
 | ISE             | 198.18.133.27  | admin         | C1sco12345  |
 | Windows AD      | 198.18.133.1   | admin         | C1sco12345  |
-| Script Server   | 198.18.133.28  | root          | C1sco12345  |
+| Script Server   | 198.18.134.28  | root          | C1sco12345  |
 | vSphere Server  | 198.18.134.80  | Administrator | C1sco12345! |
-| CML Server      | 198.18.128.11  | Guest         | C1sco12345  |
+| CML Server      | 198.18.128.11  | admin         | C1sco12345# |
 
 #### Large Branch Topology
 
@@ -50,14 +50,18 @@ The following diagram shows one of the CML pods topology.
 
 ![DCLOUD CML LARGE CAMPUS TOPOLOGY](./images/common/DCLOUD_Topology_B.png?raw=true)
 
-| Platform:  | OOB Mgmt:      | Loopback 0: | Username  | Password   |
-|------------|----------------|-------------|-----------|------------|
-| Spine-01   | 198.18.128.101 | 198.19.1.1  | net-admin | C1sco12345 |
-| Spine-02   | 198.18.128.102 | 198.19.1.2  | net-admin | C1sco12345 |
-| Border-01  | 198.18.128.103 | 198.19.1.3  | netadmin  | C1sco12345 |
-| Border-02  | 198.18.128.104 | 198.19.1.4  | netadmin  | C1sco12345 |
-| Leaf-01    | 198.18.128.105 | 198.19.1.5  | netadmin  | C1sco12345 |
-| Leaf-02    | 198.18.128.106 | 198.19.1.6  | netadmin  | C1sco12345 |
+| Platform:   | OOB Mgmt:      | Loopback 0:  | Username  | Password   |
+|-------------|----------------|--------------|-----------|------------|
+| Spine-01    | 198.18.128.101 | 198.19.1.1   | net-admin | C1sco12345 |
+| Spine-02    | 198.18.128.102 | 198.19.1.2   | net-admin | C1sco12345 |
+| Leaf-01     | 198.18.128.103 | 198.19.1.3   | net-admin | C1sco12345 |
+| Leaf-02     | 198.18.128.104 | 198.19.1.4   | net-admin | C1sco12345 |
+| Border-01   | 198.18.128.105 | 198.19.1.5   | net-admin | C1sco12345 |
+| Border-02   | 198.18.128.106 | 198.19.1.6   | net-admin | C1sco12345 |
+| dmz1        | 198.18.128.107 | 198.19.1.200 | net-admin | C1sco12345 |
+| core1       | 198.18.128.108 | 198.19.1.8   | net-admin | C1sco12345 |
+| core2       | 198.18.128.109 | 198.19.1.9   | net-admin | C1sco12345 |
+| dhcp-server | 198.18.128.110 | —            | net-admin | C1sco12345 |
 
 #### Small Branch Topology
 
@@ -65,11 +69,11 @@ The following diagram shows one of the CML pods topology.
 
 ![DCLOUD CML SMALL BRANCH TOPOLOGY](./images/common/DCLOUD_Topology_C.png?raw=true)
 
-| Platform:       | IP Address:    | Username | Password   | 
-|-----------------|----------------|----------|------------|
-| Router          | 198.18.140.1   | netadmin | C1sco12345 |
-| Switch 1        | 198.18.10.2    | netadmin | C1sco12345 |
-| Switch 2        | 198.18.20.2    | netadmin | C1sco12345 |
+| Platform:              | IP Address:    | Username | Password   |
+|------------------------|----------------|----------|------------|
+| Router (c8000v-p0)     | 198.18.130.1   | netadmin | C1sco12345 |
+| Switch 1 (c9000v-p0-1) | 198.18.130.2   | netadmin | C1sco12345 |
+| Switch 2 (c9000v-p0-2) | 198.18.130.3   | netadmin | C1sco12345 |
 
 ### DCLOUD VPN Connection
 

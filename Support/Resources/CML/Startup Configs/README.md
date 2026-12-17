@@ -1,5 +1,5 @@
 # CML Lab – IP Addressing Schema
-## TECOPS-2599 | Cisco Live 2026
+## TECOPS-2599 | Cisco Live London 2027
 
 > **dCloud Allocated Block:** `198.18.0.0/15`
 
@@ -406,4 +406,4 @@ graph TD
 ---
 
 *Last updated: 2026-03-09*  
-*Cisco Live 2026 — TECOPS-2599*
+*Cisco Live London 2027 — TECOPS-2599*

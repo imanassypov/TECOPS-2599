@@ -18,7 +18,7 @@ You should see ten numbered playbook directories (`1.0-...` through `10.0-...`),
 
 ## Step 2 — Run the Bootstrap Script
 
-`install-ansible.sh` automates the full installation of Python 3.9, the venv, Ansible, and every Cisco collection in a single step.
+`install-ansible.sh` automates the full installation of Python 3.10, the venv, Ansible, and every Cisco collection in a single step. It leaves the Script Server's system `python3` at the Ubuntu default, which `apt` depends on.
 
 ```bash
 chmod +x install-ansible.sh
@@ -29,14 +29,15 @@ The script performs the following actions:
 
 | Step | Action |
 |------|--------|
+| 0 | Checks that system `python3` is the Ubuntu default (3.8 on 20.04) and repairs it only if the base image repointed it |
 | 1 | `apt update` |
-| 2 | Installs Python 3.9 from the `deadsnakes` PPA |
+| 2 | Builds Python 3.10 from source if it is missing (called as `python3.10`, never as the system `python3`) |
 | 3 | Creates an isolated venv at `~/tecops-venv` and adds activation to `~/.bashrc` |
-| 4 | Installs `ansible >= 8.0` (ansible-core 2.15) into the venv |
+| 4 | Installs `ansible >= 9.0, < 10` (ansible-core 2.16) into the venv |
 | 5 | Installs Python SDKs: `catalystcentersdk`, `dnacentersdk`, `github-clone` |
 | 6 | Installs Ansible Galaxy collections: `cisco.catalystcenter`, `cisco.dnac`, `ansible.utils`, `community.general`, `cisco.ios`, `cisco.nxos` |
 | 7 | Verifies `~/.vault_pass` permissions if it already exists |
-| 8 | Prints a verification summary |
+| 8 | Prints a verification summary and fails if system `python3` is no longer the Ubuntu default |
 
 Expect the run to take a few minutes (mostly downloading packages and SDK wheels). When it finishes you will see a green-tick verification block listing every component installed.
 
@@ -54,7 +55,7 @@ Verify the toolchain:
 
 ```bash
 ansible --version
-# Expect: ansible [core 2.15.x], python version 3.9.x
+# Expect: ansible [core 2.16.x], python version 3.10.x
 
 ansible-galaxy collection list cisco.catalystcenter
 # Expect: cisco.catalystcenter 2.1.3
@@ -96,7 +97,7 @@ If syntax check passes, the venv, collections, and inventory paths are all wired
 What you have now on the Script Server:
 
 * `~/TECOPS-2599/` — the lab repository checked out fresh from GitHub
-* `~/tecops-venv/` — isolated Python 3.9 venv with Ansible 8 and all Cisco collections
+* `~/tecops-venv/` — isolated Python 3.10 venv with Ansible 9 and all Cisco collections
 * `~/.vault_pass` — `0600`-protected master vault password
 * `~/.bashrc` — auto-activates the venv on every new SSH session
 
