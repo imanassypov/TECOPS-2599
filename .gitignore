@@ -29,3 +29,6 @@ remotePackage*.zip
 
 # Local Copilot workspace MCP configuration
 /.mcp.json
+
+# Local repository notes
+/AGENTS.md
