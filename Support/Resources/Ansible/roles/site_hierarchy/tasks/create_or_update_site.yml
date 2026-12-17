@@ -32,13 +32,13 @@
 # site_config.site_type      → "area" | "building" | "floor"
 # site_config.site.<type>    → the typed sub-dict with name, parent_name, ...
 - name: "Extract type / name / parent  | {{ site_config.site_type }}"
-  set_fact:
+  ansible.builtin.set_fact:
     _type:   "{{ site_config.site_type }}"
     _name:   "{{ site_config.site[site_config.site_type].name }}"
     _parent: "{{ site_config.site[site_config.site_type].parent_name }}"
 
 - name: "DEBUG | Step 1 — type={{ _type }}  name={{ _name }}  parent={{ _parent }}"
-  debug:
+  ansible.builtin.debug:
     msg:
       type:   "{{ _type }}"
       name:   "{{ _name }}"
@@ -50,14 +50,14 @@
 # set_fact values in a single template pass — _type/_name/_parent would be
 # undefined if referenced in the same task.
 - name: "Derive path / IDs / exists  | {{ _parent }}/{{ _name }}"
-  set_fact:
+  ansible.builtin.set_fact:
     _path:      "{{ _parent + '/' + _name }}"
     _parent_id: "{{ site_id_map.get(_parent, '') }}"
     _exists:    "{{ (_parent + '/' + _name) in site_id_map }}"
     _site_id:   "{{ site_id_map.get(_parent + '/' + _name, '') }}"
 
 - name: "DEBUG | Step 2 — path={{ _path }}  parent_id={{ _parent_id }}  exists={{ _exists }}  site_id={{ _site_id }}"
-  debug:
+  ansible.builtin.debug:
     msg:
       path:      "{{ _path }}"
       parent_id: "{{ _parent_id }}"
@@ -84,7 +84,7 @@
     - not _exists
 
 - name: "DEBUG | Area CREATE result"
-  debug:
+  ansible.builtin.debug:
     var: _area_create
   when:
     - catc_debug | default(false) | bool
@@ -107,7 +107,7 @@
     - _exists
 
 - name: "DEBUG | Area UPDATE result"
-  debug:
+  ansible.builtin.debug:
     var: _area_update
   when:
     - catc_debug | default(false) | bool
@@ -135,7 +135,7 @@
     - not _exists
 
 - name: "DEBUG | Building CREATE result"
-  debug:
+  ansible.builtin.debug:
     var: _building_create
   when:
     - catc_debug | default(false) | bool
@@ -160,7 +160,7 @@
     - _exists
 
 - name: "DEBUG | Building UPDATE result"
-  debug:
+  ansible.builtin.debug:
     var: _building_update
   when:
     - catc_debug | default(false) | bool
@@ -197,7 +197,7 @@
     - not _exists
 
 - name: "DEBUG | Floor CREATE result"
-  debug:
+  ansible.builtin.debug:
     var: _floor_create
   when:
     - catc_debug | default(false) | bool
@@ -225,7 +225,7 @@
     - _exists
 
 - name: "DEBUG | Floor UPDATE result"
-  debug:
+  ansible.builtin.debug:
     var: _floor_update
   when:
     - catc_debug | default(false) | bool
@@ -257,7 +257,7 @@
   when: not _exists
 
 - name: "DEBUG | New site query response"
-  debug:
+  ansible.builtin.debug:
     var: _new_site_info
   when:
     - catc_debug | default(false) | bool
@@ -268,7 +268,7 @@
 # effect immediately: the NEXT iteration of the include_tasks loop sees the
 # updated map, making the UUID available as parentId for any children.
 - name: "Add {{ _path }} to site_id_map"
-  set_fact:
+  ansible.builtin.set_fact:
     site_id_map: >-
       {{ site_id_map | combine(
            { _path: _new_site_info.catalyst_response.response[0].id }
@@ -276,7 +276,7 @@
   when: not _exists
 
 - name: "DEBUG | site_id_map after update"
-  debug:
+  ansible.builtin.debug:
     var: site_id_map
   when:
     - catc_debug | default(false) | bool

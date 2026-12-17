@@ -1,0 +1,41 @@
+# ============================================================================
+# Authors
+# ============================================================================
+# | Name            | Role                              | Contact              |
+# |-----------------|-----------------------------------|----------------------|
+# | Igor Manassypov | Systems Engineer                  | imanassy@cisco.com   |
+# Copyright © 2024-2026 Cisco Systems, Inc. All rights reserved.
+# ============================================================================
+
+---
+- name: Build Catalyst Center Site Hierarchy from settings.json
+  hosts: catalyst_center
+  gather_facts: false
+
+  module_defaults:
+    # Credential defaults applied to every cisco.catalystcenter module call.
+    # YAML anchor (&catc_auth) on the first entry; alias (*catc_auth) reuses
+    # the identical dict for the remaining three modules — zero duplication.
+    # The catalystcenter_* names are recognised aliases for the module's short
+    # host / username / password / verify / api_port / version / debug params.
+    # Note: cisco.catalystcenter has no log/log_level params; use
+    #       catc_debug: true for verbose SDK tracing instead.
+    # The cisco.catalystcenter collection handles the actual auth — it sends 
+    # a POST /dna/system/api/v1/auth/token request using the username/password 
+    # to obtain a Bearer token, then injects that token into all subsequent API
+    # calls automatically. The playbook never manages the token lifecycle directly.
+    cisco.catalystcenter.sites_info: &catc_auth
+      catalystcenter_host:     "{{ catc_host }}"
+      catalystcenter_username: "{{ catc_username }}"
+      catalystcenter_password: "{{ catc_password }}"
+      catalystcenter_verify:   "{{ catc_verify }}"
+      catalystcenter_port:     "{{ catc_port }}"
+      catalystcenter_version:  "{{ catc_version }}"
+      catalystcenter_debug:    "{{ catc_debug }}"
+    cisco.catalystcenter.areas:     *catc_auth
+    cisco.catalystcenter.buildings: *catc_auth
+    cisco.catalystcenter.floors:    *catc_auth
+
+  roles:
+    - role: catc_common
+    - role: site_hierarchy
