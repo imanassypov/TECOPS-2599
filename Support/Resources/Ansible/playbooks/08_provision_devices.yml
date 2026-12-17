@@ -1,0 +1,24 @@
+# ============================================================================
+# Authors
+# ============================================================================
+# | Name            | Role                              | Contact              |
+# |-----------------|-----------------------------------|----------------------|
+# | Igor Manassypov | Systems Engineer                  | imanassy@cisco.com   |
+# Copyright © 2024-2026 Cisco Systems, Inc. All rights reserved.
+# ============================================================================
+
+---
+- name: Provision Devices to Site in Catalyst Center from settings.json
+  hosts: catalyst_center
+  gather_facts: false
+  vars:
+    DEBUG: "{{ lookup('env', 'DEBUG') | default(false) | bool }}"
+
+  # NOTE: Device provisioning uses ansible.builtin.uri (direct REST API calls)
+  # throughout.  The cisco.dnac.provision_wired_device module targets the
+  # legacy SDA-fabric "Provision Wired Device" endpoint, not the modern v1
+  # SDA /sda/provisionDevices endpoint used here.  Direct REST calls give us
+  # full control over the request body and idempotency checks.
+
+  roles:
+    - role: device_provisioning
