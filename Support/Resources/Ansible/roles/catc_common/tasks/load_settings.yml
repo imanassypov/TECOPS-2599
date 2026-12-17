@@ -1,0 +1,46 @@
+---
+# Shared by stages 01–05 and 07–09.
+#
+# Resolves settings_json_path, loads settings.json into settings_data and
+# checks that it has a non-empty 'project' list.
+#
+# Absolute paths pass through unchanged. Relative paths are resolved from the
+# inventory folder (Support/Resources/Ansible), so the same value works for
+# every playbook in playbooks/ and for -e settings_json_path=... overrides.
+
+- name: Require settings_json_path
+  ansible.builtin.assert:
+    that:
+      - settings_json_path is defined
+      - settings_json_path is string
+      - settings_json_path | length > 0
+    fail_msg: "Set settings_json_path in inventory.yml or with -e settings_json_path=..."
+    quiet: true
+
+- name: Resolve settings_json_path to absolute
+  ansible.builtin.set_fact:
+    _resolved_json_path: >-
+      {{ settings_json_path if settings_json_path.startswith('/')
+         else (inventory_dir + '/' + settings_json_path) | ansible.builtin.normpath }}
+
+- name: "DEBUG | Resolved settings JSON path"
+  ansible.builtin.debug:
+    var: _resolved_json_path
+  when: catc_debug | default(false) | bool
+
+- name: Load settings JSON
+  ansible.builtin.set_fact:
+    settings_data: "{{ lookup('ansible.builtin.file', _resolved_json_path) | from_json }}"
+
+- name: "DEBUG | settings_data (raw JSON)"
+  ansible.builtin.debug:
+    var: settings_data
+  when: catc_debug | default(false) | bool
+
+- name: Validate that project key exists in settings data
+  # Fail fast with a helpful message if the JSON has the wrong shape,
+  # rather than producing cryptic errors deeper in the stage.
+  ansible.builtin.assert:
+    that: settings_data.project is defined and settings_data.project | length > 0
+    fail_msg: "settings.json must contain a non-empty 'project' list."
+    success_msg: "Settings data loaded — {{ settings_data.project | length }} entries found."

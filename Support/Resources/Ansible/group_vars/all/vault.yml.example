@@ -1,0 +1,30 @@
+---
+# Shared secrets for every playbook in playbooks/.
+# Ansible loads group_vars/all/vault.yml automatically, so no playbook lists it.
+#
+# First-time setup (run from Support/Resources/Ansible):
+#   cp group_vars/all/vault.yml.example group_vars/all/vault.yml
+#   # replace the placeholder values below
+#   ansible-vault encrypt group_vars/all/vault.yml
+#
+# ansible.cfg points vault_password_file at ~/.vault_pass, so no
+# --vault-password-file flag is needed. Other vault commands:
+#   ansible-vault edit  group_vars/all/vault.yml
+#   ansible-vault view  group_vars/all/vault.yml
+#   ansible-vault rekey group_vars/all/vault.yml
+#
+# vault.yml is git-ignored. Never commit it decrypted.
+
+# ── Catalyst Center API login (stages 01–09) ──────────────────────────────
+catc_username: "admin"
+catc_password: "your_catc_password_here"
+
+# ── Lab device CLI login (stage 10 — configuration backup) ────────────────
+vault_device_username: "admin"
+vault_device_password: "your_login_password_here"
+vault_device_enable_password: "your_enable_password_here"
+
+# ── GitHub Personal Access Token (stage 06, optional) ─────────────────────
+# Needs repo read scope. Only for a private repository or to raise the GitHub
+# API rate limit; without it the calls are unauthenticated (~60 requests/hour).
+# git_token: "your_github_pat_here"
