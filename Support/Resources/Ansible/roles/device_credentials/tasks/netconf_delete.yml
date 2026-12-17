@@ -4,10 +4,10 @@
 #
 # Deletes ONE NETCONF global credential from Catalyst Center.
 # Loop variable: netconf_config  (set by the include_tasks loop in
-#                                 credentials.yml Phase D)
+#                                 tasks/main.yml Phase D)
 #
 # Connection params are inherited from the play-level module_defaults block in
-# credentials.yml (cisco.dnac.global_credential_delete: *catc_auth).
+# playbooks/03_credentials.yml (cisco.dnac.global_credential_delete: *catc_auth).
 #
 # Credentials absent from netconf_id_map (not found in the Phase D query)
 # are silently skipped via `when: _nc_exists` — safe to run repeatedly.

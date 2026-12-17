@@ -4,10 +4,10 @@
 #
 # Processes ONE entry from site_configs_list.
 # Loop variable: site_config  (set by the include_tasks loop in
-#                              site_hierarchy.yml Phase B)
+#                              tasks/main.yml Phase B)
 #
 # Credentials are NOT declared here — they are inherited from the play-level
-# module_defaults block in site_hierarchy.yml:
+# module_defaults block in playbooks/01_site_hierarchy.yml:
 #   cisco.catalystcenter.{sites_info,areas,buildings,floors}
 #   all receive catalystcenter_* params automatically.
 #

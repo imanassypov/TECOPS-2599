@@ -4,7 +4,7 @@
 #
 # Creates or updates ONE NETCONF global credential.
 # Loop variable: netconf_config  (set by the include_tasks loop in
-#                                 credentials.yml Phase B)
+#                                 tasks/main.yml Phase B)
 #
 # Existence is determined by NETCONF PORT, not description, because CatC
 # enforces one credential per port (duplicate port → task fails with
@@ -20,7 +20,7 @@
 # cisco.dnac.netconf_credential module mishandles this response; raw
 # ansible.builtin.uri + task polling is used instead.
 #
-# Play-scope vars required (set by credentials.yml Phase B):
+# Play-scope vars required (set by tasks/main.yml Phase B):
 #   netconf_port_map — {port_str: {id, description}}
 #   _catc_token      — bearer token for Authorization header
 #   catc_host / catc_port / catc_verify / catc_debug

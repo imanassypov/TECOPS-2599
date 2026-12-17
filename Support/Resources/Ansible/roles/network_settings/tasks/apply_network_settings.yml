@@ -4,7 +4,7 @@
 #
 # Applies v1 network settings for ONE site to Catalyst Center.
 # Loop variable: site_config  (set by the include_tasks loop in
-#                              network_settings.yml Step 7)
+#                              tasks/main.yml Step 7)
 #
 # Why raw URI instead of a cisco.catalystcenter module?
 # -------------------------------------------------------
@@ -20,7 +20,7 @@
 # (with network_aaa absent from the payload) succeeds without error.
 #
 # Credentials are NOT declared here — they are inherited from the play-level
-# module_defaults block in network_settings.yml.  site_config is the loop
+# module_defaults block in playbooks/02_network_settings.yml.  site_config is the loop
 # variable supplied by the include_tasks loop in Step 7.
 #
 # Variables read from parent scope:

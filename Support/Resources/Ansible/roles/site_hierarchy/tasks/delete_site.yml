@@ -4,7 +4,8 @@
 #
 # Processes ONE entry from site_configs_list (reversed, deepest first).
 # Loop variable: site_config  (set by the include_tasks loop in
-#                              site_hierarchy.yml Phase C)
+#                              tasks/main.yml Phase C, and by
+#                              roles/catc_cleanup for playbooks/11_reset.yml)
 #
 # Credentials are inherited from the play-level module_defaults block.
 # Sites absent from site_id_map (not found in Phase A) are silently skipped
