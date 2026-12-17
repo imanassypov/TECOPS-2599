@@ -59,7 +59,7 @@
   #   { 'TEMPLATE-NAME': { 'rootId': '<uuid>', 'versionId': '<uuid>' }, ... }
   # versionId = the versionsInfo entry with the highest versionTime (latest committed).
   # versionsInfo is returned in random order by CatC — sorting is required.
-  set_fact:
+  ansible.builtin.set_fact:
     _template_version_map: >-
       {%- set ns = namespace(result={}) -%}
       {%- for tpl in (_template_list_result.json | default([])) -%}
@@ -71,7 +71,7 @@
       {{ ns.result }}
 
 - name: "[{{ deploy_entry.template_name }}] Assert composite template found"
-  assert:
+  ansible.builtin.assert:
     that: deploy_entry.template_name in _template_version_map
     fail_msg: >-
       Template '{{ deploy_entry.template_name }}' not found in project
@@ -79,14 +79,14 @@
       Templates available: {{ _template_version_map.keys() | list | join(', ') }}.
 
 - name: "[{{ deploy_entry.template_name }}] Extract composite template root and version IDs"
-  set_fact:
+  ansible.builtin.set_fact:
     _composite_raw_id:        "{{ _template_version_map[deploy_entry.template_name].rootId }}"
     _composite_template_id:   "{{ _template_version_map[deploy_entry.template_name].versionId }}"
     _composite_main_id:       "{{ _template_version_map[deploy_entry.template_name].rootId }}"
 
 - name: "[{{ deploy_entry.template_name }}] --DEBUG-- Composite template version/root IDs"
   when: DEBUG
-  debug:
+  ansible.builtin.debug:
     msg:
       - "Composite root ID    : {{ _composite_raw_id }}"
       - "Composite templateId : {{ _composite_template_id }} (latest version by versionTime, used in deploy)"
@@ -110,11 +110,11 @@
   register: _template_detail_result
 
 - name: "[{{ deploy_entry.template_name }}] Extract member templates list"
-  set_fact:
+  ansible.builtin.set_fact:
     _member_templates: "{{ _template_detail_result.json.containingTemplates | default([]) }}"
 
 - name: "[{{ deploy_entry.template_name }}] Assert member templates are defined"
-  assert:
+  ansible.builtin.assert:
     that: _member_templates | length > 0
     fail_msg: >-
       Composite template '{{ deploy_entry.template_name }}' has no
@@ -123,7 +123,7 @@
 
 - name: "[{{ deploy_entry.template_name }}] --DEBUG-- Composite template IDs and members"
   when: DEBUG
-  debug:
+  ansible.builtin.debug:
     msg:
       - "Composite templateId    : {{ _composite_template_id }} (version)"
       - "Composite mainTemplateId: {{ _composite_main_id }} (root)"
@@ -147,7 +147,7 @@
   register: _device_results
 
 - name: "[{{ deploy_entry.template_name }}] Build IP → { uuid, hostname } map"
-  set_fact:
+  ansible.builtin.set_fact:
     _device_uuid_map: >-
       {%- set ns = namespace(result={}) -%}
       {%- for r in _device_results.results -%}
@@ -165,11 +165,11 @@
 
 - name: "[{{ deploy_entry.template_name }}] --DEBUG-- Device UUID map"
   when: DEBUG
-  debug:
+  ansible.builtin.debug:
     var: _device_uuid_map
 
 - name: "[{{ deploy_entry.template_name }}] Validate all target IPs resolved to device UUIDs"
-  assert:
+  ansible.builtin.assert:
     that: item in _device_uuid_map
     fail_msg: >-
       Device with management IP '{{ item }}' was not found in Catalyst Center.
@@ -200,7 +200,7 @@
 #
 # Note: Only MANAGED_DEVICE_UUID is sent in resourceParams.
 - name: "[{{ deploy_entry.template_name }}] Build top-level targetInfo"
-  set_fact:
+  ansible.builtin.set_fact:
     _target_info: >-
       {%- set tns = namespace(targets=[]) -%}
       {%- for ip in deploy_entry.template_target -%}
@@ -221,7 +221,7 @@
 
 - name: "[{{ deploy_entry.template_name }}] --DEBUG-- targetInfo"
   when: DEBUG
-  debug:
+  ansible.builtin.debug:
     var: _target_info
 
 # ── Step D2: Build memberTemplateDeploymentInfo ─────────────────────────────
@@ -238,7 +238,7 @@
 #     "FABRIC-VRF.j2": {}
 #
 - name: "[{{ deploy_entry.template_name }}] Build memberTemplateDeploymentInfo"
-  set_fact:
+  ansible.builtin.set_fact:
     _member_deployment_info: >-
       {%- set ns = namespace(result=[]) -%}
       {%- for member in _member_templates -%}
@@ -275,14 +275,14 @@
 
 - name: "[{{ deploy_entry.template_name }}] --DEBUG-- memberTemplateDeploymentInfo"
   when: DEBUG
-  debug:
+  ansible.builtin.debug:
     var: _member_deployment_info
 
 - name: "[{{ deploy_entry.template_name }}] --DEBUG-- Full deploy payload (first device)"
   when: DEBUG and (_device_uuid_map | dict2items | length > 0)
   vars:
     _first_dev: "{{ (_device_uuid_map | dict2items | first).value }}"
-  debug:
+  ansible.builtin.debug:
     msg: "{{ {
       'templateId': _composite_template_id,
       'mainTemplateId': _composite_main_id,
@@ -366,13 +366,13 @@
 
 - name: "[{{ deploy_entry.template_name }}] --DEBUG-- Raw deploy module responses"
   when: DEBUG
-  debug:
+  ansible.builtin.debug:
     var: _deploy_results
 
 - name: "[{{ deploy_entry.template_name }}] Extract async task IDs from deploy responses"
   # The v2 deploy API returns { "response": { "taskId": "...", "url": "..." } }.
   # With ansible.builtin.uri the response is under .json (not .dnac_response).
-  set_fact:
+  ansible.builtin.set_fact:
     _deploy_task_ids: >-
       {%- set ns = namespace(ids=[]) -%}
       {%- for r in (_deploy_results.results | default([])) -%}
@@ -385,7 +385,7 @@
 
 - name: "[{{ deploy_entry.template_name }}] --DEBUG-- Deploy task IDs per device"
   when: DEBUG
-  debug:
+  ansible.builtin.debug:
     var: _deploy_task_ids
 
 # ── Step F: Poll async task status per device ────────────────────────────────
@@ -416,7 +416,7 @@
 
 - name: "[{{ deploy_entry.template_name }}] --DEBUG-- Task poll responses (progress/isError/endTime)"
   when: DEBUG
-  debug:
+  ansible.builtin.debug:
     msg: >-
       {%- set member_names = _member_templates | map(attribute='name') | list | join(', ') -%}
       {%- set ns = namespace(out=[]) -%}
@@ -449,7 +449,7 @@
   # NOTE: CatC returns deploymentId only for the parent composite template, not for each member template.  
   # The member templates' deployment status must be inferred from the overall task success/failure and the presence of the 
   # member template names in the task progress logs.
-  set_fact:
+  ansible.builtin.set_fact:
     _deployment_status_ids: >-
       {%- set ns = namespace(result=[]) -%}
       {%- for r in (_task_poll_results.results | default([])) -%}
@@ -467,7 +467,7 @@
       {{ ns.result }}
 
 - name: "[{{ deploy_entry.template_name }}] Template Deployment IDs and push results"
-  debug:
+  ansible.builtin.debug:
     msg: >-
       {%- set ns = namespace(out=[]) -%}
       {%- for d in (_deployment_status_ids | default([])) -%}
@@ -483,7 +483,7 @@
 
 # ── Step G: Summary and error propagation ───────────────────────────────────
 - name: "[{{ deploy_entry.template_name }}] Deployment summary - build table"
-  set_fact:
+  ansible.builtin.set_fact:
     _summary_lines: >-
       {%- set SEP  = '─' -%}
       {%- set rows = [] -%}
@@ -513,6 +513,6 @@
       {{ ns.lines }}
 
 - name: "[{{ deploy_entry.template_name }}] Deployment summary"
-  debug:
+  ansible.builtin.debug:
     msg: "{{ _summary_lines }}"
 

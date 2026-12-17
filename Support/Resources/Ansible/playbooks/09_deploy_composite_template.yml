@@ -1,0 +1,34 @@
+# ============================================================================
+# Authors
+# ============================================================================
+# | Name            | Role                              | Contact              |
+# |-----------------|-----------------------------------|----------------------|
+# | Igor Manassypov | Systems Engineer                  | imanassy@cisco.com   |
+# Copyright © 2024-2026 Cisco Systems, Inc. All rights reserved.
+# ============================================================================
+
+---
+- name: Deploy Composite Templates to Managed Devices from settings.json
+  hosts: catalyst_center
+  gather_facts: false
+  vars:
+    DEBUG: "{{ lookup('env', 'DEBUG') | default(false) | bool }}"
+
+  # NOTE: The deploy step uses ansible.builtin.uri (direct REST API call)
+  # instead of cisco.dnac.configuration_template_deploy_v2 because the module
+  # cannot send 'copyingConfig: true' — a field required for CatC to actually
+  # push config to devices.  The module_defaults below are retained for any
+  # future tasks that may use cisco.dnac modules (e.g., for querying).
+  module_defaults:
+    cisco.dnac.configuration_template_deploy_v2:
+      dnac_host: "{{ dnac_host }}"
+      dnac_username: "{{ dnac_username }}"
+      dnac_password: "{{ dnac_password }}"
+      dnac_verify: "{{ dnac_verify }}"
+      dnac_port: "{{ dnac_port }}"
+      dnac_version: "{{ dnac_version }}"
+      dnac_debug: "{{ dnac_debug }}"
+
+  roles:
+    - role: catc_common
+    - role: composite_deployment
