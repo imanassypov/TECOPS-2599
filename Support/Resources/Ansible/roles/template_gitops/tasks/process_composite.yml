@@ -12,21 +12,21 @@
 # Processes composite template definition files
 
 - name: Load composite definition from {{ composite_file.name }}
-  set_fact:
+  ansible.builtin.set_fact:
     composite_def: "{{ composite_file.content | from_yaml }}"
 
 - name: Extract composite metadata
-  set_fact:
+  ansible.builtin.set_fact:
     composite_name: "{{ composite_def.composite_name | default((composite_file.name | regex_replace('\\.yml$', '.j2'))) }}"
     composite_template_names: "{{ composite_def.templates | map(attribute='name') | list }}"
 
 - name: Build containing templates list
-  set_fact:
+  ansible.builtin.set_fact:
     containing_templates_list: "{{ containing_templates_list | default([]) + [{'name': item, 'composite': false, 'project_name': projectName, 'description': 'description','language': 'JINJA', 'device_types': default_device_types,'software_type': default_software_type, 'software_variant': default_software_variant, 'templateParams': [], 'tags': []}] }}"
   with_items: "{{ composite_template_names }}"
 
 - name: Build composite workflow configuration for {{ composite_name }}
-  set_fact:
+  ansible.builtin.set_fact:
     composite_workflow_configs: "{{ composite_workflow_configs | default([]) + [composite_config] }}"
   vars:
     composite_config:
@@ -48,5 +48,5 @@
         tags: []
 
 - name: Reset containing templates list
-  set_fact:
+  ansible.builtin.set_fact:
     containing_templates_list: []

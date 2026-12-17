@@ -12,18 +12,18 @@
 # Processes individual template files and builds workflow manager configuration
 
 - name: Extract template metadata for {{ template_file.name }}
-  set_fact:
+  ansible.builtin.set_fact:
     template_name: "{{ template_file.name }}"
     template_content_raw: "{{ template_file.content | replace('{{ TEMPLATE_PROJECT_NAME }}', projectName) }}"
     commit_message: "{{ template_file.commit_message }}"
     diff_content_raw: "{{ template_file.diff_content | regex_replace('([^\\n]+)', '{## \\1 ##}') + '\\n' if (include_diff_header and template_file.diff_content) else '' }}"
 
 - name: Assemble final template content for {{ template_name }}
-  set_fact:
+  ansible.builtin.set_fact:
     template_content: "{{ diff_content_raw }}{{ template_content_raw }}"
 
 - name: Build template workflow configuration for {{ template_name }}
-  set_fact:
+  ansible.builtin.set_fact:
     template_workflow_configs: "{{ template_workflow_configs | default([]) + [template_config] }}"
   vars:
     template_config:
