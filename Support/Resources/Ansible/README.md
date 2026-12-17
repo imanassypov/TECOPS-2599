@@ -34,13 +34,16 @@ What the script does:
 | Step | Action |
 |------|--------|
 | 0 | Checks that system `python3` is the distro default (3.8 on 20.04, 3.10 on 22.04, 3.12 on 24.04). It repairs the link only if the base image repointed it, for example to 3.9 |
+| 0a | Checks Cisco Workflows Remote prerequisites (Linux x86_64, Docker Engine and Compose, staged package and `remotePackage.zip`) before the long install starts. Skipped if this pod already has a Remote |
 | 1 | Updates `apt` package lists |
+| 1a | Installs Nginx and serves IOS-XE `.bin` files for Catalyst Center SWIM |
 | 2 | Builds Python 3.10 from source if `python3.10` is missing. It is called as `python3.10`; no `python` or `python3` alternative is registered |
 | 3 | Creates an isolated virtual environment at `~/tecops-venv`, appends activation to `~/.bashrc`, and restricts `pip` to the venv |
 | 4 | Installs `ansible>=9.0,<10` (ansible-core 2.16) into the venv |
 | 5 | Installs Python SDKs: `catalystcentersdk`, `dnacentersdk`, `github-clone` |
 | 6 | Installs Ansible Galaxy collections: `cisco.catalystcenter`, `cisco.dnac`, `ansible.utils`, `community.general`, `cisco.ios`, `cisco.nxos` |
 | 7 | Checks for `~/.vault_pass` and enforces `600` permissions |
+| 7a | Registers this pod as a Cisco Workflows Automation Remote and starts it with Docker Compose |
 | 8 | Prints a verification summary of all installed components, and fails the run if system `python3` is no longer the distro default or cannot import `apt_pkg`/`netifaces` |
 
 > [!WARNING]
@@ -53,6 +56,75 @@ source ~/tecops-venv/bin/activate
 ```
 
 > New shell sessions activate the venv automatically via `~/.bashrc`.
+
+#### Connect a dCloud pod to Cisco Workflows
+
+The Script Server (`198.18.134.28`) also hosts the Cisco Automation Remote.
+`install-ansible.sh` registers it by default, so each student connects the pod
+to their own Workflows dashboard as part of bootstrap. Docker Engine and the
+Compose plugin must already be on the pod.
+
+1. Stage the official `cisco-automation-remote-1.4.1-linux-amd64.tar.gz` in
+   `Support/Resources/Cisco Workflows/0.0-Workflows-Remote-Bootstrap/`. Every
+   `.tar.gz` and `.zip` in that folder is git-ignored, so provision it
+   separately on the Script Server.
+2. In your own Workflows dashboard, create a Remote under **Automation > Targets
+   > Remote Targets**, then select **Connect > Generate Package**. Save that
+   fresh `remotePackage.zip` in the same folder. Do not reuse a package from
+   another pod.
+3. From this directory on the Script Server, run the installer with no
+   arguments:
+
+   ```bash
+   chmod 600 "../Cisco Workflows/0.0-Workflows-Remote-Bootstrap/remotePackage.zip"
+   ./install-ansible.sh
+   ```
+
+4. Confirm the Remote is **Connected** in your dashboard (allow up to 10 minutes),
+   then delete `remotePackage.zip`. If it does not connect, confirm outbound
+   TCP `5671` to your tenant's regional endpoint.
+
+Arguments are needed only to override the defaults:
+
+| Option | Purpose |
+|--------|---------|
+| `--remote-package <zip>` | Use a `remotePackage.zip` from another location |
+| `--remote-archive <tar.gz>` | Use the 1.4.1 Compose package from another location |
+| `--skip-workflows-remote` | Install Ansible only, without registering a Remote |
+
+The installer checks the prerequisites before the long install starts, and
+stops if a file is missing or Docker is not running. If the pod already has a
+Remote (`/opt/tecops-workflows-remote` exists), it skips registration, so
+re-running the installer never replaces a registration. It also skips a
+registration that failed partway, so check the dashboard rather than relying on
+a clean re-run.
+
+The installer verifies the staged archive against the pinned SHA-256 digest,
+then uses Cisco's registration tool and starts Compose. Registration state is
+root-only under `/opt/tecops-workflows-remote`. If setup fails or the pod needs to
+change tenants, inspect the deployment and follow
+[Cisco's Docker Compose Remote recovery instructions](https://documentation.meraki.com/Platform_Management/Workflows/Targets/Automation_Remote/Remote_Setup_and_Deployment#Deploy_a_Docker_Compose_Remote)
+or reset the pod. To reuse a pod after deregistering, have the pod administrator
+move the old deployment directory out of the way before registering with a new
+package. This command never overwrites an existing deployment. Build the
+reusable dCloud image **without** an active registration.
+
+Registration connects the Remote only. A workflow that runs Ansible still
+needs a Unix/Linux Endpoint for `198.18.134.28` bound to this Remote and a
+separately provisioned SSH runner account.
+
+#### Stage IOS-XE images for SWIM
+
+Upload an authorized IOS-XE image to your home directory on the Script Server using SFTP, then publish it from the Script Server:
+
+```bash
+sudo install -m 0644 "$HOME/example-image.bin" /var/www/iosxe-images/example-image.bin
+curl -I http://127.0.0.1/iosxe-images/example-image.bin
+```
+
+Use `http://<script-server-ip>/iosxe-images/example-image.bin` as the Catalyst Center SWIM import URL. Use a basename starting with a letter or digit and containing only letters, digits, dots, underscores or hyphens, with a lowercase `.bin` extension. Verify the image against Cisco's published checksum before importing it.
+
+The endpoint uses **unencrypted HTTP on the isolated dCloud lab network only**. Nginx permits download requests from Catalyst Center (`198.18.129.100`) and localhost; it does not list directories or accept HTTP uploads. If the controller's source IP differs in your pod, update the Nginx `allow` rule before using SWIM. The installer does not change firewall rules or copy any firmware images.
 
 ### 3. Create the Vault Password File
 
@@ -509,9 +581,11 @@ Jinja2 template files (`.j2`) and composite definitions (`.yml`) stored in a sub
 
 | Parameter | Value |
 |-----------|-------|
-| `git_repo` | `https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN.git` |
+| `git_repo` | `https://github.com/imanassypov/TECOPS-2599.git` |
 | `git_branch` | `main` (configurable via `inventory.yml`) |
-| `git_repo_subfolder` | `BGP EVPN` |
+| `git_repo_subfolder` | `Projects/BGP_EVPN/DayNTemplates` |
+
+> **Cisco Live London 2027 only:** playbook 6.0 points at the TECOPS-2599 development fork for this edition. Previous editions used `https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN.git` with subfolder `BGP EVPN`.
 
 ---
 

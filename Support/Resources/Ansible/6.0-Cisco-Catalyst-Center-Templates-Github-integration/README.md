@@ -50,7 +50,9 @@ This playbook implements a **general-purpose GitOps workflow** for Cisco Catalys
 Point the playbook at any GitHub repository subfolder containing `.j2` files and it will fetch the content, enrich each template with Git commit metadata, determine the correct processing order, and sync everything to CatC. No code changes are needed to switch between different template collections.
 
 > **About the BGP EVPN example used throughout this document:**  
-> The working example in this playbook is the [CatalystCenter-BGP-EVPN-VXLAN](https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN) template collection. It is used here because it exercises the full range of playbook capabilities — particularly **composite (nested) templates** where one top-level template wraps an ordered set of member templates, and **cross-template Jinja2 includes** where configuration templates pull in shared data-definition and macro-library files at render time. A simpler flat template collection (just `.j2` files, no `.yml` composite definitions) works identically with zero additional configuration.
+> The working example in this playbook is the BGP EVPN template collection in [Projects/BGP_EVPN/DayNTemplates](../../../../Projects/BGP_EVPN/DayNTemplates/) of the [TECOPS-2599 development fork](https://github.com/imanassypov/TECOPS-2599). It is used here because it exercises the full range of playbook capabilities — particularly **composite (nested) templates** where one top-level template wraps an ordered set of member templates, and **cross-template Jinja2 includes** where configuration templates pull in shared data-definition and macro-library files at render time. A simpler flat template collection (just `.j2` files, no `.yml` composite definitions) works identically with zero additional configuration.
+>
+> **Cisco Live London 2027 only:** `inventory.yml` points at this fork (`git_repo_subfolder: "Projects/BGP_EVPN/DayNTemplates"`). Previous editions used the [CatalystCenter-BGP-EVPN-VXLAN](https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN) repository with subfolder `BGP EVPN`.
 
 ### What It Does
 
@@ -177,7 +179,7 @@ These variables authenticate to the CatC REST API via the `cisco.dnac` collectio
 |---|---|---|
 | `git_repo` | `https://github.com/org/repo.git` | Full GitHub repository URL |
 | `git_branch` | `main` | Branch to read templates from |
-| `git_repo_subfolder` | `BGP EVPN` | Subfolder within the repo to scan for `.j2` and `.yml` files. Leave blank to scan the entire repository root. |
+| `git_repo_subfolder` | `Projects/BGP_EVPN/DayNTemplates` | Subfolder within the repo to scan for `.j2` and `.yml` files. Leave blank to scan the entire repository root. |
 | `git_api_base_url` | `https://api.github.com` | Override for GitHub Enterprise instances |
 
 > **Note on `git_token`:** This variable is intentionally absent from `inventory.yml` and defined only in `vault.yml`. See the [Vault section](#vault--encrypted-credentials) below.
@@ -380,10 +382,10 @@ Before fetching any templates, the playbook validates that the repository and br
 **URL parsing:**
 
 ```
-git_repo: "https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN.git"
+git_repo: "https://github.com/imanassypov/TECOPS-2599.git"
                 │
                 ▼  regex_replace (strip https://github.com/ and .git)
-git_repo_slug = "imanassypov/CatalystCenter-BGP-EVPN-VXLAN"
+git_repo_slug = "imanassypov/TECOPS-2599"
 ```
 
 **Pre-flight API calls:**
@@ -409,9 +411,9 @@ GET https://api.github.com/repos/{git_repo_slug}/git/trees/{git_branch}?recursiv
 
     ← {
         "tree": [
-          {"type": "blob", "path": "BGP EVPN/DEFN-VRF.j2",          "sha": "..."},
-          {"type": "blob", "path": "BGP EVPN/FABRIC-VRF.j2",         "sha": "..."},
-          {"type": "blob", "path": "BGP EVPN/BGP-EVPN-BUILD.yml",    "sha": "..."},
+          {"type": "blob", "path": "Projects/BGP_EVPN/DayNTemplates/DEFN-VRF.j2",          "sha": "..."},
+          {"type": "blob", "path": "Projects/BGP_EVPN/DayNTemplates/FABRIC-VRF.j2",         "sha": "..."},
+          {"type": "blob", "path": "Projects/BGP_EVPN/DayNTemplates/BGP-EVPN-BUILD.yml",    "sha": "..."},
           ...
         ]
       }
@@ -420,17 +422,17 @@ GET https://api.github.com/repos/{git_repo_slug}/git/trees/{git_branch}?recursiv
 **File filtering (applied to `tree[]`):**
 
 ```
-git_repo_subfolder = "BGP EVPN"
-git_tree_prefix    = "BGP EVPN/"
+git_repo_subfolder = "Projects/BGP_EVPN/DayNTemplates"
+git_tree_prefix    = "Projects/BGP_EVPN/DayNTemplates/"
 
 All tree entries where:
   type == "blob"
-  AND path starts with "BGP EVPN/"
+  AND path starts with "Projects/BGP_EVPN/DayNTemplates/"
   AND path ends with ".j2"   → api_template_files[]   (20 files)
 
 All tree entries where:
   type == "blob"
-  AND path starts with "BGP EVPN/"
+  AND path starts with "Projects/BGP_EVPN/DayNTemplates/"
   AND path ends with ".yml"  → api_composite_files[]  (1 file)
 ```
 
@@ -468,7 +470,7 @@ GET https://api.github.com/repos/{slug}/commits/{sha}
     ← {
         "files": [
           {
-            "filename": "BGP EVPN/FABRIC-CLIENT-PORTS.j2",
+            "filename": "Projects/BGP_EVPN/DayNTemplates/FABRIC-CLIENT-PORTS.j2",
             "patch": "@@ -0,0 +1,42 @@\n+{# Client port configuration ... #}"
           }
         ]
@@ -487,14 +489,14 @@ GET https://raw.githubusercontent.com/{slug}/{branch}/{path}
 ```yaml
 # enriched_template_files[] — one entry per .j2 file
 - name: "FABRIC-VRF.j2"
-  path: "BGP EVPN/FABRIC-VRF.j2"
+  path: "Projects/BGP_EVPN/DayNTemplates/FABRIC-VRF.j2"
   content: "{% include \"{{ TEMPLATE_PROJECT_NAME }}/DEFN-VRF.j2\" %}\n..."
   commit_message: "2026-03-15T14:22:10Z | Add FABRIC-CLIENT-PORTS template [Igor Manassypov]"
   diff_content: "@@ -10,5 +10,6 @@..."   # empty string if include_diff_header: false
 
 # enriched_composite_files[] — one entry per .yml file
 - name: "BGP-EVPN-BUILD.yml"
-  path: "BGP EVPN/BGP-EVPN-BUILD.yml"
+  path: "Projects/BGP_EVPN/DayNTemplates/BGP-EVPN-BUILD.yml"
   content: "templates:\n  - name: \"FABRIC-VRF.j2\"\n  ..."
 ```
 
@@ -629,7 +631,7 @@ Called once per template in the `sorted_template_files` loop. Receives the `temp
 
 ```yaml
 name: "FABRIC-VRF.j2"
-path: "BGP EVPN/FABRIC-VRF.j2"
+path: "Projects/BGP_EVPN/DayNTemplates/FABRIC-VRF.j2"
 content: "{% include \"{{ TEMPLATE_PROJECT_NAME }}/DEFN-VRF.j2\" %}\n..."
 commit_message: "2026-03-15T14:22:10Z | Add FABRIC-CLIENT-PORTS template [Igor Manassypov]"
 diff_content: ""   # empty when include_diff_header: false
@@ -694,7 +696,7 @@ Called once per composite definition file. Receives the `composite_file` loop va
 
 ```yaml
 name: "BGP-EVPN-BUILD.yml"
-path: "BGP EVPN/BGP-EVPN-BUILD.yml"
+path: "Projects/BGP_EVPN/DayNTemplates/BGP-EVPN-BUILD.yml"
 content: |
   templates:
     - name: "FABRIC-VRF.j2"
@@ -798,9 +800,9 @@ Response (abbreviated):
 {
   "sha": "abc123...",
   "tree": [
-    {"path": "BGP EVPN/DEFN-VRF.j2",         "type": "blob", "sha": "..."},
-    {"path": "BGP EVPN/FABRIC-VRF.j2",        "type": "blob", "sha": "..."},
-    {"path": "BGP EVPN/BGP-EVPN-BUILD.yml",   "type": "blob", "sha": "..."}
+    {"path": "Projects/BGP_EVPN/DayNTemplates/DEFN-VRF.j2",         "type": "blob", "sha": "..."},
+    {"path": "Projects/BGP_EVPN/DayNTemplates/FABRIC-VRF.j2",        "type": "blob", "sha": "..."},
+    {"path": "Projects/BGP_EVPN/DayNTemplates/BGP-EVPN-BUILD.yml",   "type": "blob", "sha": "..."}
   ],
   "truncated": false
 }

@@ -1,6 +1,6 @@
 # Cisco Modeling Labs (CML) Resources
 
-CML topology files, startup configurations, and utility scripts for project **TECOPS-2599 — Cisco Live 2026**.
+CML topology files, startup configurations, and utility scripts for project **TECOPS-2599 — Cisco Live London 2027**.
 
 ---
 
@@ -39,8 +39,11 @@ CML/
 │   ├── fw.cfg
 │   ├── dhcp.cfg
 │   └── dmz01_startup.cfg
-└── Scripts/
-    └── cml_normalize.py                # Normalizes topology files for CML < 2.9.1
+├── Scripts/
+│   └── cml_normalize.py                # Normalizes topology files for CML < 2.9.1
+└── cml-mcp/
+    ├── README.md                       # Connect GitHub Copilot CLI to the CML MCP server
+    └── mcp.json                        # Your personal MCP client file (git-ignored, not committed)
 ```
 
 ---
@@ -138,6 +141,7 @@ The normalized file is written to the same directory as the input file with a `_
 
 - [Cisco CML Documentation](https://developer.cisco.com/docs/modeling-labs/)
 - [CML REST API Reference](https://developer.cisco.com/docs/modeling-labs/#!rest-api-reference)
+- [CML MCP Server Usage](https://developer.cisco.com/docs/modeling-labs/mcp-server-usage/) — lab setup in [cml-mcp/README.md](cml-mcp/README.md)
 - [Cisco DevNet — Modeling Labs](https://developer.cisco.com/modeling-labs/)
 
 ---

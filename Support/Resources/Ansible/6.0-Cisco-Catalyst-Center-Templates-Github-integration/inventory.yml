@@ -28,14 +28,19 @@ all:
 
 
       # Git Repository Configuration
-      git_repo: "https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN.git"
+      # NOTE (Cisco Live London 2027 only): git_repo and git_repo_subfolder point at the
+      # TECOPS-2599 development fork so the techtorial syncs the BGP EVPN templates that
+      # live in this repository. Previous editions used
+      # https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN.git with
+      # git_repo_subfolder "BGP EVPN".
+      git_repo: "https://github.com/imanassypov/TECOPS-2599.git"
       git_branch: "main"
       #git_branch: "fix/dict-of-dict-refactor"  # optional, defaults to main
       #git_token: "{{ vault_git_token }}"  # optional, for private repos or to raise API rate limits; when omitted, runs unauthenticated (suitable for public repositories)
       # Subfolder within the repository that contains the templates to sync.
       # Equivalent to the folder that git_local_dest previously pointed at.
       # Leave unset (or set to "") to scan the entire repository root.
-      git_repo_subfolder: "BGP EVPN"
+      git_repo_subfolder: "Projects/BGP_EVPN/DayNTemplates"
       # git_api_base_url: "https://api.github.com"  # override for GitHub Enterprise
       # git_token is optional - define in vault.yml for private repos or to raise API rate limits
       # When omitted, the playbook runs unauthenticated (suitable for public repositories)

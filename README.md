@@ -24,7 +24,7 @@ Complexity leads to inaccuracy which leads to failures. Error-prone processes an
 
 ## Overview
 
-This repository contains the complete network orchestration suite for project **TECOPS-2599**, presented at **Cisco Live 2026**. It delivers a fully automated, GitOps-driven lifecycle for Cisco Catalyst Center — from initial site commissioning through Day-N template deployment — across three parallel tooling paths: Cisco Workflows, Ansible, and Python.
+This repository contains the complete network orchestration suite for project **TECOPS-2599**, presented at **Cisco Live London 2027**. It delivers a fully automated, GitOps-driven lifecycle for Cisco Catalyst Center — from initial site commissioning through Day-N template deployment — across three parallel tooling paths: Cisco Workflows, Ansible, and Python.
 
 <p align="center">
   <img src="Support/Resources/images/devops_periodic_table.png" alt="TECOPS-2599 DevOps Periodic Table" width="85%">
@@ -351,6 +351,8 @@ The CML lab provides:
 - A topology normalization script for backward compatibility
 
 **Import and start the lab:** See [Support/Resources/CML/README.md](Support/Resources/CML/README.md) for full import and startup instructions.
+
+For dCloud device management addresses and credentials, see [Support/Labs/DCLOUD.md](Support/Labs/DCLOUD.md#access-and-credentials).
 
 **Recommended execution sequence for lab use:**
 

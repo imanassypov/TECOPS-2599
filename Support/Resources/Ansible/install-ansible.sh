@@ -8,8 +8,135 @@
 #
 #  All Python packages are installed inside an isolated virtual environment
 #  at ~/tecops-venv to avoid conflicts with system Python packages.
+#  Also registers this pod as a Cisco Workflows Automation Remote, using the
+#  package and remotePackage.zip staged in
+#  Support/Resources/Cisco Workflows/0.0-Workflows-Remote-Bootstrap/.
+#  Run with --help to override those paths or skip registration.
 # =============================================================================
 set -e
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+REMOTE_BOOTSTRAP_DIR="$(dirname -- "$SCRIPT_DIR")/Cisco Workflows/0.0-Workflows-Remote-Bootstrap"
+REMOTE_ARCHIVE="$REMOTE_BOOTSTRAP_DIR/cisco-automation-remote-1.4.1-linux-amd64.tar.gz"
+REMOTE_PACKAGE="$REMOTE_BOOTSTRAP_DIR/remotePackage.zip"
+REMOTE_STATE=/opt/tecops-workflows-remote
+REGISTER_REMOTE=1
+
+usage() {
+    cat <<USAGE
+Usage: $0 [options]
+
+With no options, installs the Ansible environment and registers this pod as a
+Cisco Workflows Automation Remote using the files staged in:
+  $REMOTE_BOOTSTRAP_DIR
+
+Options:
+  --remote-package <zip>      Use this remotePackage.zip instead of the default
+  --remote-archive <tar.gz>   Use this copy of the pinned 1.4.1 Compose package
+  --skip-workflows-remote     Install Ansible only; do not register a Remote
+  -h, --help                  Show this help
+USAGE
+}
+
+while (( $# > 0 )); do
+    case "$1" in
+        --remote-package|--remote-archive)
+            if (( $# < 2 )); then
+                usage >&2
+                exit 2
+            fi
+            if [[ "$1" == --remote-package ]]; then REMOTE_PACKAGE=$2; else REMOTE_ARCHIVE=$2; fi
+            shift 2
+            ;;
+        --skip-workflows-remote)
+            REGISTER_REMOTE=0
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+# Fails fast, before the long install, when registration cannot succeed.
+# Sets REGISTER_REMOTE=0 when this pod already has a Remote deployment.
+workflows_remote_preflight() {
+    if [ -e "$REMOTE_STATE" ]; then
+        echo "  $REMOTE_STATE already exists — this pod already has a Remote; skipping registration."
+        echo "  Check it with: sudo docker compose --project-directory $REMOTE_STATE/xdr-automate-remote ps"
+        REGISTER_REMOTE=0
+        return 0
+    fi
+    if [[ "$(uname -s):$(uname -m)" != Linux:x86_64 ]]; then
+        echo "  ERROR: The Cisco Workflows Remote package requires Linux x86_64." >&2
+        return 1
+    fi
+    local f
+    for f in "$REMOTE_ARCHIVE" "$REMOTE_PACKAGE"; do
+        if [[ ! -f "$f" || ! -r "$f" ]]; then
+            echo "  ERROR: Missing or unreadable: $f" >&2
+            echo "         Stage it there, pass an override (see --help), or use --skip-workflows-remote." >&2
+            return 1
+        fi
+    done
+    REMOTE_ARCHIVE=$(realpath -e -- "$REMOTE_ARCHIVE")
+    REMOTE_PACKAGE=$(realpath -e -- "$REMOTE_PACKAGE")
+    if [[ "$REMOTE_PACKAGE" != *.zip ]]; then
+        echo "  ERROR: The Remote registration package must be a .zip file: $REMOTE_PACKAGE" >&2
+        return 1
+    fi
+    if ! sudo docker info >/dev/null || ! sudo docker compose version >/dev/null; then
+        echo "  ERROR: The pod must have a running Docker Engine and the Compose plugin." >&2
+        return 1
+    fi
+    echo "  Package:  $REMOTE_ARCHIVE"
+    echo "  Register: $REMOTE_PACKAGE"
+}
+
+register_workflows_remote() {
+    # Prompt for the sudo password on the terminal before stdin is redirected
+    # to the root bootstrap below.
+    sudo -v
+    sudo bash -s -- "$REMOTE_ARCHIVE" "$REMOTE_PACKAGE" "$REMOTE_STATE" <<'REMOTE_BOOTSTRAP'
+set -e
+umask 077
+
+state=$3
+if ! mkdir -m 0700 -- "$state"; then
+    echo "  ERROR: Cannot create $state. This installer never replaces an existing Remote." >&2
+    exit 1
+fi
+trap 'rm -f -- "$state/appliance.tar.gz" "$state/remotePackage.zip"' EXIT
+
+install -m 0600 -- "$1" "$state/appliance.tar.gz"
+digest=$(sha256sum < "$state/appliance.tar.gz")
+if [[ "${digest%% *}" != aecffb9f86f0e505385556ebc107f14b7b15d7a630a80250cf1635ea678eab07 ]]; then
+    echo "  ERROR: The Cisco Workflows Remote archive does not match the pinned 1.4.1 package." >&2
+    exit 1
+fi
+tar --extract --gzip --no-same-owner --no-same-permissions \
+    --file "$state/appliance.tar.gz" --directory "$state"
+rm -- "$state/appliance.tar.gz"
+
+install -m 0600 -- "$2" "$state/remotePackage.zip"
+cd -- "$state/xdr-automate-remote"
+if ! ./register-remote --input-file "$state/remotePackage.zip" --yes; then
+    echo "  ERROR: Cisco Workflows registration failed. Inspect $state before retrying." >&2
+    exit 1
+fi
+rm -- "$state/remotePackage.zip"
+if ! docker compose up -d; then
+    echo "  ERROR: Registration ran, but Compose failed to start. Inspect the deployment before retrying." >&2
+    exit 1
+fi
+docker compose ps
+REMOTE_BOOTSTRAP
+}
 
 VENV_DIR="$HOME/tecops-venv"
 
@@ -83,12 +210,66 @@ else
     echo "  /usr/bin/python3 → $SYSTEM_PY (distro default restored)"
 fi
 
+# ── 0a. Workflows Remote preflight ───────────────────────────────────────────
+echo ""
+echo "[ 0a/9 ] Checking Cisco Workflows Remote prerequisites..."
+if [ "$REGISTER_REMOTE" = 1 ]; then
+    workflows_remote_preflight
+else
+    echo "  Skipped (--skip-workflows-remote)"
+fi
+
 # ── 1. System update ──────────────────────────────────────────────────────────
 echo ""
 echo "[ 1/9 ] Updating apt package lists..."
 # || true prevents set -e from aborting on pre-existing GPG/repo warnings
 # (e.g. expired Grafana/Jenkins keys common on shared lab jumpboxes)
 sudo apt-get update || true
+
+# ── 1a. SWIM firmware web server ─────────────────────────────────────────────
+echo ""
+echo "[ 1a/9 ] Setting up the IOS-XE image server..."
+sudo apt-get install -y --no-install-recommends nginx curl
+sudo mkdir -p -m 0755 /var/www/iosxe-images
+
+sudo tee /etc/nginx/conf.d/tecops-iosxe-images.conf >/dev/null <<'NGINX'
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location ~ ^/iosxe-images/[A-Za-z0-9][A-Za-z0-9._-]*\.bin$ {
+        allow 127.0.0.1;
+        allow 198.18.129.100;
+        deny all;
+        limit_except GET { deny all; }
+
+        root /var/www;
+        disable_symlinks on;
+        types { }
+        default_type application/octet-stream;
+    }
+
+    location / {
+        return 404;
+    }
+}
+NGINX
+
+# Disable the Ubuntu welcome site, but leave any other site links alone.
+if [ "$(readlink /etc/nginx/sites-enabled/default)" = /etc/nginx/sites-available/default ]; then
+    sudo rm -- /etc/nginx/sites-enabled/default
+fi
+sudo nginx -t
+sudo systemctl enable --now nginx
+sudo systemctl reload nginx
+
+# The directory itself must not be browsable, even from localhost.
+if [ "$(curl --silent --show-error --noproxy '*' --max-time 5 --output /dev/null \
+    --write-out '%{http_code}' http://127.0.0.1/iosxe-images/)" != 404 ]; then
+    echo "  ERROR: the IOS-XE image server did not return HTTP 404 for the directory URL." >&2
+    exit 1
+fi
+echo "  SWIM image URL: http://<script-server-ip>/iosxe-images/<filename>.bin"
 
 # ── 2. Python 3.10 ────────────────────────────────────────────────────────────
 echo ""
@@ -244,6 +425,17 @@ if [ ! -f "$HOME/.vault_pass" ]; then
 else
     chmod 600 "$HOME/.vault_pass"
     echo "  ~/.vault_pass exists — permissions set to 600."
+fi
+
+# ── 7a. Workflows Remote registration ────────────────────────────────────────
+echo ""
+echo "[ 7a/9 ] Registering this pod as a Cisco Workflows Automation Remote..."
+if [ "$REGISTER_REMOTE" = 1 ]; then
+    register_workflows_remote
+    echo "  Confirm the Remote shows Connected in Automation > Targets > Remote Targets"
+    echo "  (allow up to 10 minutes). If it does not, check outbound TCP 5671."
+else
+    echo "  Skipped"
 fi
 
 # ── 8. Verify ─────────────────────────────────────────────────────────────────
