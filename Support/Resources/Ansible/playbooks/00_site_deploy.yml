@@ -1,0 +1,32 @@
+---
+# Runs stages 01–09 in order against the Catalyst Center in inventory.yml.
+# Stage 10 (configuration backup) is separate: playbooks/10_backup_configs.yml.
+#
+# Run from Support/Resources/Ansible:
+#   ansible-playbook playbooks/00_site_deploy.yml
+- name: "01 - Create or update site hierarchy"
+  ansible.builtin.import_playbook: 01_site_hierarchy.yml
+
+- name: "02 - Apply network settings"
+  ansible.builtin.import_playbook: 02_network_settings.yml
+
+- name: "03 - Apply device credentials"
+  ansible.builtin.import_playbook: 03_credentials.yml
+
+- name: "04 - Discover devices"
+  ansible.builtin.import_playbook: 04_device_discovery.yml
+
+- name: "05 - Assign devices to site"
+  ansible.builtin.import_playbook: 05_assign_to_site.yml
+
+- name: "06 - Synchronise templates from GitHub"
+  ansible.builtin.import_playbook: 06_sync_templates.yml
+
+- name: "07 - Create switching network profile"
+  ansible.builtin.import_playbook: 07_network_profile.yml
+
+- name: "08 - Provision devices"
+  ansible.builtin.import_playbook: 08_provision_devices.yml
+
+- name: "09 - Deploy composite templates"
+  ansible.builtin.import_playbook: 09_deploy_composite_template.yml
