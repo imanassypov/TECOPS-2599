@@ -1,0 +1,29 @@
+# ============================================================================
+# Authors
+# ============================================================================
+# | Name            | Role                              | Contact              |
+# |-----------------|-----------------------------------|----------------------|
+# | Igor Manassypov | Systems Engineer                  | imanassy@cisco.com   |
+# Copyright © 2024-2026 Cisco Systems, Inc. All rights reserved.
+# ============================================================================
+
+---
+- name: Apply Network Settings from settings.json
+  hosts: catalyst_center
+  gather_facts: false
+
+  module_defaults:
+    # cisco.catalystcenter modules accept catalystcenter_* connection params
+    # via module_defaults.  YAML anchor (&catc_auth) injected into every module.
+    cisco.catalystcenter.sites_info: &catc_auth
+      catalystcenter_host:     "{{ catc_host }}"
+      catalystcenter_username: "{{ catc_username }}"
+      catalystcenter_password: "{{ catc_password }}"
+      catalystcenter_verify:   "{{ catc_verify }}"
+      catalystcenter_port:     "{{ catc_port }}"
+      catalystcenter_version:  "{{ catc_version }}"
+      catalystcenter_debug:    "{{ catc_debug }}"
+
+  roles:
+    - role: catc_common
+    - role: network_settings
