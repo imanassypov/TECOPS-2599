@@ -63,6 +63,9 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(len(ids), len(set(ids)), name)
             for uid in ids:
                 self.assertRegex(uid, ID_RE, name)
+                # The time part must not be later than a real ID made on 2026-12-18.
+                self.assertLess(int(uid[-35:-21], 36), int("030R3DLJ2C0PJ2", 36), uid)
+                self.assertTrue(uid[-35:-21].isupper() or uid[-35:-21].isdigit(), uid)
             found = set(re.findall(r"REPLACE_WITH_[A-Z_]+", text))
             expected = GITHUB_PLACEHOLDERS | (SERVER_PLACEHOLDERS if name == bw.DISPATCHER_FILE else set())
             self.assertEqual(found, expected, name)

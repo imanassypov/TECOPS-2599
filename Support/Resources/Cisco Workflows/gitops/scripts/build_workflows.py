@@ -61,11 +61,28 @@ _UPPER = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _ALNUM = _UPPER + "abcdefghijklmnopqrstuvwxyz"
 
 
+# A Cisco Workflows ID is 14 base-36 characters that grow with the creation time, then
+# 21 random letters and digits. The import refuses an ID whose time part lies in the
+# future, so these IDs use a fixed time one day before an account key created in a
+# tenant on 2026-12-18 (030R3DLJ2C0PJ2...), plus a small offset per object.
+_ID_TIME = int("030R3DLJ2C0PJ2", 36) - 8 * 86_400 * 10**9
+_ID_SPREAD = 8 * 10**12
+
+
+def _base36(number):
+    digits = ""
+    while number:
+        number, rest = divmod(number, 36)
+        digits = _UPPER[rest] + digits
+    return digits.rjust(14, "0")
+
+
 def make_id(key):
     """A 35-character object ID in the Cisco Workflows format, derived from key."""
     seed = hashlib.sha256(f"tecops-2599/gitops/{key}".encode()).digest()
     seed += hashlib.sha256(seed).digest()
-    return "03G" + "".join(_UPPER[b % 36] for b in seed[:11]) + "".join(_ALNUM[b % 62] for b in seed[11:32])
+    when = _ID_TIME + int.from_bytes(seed[:8], "big") % _ID_SPREAD
+    return _base36(when) + "".join(_ALNUM[b % 62] for b in seed[8:29])
 
 
 # --------------------------------------------------------------------------
