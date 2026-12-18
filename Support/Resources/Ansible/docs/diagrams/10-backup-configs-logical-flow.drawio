@@ -85,7 +85,7 @@
         <mxCell id="note-fail" value="No stop checks: a device that cannot be reached fails alone; the others are still saved." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
           <mxGeometry x="660" y="338" width="140" height="70" as="geometry" />
         </mxCell>
-        <mxCell id="note-prune" value="Prune runs at the end of the NX-OS play, so --limit iosxe skips it." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+        <mxCell id="note-prune" value="Prune runs at the end of the NX-OS play, so a --limit without NX-OS hosts skips it." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
           <mxGeometry x="660" y="720" width="140" height="60" as="geometry" />
         </mxCell>
         <mxCell id="e-start" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;" parent="1" edge="1" source="start" target="ts">

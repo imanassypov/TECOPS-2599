@@ -61,7 +61,7 @@
         <mxCell id="poll" value="&lt;b&gt;F · Poll the task(s)&lt;/b&gt;&lt;br&gt;POST and PUT tasks separately, until endTime or isError&lt;br&gt;every task_poll_delay s, at most task_poll_retries times&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;GET /dna/intent/api/v1/task/&amp;lt;taskId&amp;gt;&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-sites" vertex="1">
           <mxGeometry x="36" y="324" width="352" height="56" as="geometry" />
         </mxCell>
-        <mxCell id="summary" value="&lt;b&gt;G · Print the site summary&lt;/b&gt;&lt;br&gt;SUCCESS / FAILURE / SKIPPED, device counts, task IDs;&lt;br&gt;fail if a task reported isError" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="loop-sites" vertex="1">
+        <mxCell id="summary" value="&lt;b&gt;G · Print the site summary&lt;/b&gt;&lt;br&gt;SUCCESS / FAILURE / TIMEOUT / SKIPPED, counts, task IDs;&lt;br&gt;fail if a task reported isError or timed out" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="loop-sites" vertex="1">
           <mxGeometry x="36" y="396" width="352" height="44" as="geometry" />
         </mxCell>
         <mxCell id="children" value="&lt;b&gt;H · Fetch the child task results&lt;/b&gt;&lt;br&gt;one GET per child task ID in the task progress;&lt;br&gt;prints a status line per device&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;GET /dna/intent/api/v1/task/&amp;lt;childTaskId&amp;gt;&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-sites" vertex="1">
@@ -88,7 +88,7 @@
         <mxCell id="note-uri" value="Every Catalyst Center call&lt;br&gt;is ansible.builtin.uri&lt;br&gt;(direct REST), with the&lt;br&gt;token in X-Auth-Token." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
           <mxGeometry x="660" y="162.0" width="140" height="64" as="geometry" />
         </mxCell>
-        <mxCell id="note-poll" value="A poll timeout does not&lt;br&gt;stop the play&lt;br&gt;(ignore_errors); G prints&lt;br&gt;the last task status." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+        <mxCell id="note-poll" value="A poll timeout does not&lt;br&gt;stop the play here&lt;br&gt;(ignore_errors); G reports&lt;br&gt;TIMEOUT and stops." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
           <mxGeometry x="660" y="774.0" width="140" height="64" as="geometry" />
         </mxCell>
         <mxCell id="fail-settings" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;no settings.json or&lt;br&gt;empty project list" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
@@ -106,7 +106,7 @@
         <mxCell id="fail-task" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;no taskId returned" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
           <mxGeometry x="660" y="718.0" width="140" height="44" as="geometry" />
         </mxCell>
-        <mxCell id="fail-error" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;task failed: failureReason" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+        <mxCell id="fail-error" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;task failed or timed out" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
           <mxGeometry x="660" y="850.0" width="140" height="44" as="geometry" />
         </mxCell>
         <mxCell id="e-start" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="start" target="auth">

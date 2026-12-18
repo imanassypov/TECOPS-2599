@@ -40,7 +40,7 @@
         <mxCell id="check" value="&lt;b&gt;2 · Check the list is not empty&lt;/b&gt;&lt;br&gt;stop if no entry has a network_profile block" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=12;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-profile" vertex="1">
           <mxGeometry x="30" y="166" width="380" height="66" as="geometry" />
         </mxCell>
-        <mxCell id="apply" value="&lt;b&gt;3 · Create, update and assign&lt;/b&gt;&lt;br&gt;One idempotent call, state: merged;&lt;br&gt;resolves site and template names to UUIDs&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:11px&quot;&gt;cisco.dnac.network_profile_switching_workflow_manager&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=12;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="role-profile" vertex="1">
+        <mxCell id="apply" value="&lt;b&gt;3 · Create and assign&lt;/b&gt;&lt;br&gt;One idempotent call, state: merged;&lt;br&gt;resolves site and template names to UUIDs&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:11px&quot;&gt;cisco.dnac.network_profile_switching_workflow_manager&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=12;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="role-profile" vertex="1">
           <mxGeometry x="30" y="262" width="380" height="100" as="geometry" />
         </mxCell>
         <mxCell id="summary" value="&lt;b&gt;4 · Print the summary&lt;/b&gt;&lt;br&gt;profile names processed and sites assigned" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=12;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-profile" vertex="1">
@@ -64,8 +64,8 @@
         <mxCell id="fail-empty" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;no entries with&lt;br&gt;network_profile" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=12;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
           <mxGeometry x="660" y="603.0" width="140" height="64" as="geometry" />
         </mxCell>
-        <mxCell id="note-merged" value="state: merged creates a missing profile, updates one that differs and leaves a matching one unchanged." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=12;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
-          <mxGeometry x="660" y="712.0" width="140" height="104" as="geometry" />
+        <mxCell id="note-merged" value="state: merged creates a missing profile. For an existing one it only adds missing sites and templates; it never updates or removes anything." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=12;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+          <mxGeometry x="660" y="692.0" width="140" height="136" as="geometry" />
         </mxCell>
         <mxCell id="e-start" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="start" target="path">
           <mxGeometry relative="1" as="geometry" />

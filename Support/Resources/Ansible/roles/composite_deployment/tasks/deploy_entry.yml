@@ -370,6 +370,10 @@
         {# If isError=True but progress has no failureReason pattern, fall back to task-level failureReason field #}
         {%- set is_err = resp.isError | default(false) | bool -%}
         {%- set fr = fr_from_progress if fr_from_progress else (resp.failureReason | default('') if is_err else '') -%}
+        {# A task with neither endTime nor isError was still running when polling stopped #}
+        {%- if resp.endTime is not defined and not is_err -%}
+          {%- set fr = 'task did not finish within task_poll_retries x task_poll_delay seconds' -%}
+        {%- endif -%}
         {%- set ns.result = ns.result + [{'ip': r.item.ip, 'deploymentId': did, 'failureReason': fr}] -%}
       {%- endfor -%}
       {{ ns.result }}
@@ -422,8 +426,21 @@
       {%- set _ = ns.lines.append(bot) -%}
       {{ ns.lines }}
 
-# Failures are reported here, not raised: the deploy and poll tasks use ignore_errors
-# and no task in this file fails the play.
+# Prints the table for every device first; the next task then fails the play if
+# any device failed (the deploy and poll tasks use ignore_errors so all are shown).
 - name: "Deployment summary | {{ deploy_entry.template_name }}"
   ansible.builtin.debug:
     msg: "{{ _summary_lines }}"
+
+# One check for every failure: a deploy call that returned an error, a task that
+# reported isError or a failureReason, or a task still running when polling stopped.
+- name: "Fail if any device deployment failed | {{ deploy_entry.template_name }}"
+  vars:
+    _api_errors: "{{ _deploy_results.results | default([]) | selectattr('failed', 'equalto', true) | map(attribute='item.key') | list }}"
+    _push_errors: "{{ _deployment_status_ids | default([]) | rejectattr('failureReason', 'equalto', '') | list }}"
+  when: _api_errors | length > 0 or _push_errors | length > 0
+  ansible.builtin.fail:
+    msg: >-
+      Composite template {{ deploy_entry.template_name }} was not deployed to every device.
+      Deploy call errors: {{ _api_errors | join(', ') if _api_errors else 'none' }}.
+      Failed devices: {% for d in _push_errors %}{{ d.ip }} ({{ d.failureReason }}){{ '; ' if not loop.last }}{% else %}none{% endfor %}.

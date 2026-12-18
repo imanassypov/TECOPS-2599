@@ -95,6 +95,8 @@ The diagram below shows every decision point and state transition from startup t
                                                                   ↓
                                          06 Templates  →  07 Network Profile
                                                                   ↓
+                                                     08 Provision Devices
+                                                                  ↓
                                                    09 Composite Deployment
 ```
 
@@ -276,17 +278,17 @@ Because `settings.json` uses split hierarchy fields instead of a flat `Hierarchy
 
 ```jinja2
 {%- set parent = entry.HierarchyParent | default('Global') -%}
-{%- set area   = entry.HierarchyArea   | default('') -%}
-{%- set bldg   = entry.HierarchyBldg   | default('') -%}
-{%- set floor  = entry.HierarchyFloor  | default('') -%}
+{%- set area = entry.HierarchyArea | default('') -%}
+{%- set bldg = entry.HierarchyBldg | default('') -%}
+{%- set floor = entry.HierarchyFloor | default('') -%}
 {%- if floor -%}
-  {%- set site_path = parent + '/' + area + '/' + bldg + '/' + floor -%}
+  {%- set site = parent + '/' + area + '/' + bldg + '/' + floor -%}
 {%- elif bldg -%}
-  {%- set site_path = parent + '/' + area + '/' + bldg -%}
+  {%- set site = parent + '/' + area + '/' + bldg -%}
 {%- elif area -%}
-  {%- set site_path = parent + '/' + area -%}
+  {%- set site = parent + '/' + area -%}
 {%- else -%}
-  {%- set site_path = parent -%}
+  {%- set site = parent -%}
 {%- endif -%}
 ```
 
@@ -297,7 +299,7 @@ HierarchyParent: "Global/PODS"
 HierarchyArea:   "POD 0"
 HierarchyBldg:   "Building P0"
 HierarchyFloor:  "Floor 1"
-→ site_path = "Global/PODS/POD 0/Building P0/Floor 1"
+→ site = "Global/PODS/POD 0/Building P0/Floor 1"
 ```
 
 ### Full Example
@@ -324,20 +326,36 @@ This entry will assign all six devices to `Global/PODS/POD 0/Building P0/Floor 1
 
 ### Step 1: Load and Validate Input Data
 
-The shared `catc_common` role runs before the `site_assignment` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It resolves the path to absolute (relative paths are expanded from the inventory folder, `Support/Resources/Ansible`), then `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. An `assert` task validates the shape before any processing begins.
+The shared `catc_common` role runs before the `site_assignment` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It first asserts that `settings_json_path` is set, resolves the path to absolute (relative paths are expanded from the inventory folder, `Support/Resources/Ansible`), then `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. A second `assert` task validates the shape before any processing begins.
 
 ```yaml
+# assert fails the play with fail_msg if any condition is false; quiet: true hides the
+# per-condition output when it passes.
+- name: Require settings_json_path
+  ansible.builtin.assert:
+    that:
+      - settings_json_path is defined
+      - settings_json_path is string
+      - settings_json_path | length > 0
+    fail_msg: "Set settings_json_path in inventory.yml or with -e settings_json_path=..."
+    quiet: true
+
+# set_fact creates a variable (a fact) that later tasks and roles can read.
 - name: Resolve settings_json_path to absolute
   ansible.builtin.set_fact:
     catc_common_settings_path: >-
       {{ settings_json_path if settings_json_path.startswith('/')
          else (inventory_dir + '/' + settings_json_path) | ansible.builtin.normpath }}
 
+# settings_data keeps its pre-refactor name: every stage role reads it.
+# lookup('file') reads the file on this machine; from_json turns the text into data.
 - name: Load settings JSON
-  ansible.builtin.set_fact:
+  ansible.builtin.set_fact:  # noqa: var-naming[no-role-prefix]
     settings_data: "{{ lookup('ansible.builtin.file', catc_common_settings_path) | from_json }}"
 
 - name: Validate that project key exists in settings data
+  # Fail fast with a helpful message if the JSON has the wrong shape,
+  # rather than producing cryptic errors deeper in the stage.
   ansible.builtin.assert:
     that: settings_data.project is defined and settings_data.project | length > 0
     fail_msg: "settings.json must contain a non-empty 'project' list."
@@ -352,15 +370,16 @@ Steps 2–5 run in [`roles/site_assignment/tasks/main.yml`](../roles/site_assign
 
 ```yaml
 - name: Build per-site assignment map
-  set_fact:
+  ansible.builtin.set_fact:
     site_device_map: >-
       {%- set ns = namespace(result={}) -%}
       {%- for entry in settings_data.project -%}
         {%- if entry.device_list -%}
+          {%- set ips = entry.device_list.split(',') | map('trim') | list -%}
           {%- set parent = entry.HierarchyParent | default('Global') -%}
-          {%- set area   = entry.HierarchyArea   | default('') -%}
-          {%- set bldg   = entry.HierarchyBldg   | default('') -%}
-          {%- set floor  = entry.HierarchyFloor  | default('') -%}
+          {%- set area = entry.HierarchyArea | default('') -%}
+          {%- set bldg = entry.HierarchyBldg | default('') -%}
+          {%- set floor = entry.HierarchyFloor | default('') -%}
           {%- if floor -%}
             {%- set site = parent + '/' + area + '/' + bldg + '/' + floor -%}
           {%- elif bldg -%}
@@ -370,7 +389,6 @@ Steps 2–5 run in [`roles/site_assignment/tasks/main.yml`](../roles/site_assign
           {%- else -%}
             {%- set site = parent -%}
           {%- endif -%}
-          {%- set ips = entry.device_list.split(',') | map('trim') | list -%}
           {%- if site in ns.result -%}
             {%- set ns.result = ns.result | combine({site: ns.result[site] + ips}) -%}
           {%- else -%}
@@ -379,7 +397,16 @@ Steps 2–5 run in [`roles/site_assignment/tasks/main.yml`](../roles/site_assign
         {%- endif -%}
       {%- endfor -%}
       {{ ns.result }}
+
+# assert stops the play if no settings.json entry has a device_list.
+- name: Validate assignment map is non-empty
+  ansible.builtin.assert:
+    that: site_device_map | length > 0
+    fail_msg: "No entries with device_list found in input JSON."
+    success_msg: "{{ site_device_map | length }} site(s) to assign devices to."
 ```
+
+The `Validate assignment map is non-empty` assert then stops the play with `No entries with device_list found in input JSON.` if no entry has a `device_list`.
 
 **Transformation trace:**
 
@@ -402,7 +429,7 @@ Output site_device_map:
 **Purpose:** For each unique site path in `site_device_map`, query CatC's site API to retrieve the internal UUID. The `assign_device_to_site` API requires the UUID, not the human-readable path.
 
 ```yaml
-- name: Look up site UUID — "{{ item.key }}"
+- name: "Look up site UUIDs"
   cisco.dnac.site_info:
     name: "{{ item.key }}"
   loop: "{{ site_device_map | dict2items }}"
@@ -494,7 +521,7 @@ API endpoint: POST /dna/intent/api/v1/assign-device-to-site/{siteId}/device
 
 ```yaml
 - name: Site assignment complete
-  debug:
+  ansible.builtin.debug:
     msg:
       - "Device-to-site assignment submitted successfully"
       - "Sites processed: {{ site_device_map.keys() | list | join(', ') }}"
@@ -532,18 +559,21 @@ settings.json
     → POST /dna/intent/api/v1/assign-device-to-site/{siteId}/device
 ```
 
-**Before — `devices.json` `project[]` (excerpt):**
+**Before — `settings.json` `project[]` (excerpt):**
 
 ```json
 [
-  { "HierarchyName": "Global",                                       "DeviceList": null },
-  { "HierarchyName": "Global/PODS",                                  "DeviceList": null },
-  { "HierarchyName": "Global/PODS/POD 0/Building P0/Floor 1",
-    "DeviceList": "198.19.1.1,198.19.1.2,198.19.1.3,198.19.1.4,198.19.1.5,198.19.1.6" }
+  {
+    "HierarchyParent": "Global/PODS",
+    "HierarchyArea":   "POD 0",
+    "HierarchyBldg":   "Building P0",
+    "HierarchyFloor":  "Floor 1",
+    "device_list": "198.19.1.1,198.19.1.2,198.19.1.3,198.19.1.4,198.19.1.5,198.19.1.6"
+  }
 ]
 ```
 
-> Entries with `DeviceList: null` are skipped. IPs in non-null entries are split, trimmed, and accumulated into a dict keyed by site path. If two entries share the same `HierarchyName`, their IP lists are merged automatically via the namespace accumulator.
+> Entries without a `device_list` (null or empty) are skipped. IPs in the other entries are split, trimmed, and accumulated into a dict keyed by the reconstructed site path. If two entries reconstruct the same site path, their IP lists are merged automatically via the namespace accumulator.
 
 **After — `site_device_map` (Step 2):**
 
@@ -623,8 +653,8 @@ ok: [catalyst_center] => { "msg": "Settings data loaded — 1 entries found." }
 TASK [site_assignment : Validate assignment map is non-empty] ******************
 ok: [catalyst_center] => { "msg": "1 site(s) to assign devices to." }
 
-TASK [site_assignment : Look up site UUID — "Global/PODS/POD 0/Building P0/Floor 1"] ***
-ok: [catalyst_center]
+TASK [site_assignment : Look up site UUIDs] ************************************
+ok: [catalyst_center] => (item={'key': 'Global/PODS/POD 0/Building P0/Floor 1', 'value': ['198.19.1.1', '198.19.1.2', '198.19.1.3', '198.19.1.4', '198.19.1.5', '198.19.1.6']})
 
 TASK [site_assignment : Assign devices to site] ********************************
 changed: [catalyst_center] => (item=Global/PODS/POD 0/Building P0/Floor 1)
@@ -654,7 +684,7 @@ After assignment, devices appear under the correct site in **CatC → Provision 
 | `Site not found` | Reconstructed site path does not exist in CatC | Run stage 01 (`playbooks/01_site_hierarchy.yml`) first to create the site hierarchy. Verify `HierarchyParent/Area/Bldg/Floor` values match exactly. |
 | `Device not found` | Device IP not in the CatC inventory | Run stage 04 (`playbooks/04_device_discovery.yml`) first to discover the devices |
 | `Device already assigned` | Device already in the correct site | Idempotent — the module will not error, it confirms the existing assignment |
-| `response[0].id` KeyError | `site_info` returned empty `response` | Verify the reconstructed site path matches exactly what was created in stage 01 (case-sensitive, spaces included) |
+| `list object has no element 0` (from `response[0].id`) | `site_info` returned an empty `response` | Verify the reconstructed site path matches exactly what was created in stage 01 (case-sensitive, spaces included) |
 | `IP must match management IP` | CatC resolved to loopback but input has interface IP | Use the loopback IP (same address used as `preferred_mgmt_ip_method: UseLoopBack` in stage 04) |
 | `dnac_version mismatch` | SDK version exceeds appliance version | Set `catc_version: "2.3.7.9"` in `inventory.yml` (`dnac_version` is derived from it) |
 | TLS errors | Self-signed certificate | Set `catc_verify: false` in `inventory.yml` for lab environments (`dnac_verify` is derived from it) |

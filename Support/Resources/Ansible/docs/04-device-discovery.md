@@ -50,11 +50,12 @@ Catalyst Center's discovery engine then attempts to reach each IP using SSH, val
 
 | Action | Mechanism |
 |--------|-----------|
-| Loads and validates input JSON | `lookup('file', path) \| from_json` + Jinja2 filters |
+| Loads and validates input JSON | `catc_common` role: `assert` + `lookup('file', path) \| from_json` |
 | Reconstructs site path from split hierarchy fields | Jinja2 conditional — deepest non-null level wins |
 | Splits comma-separated IP strings into lists | Jinja2 `split(',')` + `map('trim')` |
 | Builds one discovery job config per site entry | `set_fact` with `namespace` |
-| Submits all discovery jobs | `cisco.dnac.discovery_workflow_manager` — `state: merged` |
+| Stops if no entry has a `device_list` | `assert` on `discovery_list \| length > 0` |
+| Submits one discovery job per entry | `cisco.dnac.discovery_workflow_manager` — `state: merged`, `loop` over `discovery_list` |
 
 ## API Endpoints and Modules Summary
 
@@ -62,7 +63,7 @@ Catalyst Center's discovery engine then attempts to reach each IP using SSH, val
 
 | Collection | Module | Purpose in this playbook | Module Docs |
 |---|---|---|---|
-| cisco.dnac | discovery_workflow_manager | Submit and manage discovery jobs from grouped IP ranges | cisco.dnac 6.46.0: [discovery_workflow_manager](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/discovery_workflow_manager/) |
+| cisco.dnac | discovery_workflow_manager | Submit one discovery job per site from its list of device IPs (`MULTI RANGE`) | cisco.dnac 6.46.0: [discovery_workflow_manager](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/discovery_workflow_manager/) |
 
 ### Endpoint Summary by Phase
 
@@ -253,7 +254,7 @@ catc_password: "your_catc_password_here"
 }
 ```
 
-This playbook only processes entries where `device_list` is non-null. All other fields are ignored.
+This playbook only processes entries where `device_list` is non-null. From those entries it reads `device_list` and the four `Hierarchy*` fields; all other fields are ignored.
 
 > **Note on the old `devices.json` format:** Previous versions of this playbook read a separate `devices.json` file containing `DeviceList` (PascalCase) and a flat `HierarchyName` string. `settings.json` consolidates all project data into one file and uses `device_list` (snake_case) and split hierarchy fields instead.
 
@@ -277,7 +278,7 @@ ip_address_list:
   - 198.19.1.6
 ```
 
-> Entries where `device_list` is `null` (e.g., area or building nodes that have no directly managed devices) are automatically skipped.
+> Entries where `device_list` is `null` or empty (e.g., area or building nodes that have no directly managed devices) are automatically skipped.
 
 ### Site Path Reconstruction
 
@@ -285,13 +286,13 @@ Because `settings.json` splits the hierarchy into separate fields instead of a f
 
 ```jinja2
 {%- if floor -%}
-  {%- set site_path = parent + '/' + area + '/' + bldg + '/' + floor -%}
+  {%- set disc_name = parent + '/' + area + '/' + bldg + '/' + floor -%}
 {%- elif bldg -%}
-  {%- set site_path = parent + '/' + area + '/' + bldg -%}
+  {%- set disc_name = parent + '/' + area + '/' + bldg -%}
 {%- elif area -%}
-  {%- set site_path = parent + '/' + area -%}
+  {%- set disc_name = parent + '/' + area -%}
 {%- else -%}
-  {%- set site_path = parent -%}
+  {%- set disc_name = parent -%}
 {%- endif -%}
 ```
 
@@ -302,10 +303,10 @@ HierarchyParent: "Global/PODS"
 HierarchyArea:   "POD 0"
 HierarchyBldg:   "Building P0"
 HierarchyFloor:  "Floor 1"
-→ site_path = "Global/PODS/POD 0/Building P0/Floor 1"
+→ disc_name = "Global/PODS/POD 0/Building P0/Floor 1"
 ```
 
-This reconstructed path is used as the `discovery_name` passed to the module, so it appears in the CatC **Discovery** view and in the discovery job history.
+This reconstructed path (`disc_name`) is used as the `discovery_name` passed to the module, so it appears in the CatC **Discovery** view and in the discovery job history.
 
 ### Full Example
 
@@ -350,20 +351,34 @@ This entry has a `device_list` — one discovery job will be submitted covering 
 
 ### Step 1: Load and Validate Input Data
 
-The shared `catc_common` role runs before the `device_discovery` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It resolves the path to absolute (relative paths are expanded from the inventory folder, `Support/Resources/Ansible`), then `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. An `assert` task validates the shape before any processing begins.
+The shared `catc_common` role runs before the `device_discovery` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It first asserts that `settings_json_path` is set, then resolves the path to absolute (relative paths are expanded from the inventory folder, `Support/Resources/Ansible`), then `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. A second `assert` task validates the shape before any processing begins.
 
 ```yaml
+- name: Require settings_json_path
+  ansible.builtin.assert:
+    that:
+      - settings_json_path is defined
+      - settings_json_path is string
+      - settings_json_path | length > 0
+    fail_msg: "Set settings_json_path in inventory.yml or with -e settings_json_path=..."
+    quiet: true
+
+# set_fact creates a variable (a fact) that later tasks and roles can read.
 - name: Resolve settings_json_path to absolute
   ansible.builtin.set_fact:
     catc_common_settings_path: >-
       {{ settings_json_path if settings_json_path.startswith('/')
          else (inventory_dir + '/' + settings_json_path) | ansible.builtin.normpath }}
 
+# settings_data keeps its pre-refactor name: every stage role reads it.
+# lookup('file') reads the file on this machine; from_json turns the text into data.
 - name: Load settings JSON
-  ansible.builtin.set_fact:
+  ansible.builtin.set_fact:  # noqa: var-naming[no-role-prefix]
     settings_data: "{{ lookup('ansible.builtin.file', catc_common_settings_path) | from_json }}"
 
 - name: Validate that project key exists in settings data
+  # Fail fast with a helpful message if the JSON has the wrong shape,
+  # rather than producing cryptic errors deeper in the stage.
   ansible.builtin.assert:
     that: settings_data.project is defined and settings_data.project | length > 0
     fail_msg: "settings.json must contain a non-empty 'project' list."
@@ -374,49 +389,58 @@ Steps 2–4 run in [`roles/device_discovery/tasks/main.yml`](../roles/device_dis
 
 ### Step 2: Build Discovery Config List
 
-**Purpose:** Iterate over `settings_data.project`, extract entries with a non-null `device_list`, reconstruct the site path from split hierarchy fields, split the IP string, and build the complete discovery module config dict for each.
+**Purpose:** Iterate over `settings_data.project`, extract entries with a non-null `device_list`, split the IP string, reconstruct the site path from split hierarchy fields, and build the complete discovery module config dict for each. The `Validate discovery list is non-empty` assert then stops the play if no entry has a `device_list`.
 
 ```yaml
 - name: Build discovery config list
-  set_fact:
+  ansible.builtin.set_fact:
     discovery_list: >-
       {%- set ns = namespace(result=[]) -%}
       {%- for entry in settings_data.project -%}
         {%- if entry.device_list -%}
+          {%- set ips = entry.device_list.split(',') | map('trim') | list -%}
           {%- set parent = entry.HierarchyParent | default('Global') -%}
           {%- set area   = entry.HierarchyArea   | default('') -%}
           {%- set bldg   = entry.HierarchyBldg   | default('') -%}
           {%- set floor  = entry.HierarchyFloor  | default('') -%}
           {%- if floor -%}
-            {%- set site_path = parent + '/' + area + '/' + bldg + '/' + floor -%}
+            {%- set disc_name = parent + '/' + area + '/' + bldg + '/' + floor -%}
           {%- elif bldg -%}
-            {%- set site_path = parent + '/' + area + '/' + bldg -%}
+            {%- set disc_name = parent + '/' + area + '/' + bldg -%}
           {%- elif area -%}
-            {%- set site_path = parent + '/' + area -%}
+            {%- set disc_name = parent + '/' + area -%}
           {%- else -%}
-            {%- set site_path = parent -%}
+            {%- set disc_name = parent -%}
           {%- endif -%}
-          {%- set ips = entry.device_list.split(',') | map('trim') | list -%}
           {%- set disc = {
-            'discovery_name': site_path,
+            'discovery_name': disc_name,
             'discovery_type': 'MULTI RANGE',
             'ip_address_list': ips,
             'protocol_order': 'ssh',
             'retry': 5,
             'timeout': 3,
             'preferred_mgmt_ip_method': 'UseLoopBack',
-            'discovery_specific_credentials': {'net_conf_port': '830'},
+            'discovery_specific_credentials': {
+              'net_conf_port': '830'
+            },
             'global_credentials': {
-              'cli_credentials_list':          [{'description': 'CLI-net-admin', 'username': 'net-admin'}],
-              'snmp_v2_read_credential_list':  [{'description': 'RO'}],
+              'cli_credentials_list': [{'description': 'CLI-net-admin', 'username': 'net-admin'}],
+              'snmp_v2_read_credential_list': [{'description': 'RO'}],
               'snmp_v2_write_credential_list': [{'description': 'RW'}],
-              'net_conf_port_list':            [{'description': 'NETCONF-netadmin'}]
+              'net_conf_port_list': [{'description': 'NETCONF-netadmin'}]
             }
           } -%}
           {%- set ns.result = ns.result + [disc] -%}
         {%- endif -%}
       {%- endfor -%}
       {{ ns.result }}
+
+# assert stops the play if no settings.json entry has a device_list.
+- name: Validate discovery list is non-empty
+  ansible.builtin.assert:
+    that: discovery_list | length > 0
+    fail_msg: "No entries with device_list found in input JSON."
+    success_msg: "{{ discovery_list | length }} discovery task(s) to run."
 ```
 
 **Transformation trace:**
@@ -431,9 +455,9 @@ Input entry:
 
 Processing:
   1. entry.device_list is truthy → enter block
-  2. site_path = "Global/PODS/POD 0/Building P0/Floor 1"
-  3. ips = ["198.19.1.1", "198.19.1.2", "198.19.1.3"]
-  4. Build disc dict with site_path as discovery_name
+  2. ips = ["198.19.1.1", "198.19.1.2", "198.19.1.3"]
+  3. disc_name = "Global/PODS/POD 0/Building P0/Floor 1"
+  4. Build disc dict with disc_name as discovery_name
 
 Output discovery_list[0]:
   {
@@ -459,7 +483,9 @@ Output discovery_list[0]:
 **Purpose:** Loop over `discovery_list` and submit each job to CatC.
 
 ```yaml
-- name: "Discover devices"
+# loop runs the module once per discovery entry; item is the current entry.
+# Connection settings come from module_defaults in the playbook, hence the noqa.
+- name: "Discover devices"  # noqa: args[module]
   cisco.dnac.discovery_workflow_manager:
     state: merged
     config:
@@ -467,17 +493,17 @@ Output discovery_list[0]:
   loop: "{{ discovery_list }}"
 ```
 
-Each iteration submits one discovery job. CatC processes the job asynchronously — the module monitors the job status and waits for completion before returning.
+Each iteration submits one discovery job. CatC processes the job asynchronously — the module monitors the job status and waits for completion before returning. If a discovery with the same name already exists (for example from an earlier run), the module deletes it first and then starts the new one. Devices that do not respond do not fail the task; they are listed as unreachable in the CatC Discovery view.
 
 #### Credential references, not secrets
 
-The `global_credentials` block contains **description + username** pairs only, not passwords. CatC resolves these references to the actual secrets stored when the credentials were created by stage 03. This prevents credentials being embedded in `settings.json`.
+The `global_credentials` block contains **description + username** pairs only, not passwords. The module looks up these descriptions in the global credentials that stage 03 created in CatC and passes the matching credential IDs to the discovery job, so the secrets stay in CatC. This prevents credentials being embedded in `settings.json`.
 
 ```json
 "cli_credentials_list": [
   {
     "description": "CLI-net-admin",     ← matches description set in stage 03
-    "username":    "net-admin"          ← disambiguates if multiple creds share a description
+    "username":    "net-admin"          ← required: CLI credentials match on description and username
   }
 ]
 ```
@@ -488,7 +514,7 @@ The `global_credentials` block contains **description + username** pairs only, n
 
 ```yaml
 - name: Device discovery complete
-  debug:
+  ansible.builtin.debug:
     msg:
       - "Device discovery submitted successfully"
       - "Discovery tasks run: {{ discovery_list | length }}"
@@ -518,9 +544,9 @@ settings.json
     └── [n].device_list  (non-null entries only)
         "198.19.1.1,198.19.1.2, 198.19.1.3"
               │
-              ▼ Step 2 — reconstruct site path + split(',') | map('trim') | list
-        site_path       = "Global/PODS/POD 0/Building P0/Floor 1"
+              ▼ Step 2 — split(',') | map('trim') | list + reconstruct site path
         ip_address_list = ["198.19.1.1", "198.19.1.2", "198.19.1.3"]
+        disc_name       = "Global/PODS/POD 0/Building P0/Floor 1"
               │
               ▼ Build disc dict
         discovery_list[n] = {
@@ -537,19 +563,24 @@ settings.json
               ▼ Step 3 — loop + module call
         cisco.dnac.discovery_workflow_manager (state: merged)
         → POST /dna/intent/api/v1/discovery
-        → GET  /dna/intent/api/v1/discovery/{id}  (poll for completion)
+        → GET  /dna/intent/api/v1/task/{taskId}  (wait for the create task)
+        → GET  /dna/intent/api/v1/discovery/{startIndex}/{recordsToReturn}  (poll by name until Complete)
+        → GET  /dna/intent/api/v1/discovery/{id}/network-device  (per-device reachability)
 ```
 
-**Before — `devices.json` entry:**
+**Before — `settings.json` entry:**
 
 ```json
 {
-  "HierarchyName": "Global/PODS/POD 0/Building P0/Floor 1",
-  "DeviceList":    "198.19.1.1,198.19.1.2,198.19.1.3,198.19.1.4,198.19.1.5, 198.19.1.6"
+  "HierarchyParent": "Global/PODS",
+  "HierarchyArea":   "POD 0",
+  "HierarchyBldg":   "Building P0",
+  "HierarchyFloor":  "Floor 1",
+  "device_list":     "198.19.1.1,198.19.1.2,198.19.1.3,198.19.1.4,198.19.1.5, 198.19.1.6"
 }
 ```
 
-> `DeviceList` is a raw comma-separated string with optional whitespace around entries. The Jinja2 expression `entry.DeviceList.split(',') | map('trim') | list` strips whitespace from each token before building the list. Only entries where `DeviceList` is non-null produce a discovery item.
+> `device_list` is a raw comma-separated string with optional whitespace around entries. The Jinja2 expression `entry.device_list.split(',') | map('trim') | list` strips whitespace from each token before building the list. Only entries where `device_list` is non-null produce a discovery item.
 
 **After — `discovery_list[0]`** (submitted to `discovery_workflow_manager`):
 
@@ -572,7 +603,7 @@ settings.json
 }
 ```
 
-Each `discovery_list` item triggers one `POST /dna/intent/api/v1/discovery` call, after which the module polls `GET /dna/intent/api/v1/discovery/{id}` until the job reaches a terminal state and reports per-IP reachability.
+Each `discovery_list` item triggers one `POST /dna/intent/api/v1/discovery` call (after the module deletes any earlier discovery with the same name). The module then polls the discovery list by name until the job is `Complete` and reads the per-device reachability from `GET /dna/intent/api/v1/discovery/{id}/network-device`.
 
 ---
 
@@ -628,7 +659,7 @@ TASK [device_discovery : Validate discovery list is non-empty] *****************
 ok: [catalyst_center] => { "msg": "1 discovery task(s) to run." }
 
 TASK [device_discovery : Discover devices] *************************************
-changed: [catalyst_center]
+changed: [catalyst_center] => (item={'discovery_name': 'Global/PODS/POD 0/Building P0/Floor 1', 'discovery_type': 'MULTI RANGE', ...})
 
 TASK [device_discovery : Device discovery complete] ****************************
 ok: [catalyst_center] => {
@@ -652,11 +683,11 @@ After discovery completes, devices appear in **CatC → Provision → Inventory*
 | Symptom | Likely Cause | Resolution |
 |---------|-------------|------------|
 | `No entries with device_list found` | All entries have `null` device_list | Add IP addresses to the `device_list` field in `settings.json` |
-| `Global credential not found` | CLI/SNMP/NETCONF credential description not in CatC | Run stage 03 (`playbooks/03_credentials.yml`) first to create global credentials |
+| `Please provide atleast one valid CLI credential to perform Discovery` (or the SNMP version of this message) | CLI/SNMP credential description not in CatC | Run stage 03 (`playbooks/03_credentials.yml`) first to create global credentials |
 | Discovery job stuck / times out | Devices unreachable from CatC | Verify IP reachability from the CatC appliance to the device IPs |
 | Devices show `Unreachable` | Wrong credentials or SSH not enabled | Verify CLI credentials in stage 03 (`settings.json` `device_credentials`) match the device configuration |
 | `NETCONF connection refused` | NETCONF not enabled on device | Configure `netconf-yang` on the device, or remove the NETCONF credential from the discovery config |
-| `Global credential not found: NETCONF-netadmin` | Credential name mismatch | Credential created in stage 03 must have description `NETCONF-netadmin` (no hyphen before `netadmin`) |
-| Duplicate discovery job name | Multiple entries resolve to same site path | Each project entry must produce a unique site path from its hierarchy fields |
+| Discovery runs without the NETCONF credential (no error) | Credential name mismatch: the module skips a NETCONF description it cannot find in CatC | Credential created in stage 03 must have description `NETCONF-netadmin` (no hyphen before `netadmin`) |
+| Only one discovery job is listed for two project entries | Both entries resolve to the same site path; the module deletes an existing discovery with the same name before it starts the new one | Each project entry must produce a unique site path from its hierarchy fields |
 | `dnac_version mismatch` | SDK version exceeds appliance version | Set `catc_version: "2.3.7.9"` in `inventory.yml` (`dnac_version` is derived from it) |
 | TLS errors | Self-signed certificate | Set `catc_verify: false` in `inventory.yml` for lab environments (`dnac_verify` is derived from it) |

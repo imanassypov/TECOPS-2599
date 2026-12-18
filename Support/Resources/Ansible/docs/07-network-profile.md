@@ -52,8 +52,8 @@ The playbook is data-driven: it reads a `settings.json` file (shared with other 
 | Filters entries with a `network_profile` block | Jinja2 `for` loop with conditional |
 | Builds the module `config` payload | `set_fact` with `namespace` and `combine` |
 | Creates or updates the profile in Catalyst Center | `state: merged` |
-| Assigns the profile to one or more sites | `site_names` list in the payload |
-| Attaches Day-N and/or onboarding templates | `day_n_templates` / `onboarding_templates` keys |
+| Assigns the profile to the entry's site | `site_names` in the payload: one site path built from the entry's `Hierarchy*` fields |
+| Attaches Day-N and/or onboarding templates | `TemplateName` values from `DayNTemplateNames` / `Day0TemplateNames`, sent as `day_n_templates` / `onboarding_templates` |
 
 ## API Endpoints and Modules Summary
 
@@ -77,7 +77,7 @@ The playbook is data-driven: it reads a `settings.json` file (shared with other 
 
 ### Logical Flow
 
-The diagram below shows every decision point and state transition from startup to completion:
+The diagram below shows each step from startup to completion, and where the play stops on an error:
 
 ![Logical Flow](diagrams/07-network-profile-logical-flow.png)
 
@@ -273,27 +273,28 @@ The `settings.json` file is a shared configuration data store used across the en
 }
 ```
 
-Each entry in `project` represents one logical site scope and may contain multiple optional configuration blocks (`network_settings`, `device_credentials`, `assign_credentials`, `network_profile`, etc.). **This playbook only processes the `network_profile` block**; all other keys are safely ignored.
+Each entry in `project` represents one logical site scope: its `Hierarchy*` fields name the site, and it may contain multiple optional configuration blocks (`network_settings`, `device_credentials`, `device_list`, `network_profile`, etc.). **This playbook only processes the `network_profile` block and the entry's `Hierarchy*` site fields**; all other keys are safely ignored.
 
 ### The `network_profile` Block
 
 ```json
 "network_profile": {
-  "profile_name":         "<string>",    // REQUIRED — unique name in CatC
-  "site_names":           ["<string>"],  // REQUIRED — one or more full site paths
-  "day_n_templates":      ["<string>"],  // OPTIONAL — Day-N template names in CatC
-  "onboarding_templates": ["<string>"]   // OPTIONAL — PnP/onboarding template names (or null)
+  "profile_name":      "<string>",                         // REQUIRED — unique name in CatC
+  "DayNTemplateNames": [ { "TemplateName": "<string>" } ], // OPTIONAL — Day-N templates in CatC
+  "Day0TemplateNames": [ { "TemplateName": "<string>" } ]  // OPTIONAL — PnP/onboarding templates (TemplateName may be null)
 }
 ```
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `profile_name` | string | **Yes** | The display name of the switching network profile as it will appear in Catalyst Center. Must be unique. |
-| `site_names` | list of strings | **Yes** | Full hierarchical site paths to assign the profile to. Format: `Global/<area>/<building>/<floor>`. |
-| `day_n_templates` | list of strings or `null` | No | Names of Day-N Jinja2 templates already imported into Catalyst Center. These are applied to switches after onboarding. |
-| `onboarding_templates` | list of strings or `null` | No | Names of PnP onboarding templates. Set to `null` or omit if not using plug-and-play provisioning. |
+| `DayNTemplateNames` | list of objects or `null` | No | Day-N Jinja2 templates already imported into Catalyst Center. The playbook takes each object's `TemplateName` (missing or `null` names are dropped) and sends the list as `day_n_templates`. These are applied to switches after onboarding. |
+| `Day0TemplateNames` | list of objects or `null` | No | PnP onboarding templates. Their `TemplateName` values are sent as `onboarding_templates`. Set `TemplateName` to `null`, or omit the list, if not using plug-and-play provisioning. |
+| `HierarchyParent`, `HierarchyArea`, `HierarchyBldg`, `HierarchyFloor` | string | No (`HierarchyParent` defaults to `Global`) | Fields of the `project` entry, not of the `network_profile` block. The playbook joins them into the one site path the profile is assigned to (`site_names`): `<HierarchyParent>/<HierarchyArea>/<HierarchyBldg>/<HierarchyFloor>`, shortened to the building, area or parent when the lower levels are empty. |
 
-> **Important:** Template names in `day_n_templates` and `onboarding_templates` must exactly match the template names as they exist in **Catalyst Center → Tools → Template Editor**. The module performs a name lookup; a mismatch will cause a task failure.
+The other keys in each template object (`TemplateTag`, `Project`, `TemplateTarget`, `DeployTemplate`) are read by stage 09, not by this playbook. There is no `site_names` key in `settings.json`; the playbook builds it.
+
+> **Important:** Each `TemplateName` in `DayNTemplateNames` and `Day0TemplateNames` must exactly match the template name as it exists in **Catalyst Center → Tools → Template Editor**. The module performs a name lookup; a mismatch will cause a task failure.
 
 ### Full Example
 
@@ -303,22 +304,21 @@ Each entry in `project` represents one logical site scope and may contain multip
     {
       "HierarchyArea":   "POD 0",
       "HierarchyBldg":   "Building P0",
-      "HierarchyFloor":  null,
+      "HierarchyFloor":  "Floor 1",
       "HierarchyParent": "Global/PODS",
 
       "network_settings": { "..." : "..." },
       "device_credentials": { "..." : "..." },
-      "assign_credentials": { "..." : "..." },
+      "device_list": "...",
 
       "network_profile": {
         "profile_name": "BGP-EVPN-Switching",
-        "site_names": [
-          "Global/PODS/POD 0/Building P0/Floor 1"
+        "DayNTemplateNames": [
+          { "TemplateName": "BGP-EVPN-BUILD.j2", "...": "..." }
         ],
-        "day_n_templates": [
-          "BGP-EVPN-BUILD.j2"
-        ],
-        "onboarding_templates": null
+        "Day0TemplateNames": [
+          { "TemplateName": null, "...": "..." }
+        ]
       }
     }
   ]
@@ -327,33 +327,34 @@ Each entry in `project` represents one logical site scope and may contain multip
 
 #### Multi-Site, Multi-Template Example
 
-To create a second profile that spans multiple sites and uses both template types:
+To create a second profile for another site that uses both template types:
 
 ```json
 {
   "project": [
     {
+      "HierarchyParent": "Global/PODS",
+      "HierarchyArea": "POD 0",
+      "HierarchyBldg": "Building P0",
+      "HierarchyFloor": "Floor 1",
       "network_profile": {
         "profile_name": "BGP-EVPN-Switching",
-        "site_names": [
-          "Global/PODS/POD 0/Building P0/Floor 1"
-        ],
-        "day_n_templates": ["BGP-EVPN-BUILD.j2"],
-        "onboarding_templates": null
+        "DayNTemplateNames": [{ "TemplateName": "BGP-EVPN-BUILD.j2" }],
+        "Day0TemplateNames": [{ "TemplateName": null }]
       }
     },
     {
+      "HierarchyParent": "Global/PODS",
+      "HierarchyArea": "POD 1",
+      "HierarchyBldg": "Building P1",
+      "HierarchyFloor": "Floor 1",
       "network_profile": {
         "profile_name": "TRADITIONAL-Switching",
-        "site_names": [
-          "Global/PODS/POD 1/Building P1/Floor 1",
-          "Global/PODS/POD 1/Building P1/Floor 2"
+        "DayNTemplateNames": [
+          { "TemplateName": "TRADITIONAL-BUILD.j2" }
         ],
-        "day_n_templates": [
-          "TRADITIONAL-BUILD.j2"
-        ],
-        "onboarding_templates": [
-          "TRADITIONAL-PNP.j2"
+        "Day0TemplateNames": [
+          { "TemplateName": "TRADITIONAL-PNP.j2" }
         ]
       }
     },
@@ -366,7 +367,7 @@ To create a second profile that spans multiple sites and uses both template type
 }
 ```
 
-> **Note:** Entries that have no `network_profile` key, or where `network_profile` is `null`/`false`, are silently skipped. Only entries with a truthy `network_profile` block contribute to the profile list.
+> **Note:** Entries that have no `network_profile` key, or where `network_profile` is `null`/`false`, are silently skipped. Only entries with a truthy `network_profile` block contribute to the profile list, and each one gives one profile assigned to that entry's own site.
 
 ---
 
@@ -378,9 +379,18 @@ To create a second profile that spans multiple sites and uses both template type
 
 #### Task 1.1 — Resolve the input file path
 
-Step 1 runs in the shared `catc_common` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)) before the `network_profile` role.
+Step 1 runs in the shared `catc_common` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)) before the `network_profile` role. It first checks that `settings_json_path` is set, then resolves it:
 
 ```yaml
+- name: Require settings_json_path
+  ansible.builtin.assert:
+    that:
+      - settings_json_path is defined
+      - settings_json_path is string
+      - settings_json_path | length > 0
+    fail_msg: "Set settings_json_path in inventory.yml or with -e settings_json_path=..."
+    quiet: true
+
 - name: Resolve settings_json_path to absolute
   ansible.builtin.set_fact:
     catc_common_settings_path: >-
@@ -407,7 +417,7 @@ ansible-playbook playbooks/07_network_profile.yml \
 
 ```yaml
 - name: Load settings JSON
-  ansible.builtin.set_fact:
+  ansible.builtin.set_fact:  # noqa: var-naming[no-role-prefix]
     settings_data: "{{ lookup('ansible.builtin.file', catc_common_settings_path) | from_json }}"
 ```
 
@@ -417,6 +427,8 @@ The `lookup('file', ...)` plugin reads the file from the controller filesystem a
 
 ```yaml
 - name: Validate that project key exists in settings data
+  # Fail fast with a helpful message if the JSON has the wrong shape,
+  # rather than producing cryptic errors deeper in the stage.
   ansible.builtin.assert:
     that: settings_data.project is defined and settings_data.project | length > 0
     fail_msg: "settings.json must contain a non-empty 'project' list."
@@ -429,28 +441,55 @@ This guard prevents confusing downstream failures. If `project` is missing or em
 
 ### Step 2: Build the Profile Config List
 
-**Purpose:** Iterate over every entry in `settings_data.project`, extract entries that have a valid `network_profile` block, and build the `config` list structure required by the module.
+**Purpose:** Iterate over every entry in `settings_data.project`, extract entries that have a valid `network_profile` block, build the `config` list structure required by the module, and check that the list is not empty.
 
 ```yaml
 - name: Build network profile config list
-  set_fact:
+  ansible.builtin.set_fact:
     profile_list: >-
       {%- set ns = namespace(result=[]) -%}
       {%- for entry in settings_data.project -%}
         {%- if entry.network_profile is defined and entry.network_profile -%}
           {%- set prof = entry.network_profile -%}
-          {%- set cfg = {'profile_name': prof.profile_name, 'site_names': prof.site_names} -%}
-          {%- if prof.day_n_templates -%}
-            {%- set cfg = cfg | combine({'day_n_templates': prof.day_n_templates}) -%}
+          {%- set parent = entry.HierarchyParent | default('Global') -%}
+          {%- set area   = entry.HierarchyArea   | default('') -%}
+          {%- set bldg   = entry.HierarchyBldg   | default('') -%}
+          {%- set floor  = entry.HierarchyFloor  | default('') -%}
+          {%- if floor -%}
+            {%- set site_path = parent + '/' + area + '/' + bldg + '/' + floor -%}
+          {%- elif bldg -%}
+            {%- set site_path = parent + '/' + area + '/' + bldg -%}
+          {%- elif area -%}
+            {%- set site_path = parent + '/' + area -%}
+          {%- else -%}
+            {%- set site_path = parent -%}
           {%- endif -%}
-          {%- if prof.onboarding_templates -%}
-            {%- set cfg = cfg | combine({'onboarding_templates': prof.onboarding_templates}) -%}
+          {%- set cfg = {'profile_name': prof.profile_name, 'site_names': [site_path]} -%}
+          {%- if prof.DayNTemplateNames is defined and prof.DayNTemplateNames -%}
+            {%- set tnames = prof.DayNTemplateNames
+                | selectattr('TemplateName', 'defined')
+                | selectattr('TemplateName', 'ne', none)
+                | map(attribute='TemplateName') | list -%}
+            {%- if tnames | length > 0 -%}
+              {%- set cfg = cfg | combine({'day_n_templates': tnames}) -%}
+            {%- endif -%}
+          {%- endif -%}
+          {%- if prof.Day0TemplateNames is defined and prof.Day0TemplateNames -%}
+            {%- set tnames0 = prof.Day0TemplateNames
+                | selectattr('TemplateName', 'defined')
+                | selectattr('TemplateName', 'ne', none)
+                | map(attribute='TemplateName') | list -%}
+            {%- if tnames0 | length > 0 -%}
+              {%- set cfg = cfg | combine({'onboarding_templates': tnames0}) -%}
+            {%- endif -%}
           {%- endif -%}
           {%- set ns.result = ns.result + [cfg] -%}
         {%- endif -%}
       {%- endfor -%}
       {{ ns.result }}
 ```
+
+For each entry, the template builds the site path from `HierarchyParent` (default `Global`), `HierarchyArea`, `HierarchyBldg` and `HierarchyFloor`, stopping at the last non-empty level, and stores it as a one-item `site_names` list. It then takes the `TemplateName` of every object in `DayNTemplateNames` and `Day0TemplateNames`, drops missing or `null` names, and adds `day_n_templates` / `onboarding_templates` only when at least one name is left.
 
 #### Why `namespace`?
 
@@ -479,7 +518,7 @@ This is equivalent to:
 cfg = {**cfg, 'day_n_templates': ['BGP-EVPN-BUILD.j2']}
 ```
 
-Optional keys (`day_n_templates`, `onboarding_templates`) are only added to the dictionary if they are **truthy** (non-null, non-empty). This prevents sending `null` values to the module, which could cause API errors.
+Optional keys (`day_n_templates`, `onboarding_templates`) are only added to the dictionary if at least one non-null `TemplateName` is found. This prevents sending `null` values or empty lists to the module, which could cause API errors.
 
 #### Transformation Example
 
@@ -487,12 +526,14 @@ Optional keys (`day_n_templates`, `onboarding_templates`) are only added to the 
 
 ```json
 {
+  "HierarchyParent": "Global/PODS",
   "HierarchyArea": "POD 0",
+  "HierarchyBldg": "Building P0",
+  "HierarchyFloor": "Floor 1",
   "network_profile": {
     "profile_name": "BGP-EVPN-Switching",
-    "site_names": ["Global/PODS/POD 0/Building P0/Floor 1"],
-    "day_n_templates": ["BGP-EVPN-BUILD.j2"],
-    "onboarding_templates": null
+    "DayNTemplateNames": [{ "TemplateName": "BGP-EVPN-BUILD.j2" }],
+    "Day0TemplateNames": [{ "TemplateName": null }]
   }
 }
 ```
@@ -502,12 +543,14 @@ Optional keys (`day_n_templates`, `onboarding_templates`) are only added to the 
 ```
 1. entry.network_profile is defined ✓ and truthy ✓ → enter block
 
-2. cfg = {
+2. HierarchyFloor = 'Floor 1' → truthy ✓ → full path
+   site_path = 'Global/PODS/POD 0/Building P0/Floor 1'
+   cfg = {
      'profile_name': 'BGP-EVPN-Switching',
      'site_names':   ['Global/PODS/POD 0/Building P0/Floor 1']
    }
 
-3. prof.day_n_templates = ['BGP-EVPN-BUILD.j2'] → truthy ✓
+3. DayNTemplateNames → TemplateName values = ['BGP-EVPN-BUILD.j2'] → length 1 ✓
    cfg = cfg | combine({'day_n_templates': ['BGP-EVPN-BUILD.j2']})
    cfg = {
      'profile_name':    'BGP-EVPN-Switching',
@@ -515,7 +558,7 @@ Optional keys (`day_n_templates`, `onboarding_templates`) are only added to the 
      'day_n_templates': ['BGP-EVPN-BUILD.j2']
    }
 
-4. prof.onboarding_templates = null → falsy ✗ → skip combine
+4. Day0TemplateNames → the only TemplateName is null → dropped → [] ✗ → skip combine
 
 5. ns.result = [] + [cfg]
    ns.result = [
@@ -552,14 +595,24 @@ Output profile_list (2 entries):
   [1] { profile_name: "TRADITIONAL-Switching", site_names: [...], day_n_templates: [...], onboarding_templates: [...] }
 ```
 
+The last task of Step 2 stops the play if no entry produced a profile:
+
+```yaml
+- name: Validate profile list is non-empty
+  ansible.builtin.assert:
+    that: profile_list | length > 0
+    fail_msg: "No entries with network_profile found in input JSON."
+    success_msg: "{{ profile_list | length }} network profile(s) to create/update."
+```
+
 ---
 
 ### Step 3: Submit Profiles to Catalyst Center
 
-**Purpose:** Pass the fully assembled `profile_list` to the `cisco.dnac.network_profile_switching_workflow_manager` module, which idempotently creates or updates each profile and assigns it to the specified sites.
+**Purpose:** Pass the fully assembled `profile_list` to the `cisco.dnac.network_profile_switching_workflow_manager` module, which idempotently creates or updates each profile and assigns it to its site.
 
 ```yaml
-- name: Create/update switching network profile
+- name: Create/update switching network profile  # noqa: args[module]
   cisco.dnac.network_profile_switching_workflow_manager:
     state: merged
     config: "{{ profile_list }}"
@@ -571,7 +624,7 @@ Output profile_list (2 entries):
 |----------|-----------|
 | Profile does not exist in CatC | Creates the profile |
 | Profile exists with no changes | No-op (idempotent) |
-| Profile exists but site list or templates differ | Updates the profile |
+| Profile exists but is missing a site or template | Assigns the missing site or attaches the missing template; nothing is removed |
 | Site is already assigned | No-op (idempotent) |
 | Template exists in CatC | Binds it to the profile |
 | Template name does not exist in CatC | **Task fails** — the module cannot create templates |
@@ -598,23 +651,17 @@ This means the module task itself only needs `state` and `config` — all authen
 
 #### The final API payload
 
-The module translates `profile_list` into Catalyst Center REST API calls. Internally, the equivalent payload submitted to the CatC API looks like:
+The module translates `profile_list` into several Catalyst Center REST API calls. When no profile with that name exists, it creates one with `POST /api/v1/siteprofile`, using a payload like:
 
 ```json
 {
   "name": "BGP-EVPN-Switching",
   "namespace": "switching",
-  "siteIds": ["<uuid-of-Global/PODS/POD 0/Building P0/Floor 1>"],
-  "templates": [
-    {
-      "name": "BGP-EVPN-BUILD.j2",
-      "type": "DayN"
-    }
-  ]
+  "profileAttributes": []
 }
 ```
 
-The module handles the site-name-to-UUID and template-name-to-UUID resolution transparently.
+Then, for a new or existing profile, it attaches each template that is not attached yet and assigns each site that is not assigned yet, in separate calls (`POST /dna/intent/api/v1/networkProfilesForSites/{profileId}/siteAssignments` for a site). The module handles the site-name-to-UUID and template-name-to-UUID resolution transparently.
 
 ---
 
@@ -622,7 +669,7 @@ The module handles the site-name-to-UUID and template-name-to-UUID resolution tr
 
 ```yaml
 - name: Network profile creation complete
-  debug:
+  ansible.builtin.debug:
     msg:
       - "Switching network profile(s) created/updated successfully"
       - "Profiles processed: {{ profile_list | map(attribute='profile_name') | join(', ') }}"
@@ -652,11 +699,11 @@ The following diagram summarises the complete data flow from `settings.json` to 
 ```
 settings.json
 └── project[]
+    ├── [n].HierarchyParent/Area/Bldg/Floor ─── joined into one site path ── always included
     └── [n].network_profile            ← only entries where this is truthy
-        ├── profile_name               ─┐
-        ├── site_names[]               ─┤── always included
-        ├── day_n_templates[]          ─┤── included only if truthy
-        └── onboarding_templates[]     ─┘── included only if truthy
+        ├── profile_name               ─── always included
+        ├── DayNTemplateNames[]        ─── TemplateName values → day_n_templates, only if any are set
+        └── Day0TemplateNames[]        ─── TemplateName values → onboarding_templates, only if any are set
                  │
                  ▼ Jinja2 set_fact (Step 2)
          profile_list[]
@@ -666,23 +713,29 @@ settings.json
                  │
                  ▼ cisco.dnac module (Step 3)
          Catalyst Center REST API
-         ├── POST /dna/intent/api/v1/networkprofile  (create)
-         ├── PUT  /dna/intent/api/v1/networkprofile  (update)
-         └── POST /dna/intent/api/v1/networkprofile/{id}/site  (assign)
+         ├── GET  /dna/intent/api/v1/networkProfilesForSites  (find the profile)
+         ├── POST /api/v1/siteprofile  (create, if missing)
+         ├── attach each missing template to the profile
+         └── POST /dna/intent/api/v1/networkProfilesForSites/{profileId}/siteAssignments  (assign)
 ```
 
-**Before — `project[0].network_profile` (in `settings.json`):**
+**Before — `project[0]` (in `settings.json`):**
 
 ```json
 {
-  "profile_name":         "BGP-EVPN-Switching",
-  "site_names":           ["Global/PODS/POD 0/Building P0/Floor 1"],
-  "day_n_templates":      ["BGP-EVPN-BUILD.j2"],
-  "onboarding_templates": null
+  "HierarchyParent": "Global/PODS",
+  "HierarchyArea":   "POD 0",
+  "HierarchyBldg":   "Building P0",
+  "HierarchyFloor":  "Floor 1",
+  "network_profile": {
+    "profile_name":      "BGP-EVPN-Switching",
+    "DayNTemplateNames": [{ "TemplateName": "BGP-EVPN-BUILD.j2" }],
+    "Day0TemplateNames": [{ "TemplateName": null }]
+  }
 }
 ```
 
-> `onboarding_templates: null` is falsy and excluded by the Jinja2 `if truthy | combine(...)` guard. Only `day_n_templates` and `onboarding_templates` undergo this check — `profile_name` and `site_names` are always present in the output dict.
+> The only `Day0TemplateNames` object has `TemplateName: null`, so it is dropped and no `onboarding_templates` key is added. Only `day_n_templates` and `onboarding_templates` undergo this check — `profile_name` and `site_names` are always present in the output dict.
 
 **After — `profile_list[0]`** (submitted to `network_profile_switching_workflow_manager`):
 
@@ -811,7 +864,7 @@ catalyst_center  : ok=8   changed=1   unreachable=0   failed=0   skipped=0
 
 ### Module task fails: "Template not found" or similar
 
-- The template name in `day_n_templates` or `onboarding_templates` must exactly match the name in Catalyst Center **Tools → Template Editor**. Names are case-sensitive.
+- Each `TemplateName` in `DayNTemplateNames` or `Day0TemplateNames` must exactly match the name in Catalyst Center **Tools → Template Editor**. Names are case-sensitive.
 - Confirm the template has been committed/published in CatC before running this playbook.
 
 ### `dnac_version` mismatch warnings
