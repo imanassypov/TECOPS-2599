@@ -35,23 +35,25 @@ the same name.
 
 | File | Purpose |
 |------|---------|
-| [GitOps-ModelEditor.json](GitOps-ModelEditor.json) | Import file: the editor workflow and its six sub-workflows. It holds placeholders for your GitHub target; [prepare_import.py](scripts/prepare_import.py) fills them in. |
-| [GitOps-Dispatcher.json](GitOps-Dispatcher.json) | Import file: the deployment workflow and its two sub-workflows. It holds placeholders for your GitHub and Script Server targets. |
+| [workflow-templates/GitOps-ModelEditor.json](workflow-templates/GitOps-ModelEditor.json) | Template: the editor workflow and its six sub-workflows, with placeholders for your GitHub target. |
+| [workflow-templates/GitOps-Dispatcher.json](workflow-templates/GitOps-Dispatcher.json) | Template: the deployment workflow and its two sub-workflows, with placeholders for your GitHub and Script Server targets. |
+| [workflow-templates/prepare_import.py](workflow-templates/prepare_import.py) | Fills in the IDs of your tenant's targets and account keys, and writes the files to import to `workflow-import/`. |
+| `workflow-import/` | The files to import, with your tenant's IDs. Created by `prepare_import.py` and ignored by Git. |
 | [scripts/gitops_models.py](scripts/gitops_models.py) | Reads, edits and checks DEFN data models. The editor's logic. |
 | [scripts/gitops_schedule.py](scripts/gitops_schedule.py) | The schedule prompt's choices and checks. |
 | [scripts/gitops_dispatch.py](scripts/gitops_dispatch.py) | Decides what to deploy and when, and which labels each pull request gets. |
-| [scripts/build_workflows.py](scripts/build_workflows.py) | Generates the two JSON files from the three scripts above. |
-| [scripts/prepare_import.py](scripts/prepare_import.py) | Fills in the IDs of your tenant's targets and account keys before import. |
+| [scripts/build_workflows.py](scripts/build_workflows.py) | Generates the two templates from the three scripts above. |
 | [tests/](tests/) | Unit tests, and checks of the generated JSON. |
 
-The two JSON files are generated. Change the Python files, never the JSON; see
+The two templates are generated. Change the Python files, never the JSON; see
 [Change the workflows](#change-the-workflows).
 
 Each file is one self-contained export, like workflows 1.0-7.0 of this suite: the
 sub-workflows travel inside it, and they use the suite's two categories. Target and account
-key IDs differ per tenant, so the files hold placeholders for them, and
-[prepare_import.py](scripts/prepare_import.py) fills them in with the IDs of your targets,
-found by name. The GitHub target can be the suite's `GITHUB` target or one of your own.
+key IDs differ per tenant, so the templates hold placeholders for them, and
+`prepare_import.py` fills them in with the IDs of your targets, found by name. The GitHub
+target can be the suite's `GITHUB` target or one of your own. Import the files from
+`workflow-import/`, never the templates.
 
 ## How the pieces fit
 
@@ -266,22 +268,22 @@ Steps:
 4. **Fill in the IDs.** From this folder run:
 
    ```bash
-   python3 scripts/prepare_import.py --organization-id <your organization ID> --output ~/gitops-import
+   python3 workflow-templates/prepare_import.py --organization-id <your organization ID>
    ```
 
    It asks for a Meraki Dashboard API key at a hidden prompt and never saves it. It reads
    (and never changes) the GitHub target `GITHUB` and the Script Server target
    `TECOPS Script Server`, their default account keys and the Remote. It checks their
-   types and that the GitHub target uses `https://api.github.com`, then writes both JSON
-   files to `~/gitops-import` with the IDs filled in and the targets and keys named as in
-   your tenant. If your targets have other names, add `--github-target "<name>"` or
-   `--server-target "<name>"`.
+   types and that the GitHub target uses `https://api.github.com`, then writes both files
+   to `workflow-import/` with the IDs filled in and the targets and keys named as in your
+   tenant, replacing earlier copies. Git ignores that folder. If your targets have other
+   names, add `--github-target "<name>"` or `--server-target "<name>"`.
 
    To try the editor before the Script Server is set up (steps 2 and 3), add
    `--editor-only`: it needs only the GitHub target and writes only
    `GitOps-ModelEditor.json`.
 5. **Import.** Choose **Automation > Workspace**, the **Workflows** tab, **Actions >
-   Import Workflow**, the **Browse** tab, and import both files from `~/gitops-import`.
+   Import Workflow**, the **Browse** tab, and import both files from `workflow-import/`.
 6. **Schedule rule.** Under **Automation > Rules**, create a **Schedule Rule**, for example
    `GitOps Dispatcher every 15 minutes`: Timezone UTC, Start Time a few minutes from now,
    Number of runs per day `96`, Run Every 15 minutes, applied to `GitOps-Dispatcher` with
@@ -337,8 +339,9 @@ The editor is generic: a new model needs a registry entry, not a workflow change
    python3 -m unittest discover -s tests
    ```
 
-3. Run `prepare_import.py` again and import its output. The workflow and activity IDs come
-   from their names, so the import replaces the existing workflows.
+3. Run `workflow-templates/prepare_import.py` again and import the files from
+   `workflow-import/`. The workflow and activity IDs come from their names, so the import
+   replaces the existing workflows.
 
 Do not change the workflows in the Workflow Editor: the next build overwrites them.
 
@@ -388,4 +391,4 @@ python3 -m unittest discover -s tests
 python3 scripts/build_workflows.py --check
 ```
 
-`--check` fails when the JSON files are older than the scripts.
+`--check` fails when the templates are older than the scripts.

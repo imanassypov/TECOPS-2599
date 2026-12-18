@@ -253,7 +253,7 @@ Recommended when:
 - You want faster first-time setup without manual file import.
 - Your team prefers catalog-driven lifecycle operations.
 
-The two GitOps workflows are imported from the [gitops](gitops/README.md) folder with Option A, after `scripts/prepare_import.py` has filled in the IDs of your GitHub and Script Server targets. Their README lists the steps.
+The two GitOps workflows are imported from the [gitops](gitops/README.md) folder with Option A, after `workflow-templates/prepare_import.py` has filled in the IDs of your GitHub and Script Server targets and written them to `workflow-import/`. Their README lists the steps.
 
 Post-install validation for either option:
 

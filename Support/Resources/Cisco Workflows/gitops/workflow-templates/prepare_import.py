@@ -13,12 +13,12 @@ files hold placeholders:
 
 Both files use the GitHub target; only GitOps-Dispatcher.json uses the Script
 Server. This script finds the targets by name through the Cisco Workflows API
-(read only), checks their type and default account key, and writes
-import-ready copies to a new folder outside the repository. It never changes
-anything in the tenant and never saves the API key.
+(read only), checks their type and default account key, and writes the files
+to import into ../workflow-import, which Git ignores, replacing earlier copies.
+It never changes anything in the tenant and never saves the API key.
 
-    python3 scripts/prepare_import.py --organization-id 123456 --output ~/gitops-import
-    python3 scripts/prepare_import.py --organization-id 123456 --editor-only --output ~/editor-import
+    python3 workflow-templates/prepare_import.py --organization-id 123456
+    python3 workflow-templates/prepare_import.py --organization-id 123456 --editor-only
 """
 from __future__ import annotations
 
@@ -32,7 +32,10 @@ import urllib.request
 import warnings
 from pathlib import Path
 
-FOLDER = Path(__file__).resolve().parents[1]
+TEMPLATES = Path(__file__).resolve().parent
+REPOSITORY = TEMPLATES.parents[4]
+# Ignored by Git (see the repository's .gitignore): its files hold tenant IDs.
+IMPORT_FOLDER = TEMPLATES.parent / "workflow-import"
 EDITOR_FILE = "GitOps-ModelEditor.json"
 DISPATCHER_FILE = "GitOps-Dispatcher.json"
 MAX_RESPONSE = 10 * 1024 * 1024
@@ -173,17 +176,23 @@ def discover(client, github_name, server_name=None):
     return ids, names
 
 
-def render(ids, names, output, files=(EDITOR_FILE, DISPATCHER_FILE)):
-    """Write the files with the IDs filled in, and the targets and keys named as in the tenant."""
+def check_output(output):
+    """The output folder: workflow-import, or a folder outside the repository, so that
+    files with tenant IDs never land in a folder Git tracks."""
     output = output.expanduser().resolve()
-    repository = FOLDER.parents[3]
-    if output == repository or repository in output.parents:
-        raise SetupError("choose an output folder outside the repository")
-    if output.exists():
-        raise SetupError("the output folder already exists; choose a new one")
+    inside = output == REPOSITORY or REPOSITORY in output.parents
+    if inside and output != IMPORT_FOLDER.resolve():
+        raise SetupError(f"write to {IMPORT_FOLDER.relative_to(REPOSITORY)} (ignored by Git) "
+                         "or to a folder outside the repository")
+    return output
+
+
+def render(ids, names, output=IMPORT_FOLDER, files=(EDITOR_FILE, DISPATCHER_FILE)):
+    """Write the files with the IDs filled in, and the targets and keys named as in the tenant."""
+    output = check_output(output)
     texts = {}
     for name in files:
-        text = (FOLDER / name).read_text(encoding="utf-8")
+        text = (TEMPLATES / name).read_text(encoding="utf-8")
         for placeholder, value in ids.items():
             text = text.replace(placeholder, value)
         if "REPLACE_WITH_" in text:
@@ -198,17 +207,17 @@ def render(ids, names, output, files=(EDITOR_FILE, DISPATCHER_FILE)):
                 if secret in key["properties"] and key["properties"][secret] != "*****":
                     raise SetupError(f"{name} holds a credential; it must hold only *****")
         texts[name] = json.dumps(data, indent=2) + "\n"
-    output.mkdir(mode=0o700, parents=True)
+    output.mkdir(mode=0o700, parents=True, exist_ok=True)
     for name, text in texts.items():
-        with (output / name).open("x", encoding="utf-8") as out:
-            out.write(text)
+        (output / name).write_text(text, encoding="utf-8")
     return output
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--organization-id", required=True, help="Meraki Dashboard organization ID")
-    parser.add_argument("--output", type=Path, default=Path.home() / "gitops-import")
+    parser.add_argument("--output", type=Path, default=IMPORT_FOLDER,
+                        help="where to write the files (default: ../workflow-import, ignored by Git)")
     parser.add_argument("--github-target", default="GITHUB", help="name of the GitHub target (default GITHUB)")
     parser.add_argument("--server-target", default="TECOPS Script Server",
                         help="name of the Script Server target (default 'TECOPS Script Server')")
@@ -229,7 +238,9 @@ def main(argv=None):
     except (SetupError, OSError, ValueError, EOFError) as error:
         print(f"Setup failed: {error}", file=sys.stderr)
         return 1
-    print(f"Import-ready files are in {output}. Nothing in the tenant was changed.")
+    for name in files:
+        print(f"wrote {output / name}")
+    print("Import these files. Nothing in the tenant was changed.")
     return 0
 
 

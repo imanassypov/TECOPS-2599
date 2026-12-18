@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Build the Cisco Workflows import files of the GitOps Model Editor and Dispatcher.
+"""Build the Cisco Workflows templates of the GitOps Model Editor and Dispatcher.
 
-Writes two files to this folder (Support/Resources/Cisco Workflows/gitops):
+Writes two files to ../workflow-templates:
 
   GitOps-ModelEditor.json   the operator workflow and its sub-workflows
   GitOps-Dispatcher.json    the deployment workflow and its sub-workflows
+
+They hold placeholders for the tenant's target and account key IDs;
+workflow-templates/prepare_import.py fills them in and writes the files to import
+into the Git-ignored workflow-import folder.
 
 Each file is one Cisco Workflows export, like the other workflows of this suite:
 the sub-workflows travel inside it. The Python activities carry the code of
@@ -27,6 +31,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FOLDER = HERE.parent
+TEMPLATES = FOLDER / "workflow-templates"
 sys.path.insert(0, str(HERE))
 from gitops_dispatch import PR_QUERY  # noqa: E402
 EDITOR_FILE = "GitOps-ModelEditor.json"
@@ -892,7 +897,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     stale = []
     for name, text in build().items():
-        path = FOLDER / name
+        path = TEMPLATES / name
         if args.check:
             if not path.exists() or path.read_text(encoding="utf-8") != text:
                 stale.append(name)

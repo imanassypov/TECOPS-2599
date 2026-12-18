@@ -14,6 +14,7 @@ from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(FOLDER / "scripts"))
+sys.path.insert(0, str(FOLDER / "workflow-templates"))
 
 import build_workflows as bw  # noqa: E402
 
@@ -51,7 +52,7 @@ def strings(value):
 class BuildTests(unittest.TestCase):
     def test_files_are_up_to_date(self):
         for name, text in BUILT.items():
-            self.assertEqual((FOLDER / name).read_text(encoding="utf-8"), text,
+            self.assertEqual((bw.TEMPLATES / name).read_text(encoding="utf-8"), text,
                              f"{name} is out of date: run python3 scripts/build_workflows.py")
 
     def test_ids_and_placeholders(self):
@@ -250,6 +251,9 @@ class PrepareImportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = pi.render(ids, names, Path(tmp) / "out", (bw.EDITOR_FILE,))
             self.assertEqual(sorted(p.name for p in out.iterdir()), [bw.EDITOR_FILE])
+            (out / bw.EDITOR_FILE).write_text("old")
+            pi.render(ids, names, out, (bw.EDITOR_FILE,))  # a second run replaces the file
+            self.assertIn(self.GH_KEY, (out / bw.EDITOR_FILE).read_text())
             with self.assertRaises(pi.SetupError):  # the Dispatcher still needs the Script Server IDs
                 pi.render(ids, names, Path(tmp) / "both")
 
@@ -268,10 +272,19 @@ class PrepareImportTests(unittest.TestCase):
                     "runtime_user.web-service_bearer_credentials")
         with self.assertRaisesRegex(pi.SetupError, "default account key of target 'GitHub TECOPS-2599'.*'x-1'"):
             pi._id("x-1", "definition_runtime_user_", "default account key of target 'GitHub TECOPS-2599'")
+        self.assertEqual(pi.check_output(pi.IMPORT_FOLDER), pi.IMPORT_FOLDER.resolve())
         with self.assertRaises(pi.SetupError):
             pi.render({}, {}, FOLDER / "out")
+        with self.assertRaises(pi.SetupError):
+            pi.render({}, {}, bw.TEMPLATES)
         with self.assertRaises(pi.SetupError):  # anywhere in the repository, not just under Support/
             pi.render({}, {}, FOLDER.parents[3] / "Projects" / "out")
+
+    def test_import_folder_is_ignored_by_git(self):
+        import prepare_import as pi
+        probe = pi.IMPORT_FOLDER / bw.EDITOR_FILE
+        result = subprocess.run(["git", "check-ignore", "-q", str(probe)], cwd=FOLDER, capture_output=True)
+        self.assertEqual(result.returncode, 0, f"{probe} is not ignored by Git")
 
 
 if __name__ == "__main__":

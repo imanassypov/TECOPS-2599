@@ -19,6 +19,10 @@ __pycache__/
 **/dnac.log
 *.log
 
+# GitOps workflows filled in with a tenant's target and account key IDs
+# (written by workflow-templates/prepare_import.py)
+/Support/Resources/Cisco Workflows/gitops/workflow-import/
+
 # Local Cisco Workflows appliance packages and tenant registration files
 /Support/Resources/Cisco Workflows/0.0-Workflows-Remote-Bootstrap/**/*.tar.gz
 /Support/Resources/Cisco Workflows/0.0-Workflows-Remote-Bootstrap/**/*.zip

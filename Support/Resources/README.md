@@ -392,8 +392,8 @@ The Dispatcher starts the deployment over SSH, through the Workflows Remote. It 
 The workflows are in [Cisco Workflows/gitops](Cisco%20Workflows/gitops/README.md).
 
 1. In Cisco Workflows choose **Automation > Targets**. Create an **HTTP Bearer Authentication** account key, for example `github-tecops-2599-gitops`, and paste the token from Step 3 into it. Then open the GitHub target (an **HTTP Endpoint** for `api.github.com`, port 443, HTTPS; the `GITHUB` target of workflows 1.0–7.0, or a new one) and make that key its **Default Account Key**.
-2. From the workflows folder, run `python3 scripts/prepare_import.py --organization-id <your organization ID> --output ~/gitops-import`. Add `--github-target "<name>"` if your GitHub target is not called `GITHUB`. It asks for a Meraki Dashboard API key (it is not saved), looks up the IDs of the GitHub and Script Server targets and their keys, and writes both files, ready to import, to `~/gitops-import`.
-3. Choose **Automation > Workspace**, the **Workflows** tab, **Actions > Import Workflow**, the **Browse** tab, and import `GitOps-ModelEditor.json` and `GitOps-Dispatcher.json` from `~/gitops-import`.
+2. From the workflows folder, run `python3 workflow-templates/prepare_import.py --organization-id <your organization ID>`. The organization ID is in the footer of the Meraki Dashboard. Add `--github-target "<name>"` if your GitHub target is not called `GITHUB`. It asks for a Meraki Dashboard API key (it is not saved), looks up the IDs of the GitHub and Script Server targets and their keys, and writes both files, ready to import, to `workflow-import/` in the workflows folder. Git ignores that folder.
+3. Choose **Automation > Workspace**, the **Workflows** tab, **Actions > Import Workflow**, the **Browse** tab, and import `GitOps-ModelEditor.json` and `GitOps-Dispatcher.json` from `workflow-import/`.
 4. Under **Automation > Rules**, create a **Schedule Rule** that runs `GitOps-Dispatcher` every 15 minutes: Number of runs per day `96`, Run Every 15 minutes, start time a few minutes from now.
 
 Before the first Dispatcher run, look at the pull requests merged in the last two days. The
