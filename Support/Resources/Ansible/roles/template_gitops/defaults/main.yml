@@ -11,7 +11,7 @@
 git_repo: "https://github.com/imanassypov/TECOPS-2599.git"
 # Branch to read the templates from.
 git_branch: "main"
-#git_branch: "fix/dict-of-dict-refactor"  # optional, defaults to main
+# git_branch: "fix/dict-of-dict-refactor"  # optional, defaults to main
 
 # Subfolder within the repository that contains the templates to sync.
 # Equivalent to the folder that git_local_dest previously pointed at.
@@ -25,8 +25,9 @@ git_repo_subfolder: "Projects/BGP_EVPN/DayNTemplates"
 
 # ── Catalyst Center Project Name ──────────────────────────────────────────
 # If specified here, it will override the default project name derived from the template file path
-#projectName: "BGP EVPN Site1"
-projectName: "Building P0"
+# projectName: "BGP EVPN Site1"
+# camelCase kept on purpose: the docs and -e overrides use projectName.
+projectName: "Building P0"  # noqa: var-naming[pattern]
 # Files ending in .<template_extension> are templates; .yml files are composite
 # definitions. Both are read from git_repo_subfolder.
 template_extension: "j2"

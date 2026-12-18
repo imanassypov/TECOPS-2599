@@ -699,13 +699,13 @@ ok: [catalyst_center] => { "msg": "Settings data loaded — 1 entries found." }
 TASK [device_credentials : Phase A — Manage CLI+SNMP credentials (state=merged)] ***
 changed: [catalyst_center]
 
-TASK [device_credentials : Phase B — netconf_id_map (0 existing)] **************
+TASK [device_credentials : Phase B — netconf_port_map | existing 0] **************
 ok: [catalyst_center] => { "msg": {} }
 
-TASK [device_credentials : Phase B — Create/update NETCONF credentials (1 total)] ***
+TASK [device_credentials : Phase B — Create/update NETCONF credentials | total 1] ***
 included: .../Support/Resources/Ansible/roles/device_credentials/tasks/netconf_create_or_update.yml for catalyst_center
 
-TASK [device_credentials : NETCONF | CREATE  | NETCONF-netadmin] ***************
+TASK [device_credentials : NETCONF | CREATE | NETCONF-netadmin (port 830)] ***************
 fatal: [catalyst_center]: FAILED! => {
     "msg": "Module result deserialization failed..."
 }

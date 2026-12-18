@@ -36,8 +36,8 @@
 # ── Step 1: Derive existence / UUID / description-match by port ───────────────
 - name: "Derive exists / id / desc_match by port  | {{ netconf_config.description }}"
   ansible.builtin.set_fact:
-    _nc_exists:     "{{ netconf_config.netconf_port | string in netconf_port_map }}"
-    _nc_id:         "{{ (netconf_port_map.get(netconf_config.netconf_port | string, {})).get('id', '') }}"
+    _nc_exists: "{{ netconf_config.netconf_port | string in netconf_port_map }}"
+    _nc_id: "{{ (netconf_port_map.get(netconf_config.netconf_port | string, {})).get('id', '') }}"
     _nc_desc_match: "{{ (netconf_port_map.get(netconf_config.netconf_port | string, {})).get('description', '') == netconf_config.description }}"
 
 # =============================================================================
@@ -46,13 +46,13 @@
 
 # POST the new credential; when: runs it only if no credential uses this port.
 # register keeps the 202 reply, which holds the task URL.
-- name: "NETCONF | CREATE  | {{ netconf_config.description }} (port {{ netconf_config.netconf_port }})"
+- name: "NETCONF | CREATE | {{ netconf_config.description ~ ' (port ' ~ netconf_config.netconf_port ~ ')' }}"
   ansible.builtin.uri:
     url: "https://{{ catc_host }}:{{ catc_port }}/dna/intent/api/v1/global-credential/netconf"
     method: POST
     headers:
       X-Auth-Token: "{{ _catc_token }}"
-      Content-Type:  "application/json"
+      Content-Type: "application/json"
     body_format: json
     body:
       - description: "{{ netconf_config.description }}"
@@ -120,10 +120,10 @@
     method: PUT
     headers:
       X-Auth-Token: "{{ _catc_token }}"
-      Content-Type:  "application/json"
+      Content-Type: "application/json"
     body_format: json
     body:
-      id:          "{{ _nc_id }}"
+      id: "{{ _nc_id }}"
       description: "{{ netconf_config.description }}"
       netconfPort: "{{ netconf_config.netconf_port }}"
     validate_certs: "{{ catc_verify }}"

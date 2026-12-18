@@ -33,20 +33,20 @@
 # site_config.site.<type>    → the typed sub-dict with name, parent_name, ...
 - name: "Extract type / name / parent  | {{ site_config.site_type }}"
   ansible.builtin.set_fact:
-    _type:   "{{ site_config.site_type }}"
-    _name:   "{{ site_config.site[site_config.site_type].name }}"
+    _type: "{{ site_config.site_type }}"
+    _name: "{{ site_config.site[site_config.site_type].name }}"
     _parent: "{{ site_config.site[site_config.site_type].parent_name }}"
 
 # ── Step 2: Derive full path, parent UUID, existence flag ────────────────────
 # These cannot be set in the same task as Step 1 because Ansible resolves all
 # set_fact values in a single template pass — _type/_name/_parent would be
 # undefined if referenced in the same task.
-- name: "Derive path / IDs / exists  | {{ _parent }}/{{ _name }}"
+- name: "Derive path / IDs / exists | {{ _parent ~ '/' ~ _name }}"
   ansible.builtin.set_fact:
-    _path:      "{{ _parent + '/' + _name }}"
+    _path: "{{ _parent + '/' + _name }}"
     _parent_id: "{{ site_id_map.get(_parent, '') }}"
-    _exists:    "{{ (_parent + '/' + _name) in site_id_map }}"
-    _site_id:   "{{ site_id_map.get(_parent + '/' + _name, '') }}"
+    _exists: "{{ (_parent + '/' + _name) in site_id_map }}"
+    _site_id: "{{ site_id_map.get(_parent + '/' + _name, '') }}"
 
 # =============================================================================
 # AREAS
@@ -59,8 +59,8 @@
 # when: with a list runs the task only if every condition is true.
 - name: "Area     | CREATE | {{ _path }}"
   cisco.catalystcenter.areas:
-    state:    present
-    name:     "{{ _name }}"
+    state: present
+    name: "{{ _name }}"
     parentId: "{{ _parent_id }}"
   when:
     - _type == 'area'
@@ -72,9 +72,9 @@
 # Result is "Object already present" when name/parentId haven't changed.
 - name: "Area     | UPDATE | {{ _path }}"
   cisco.catalystcenter.areas:
-    state:    present
-    id:       "{{ _site_id }}"
-    name:     "{{ _name }}"
+    state: present
+    id: "{{ _site_id }}"
+    name: "{{ _name }}"
     parentId: "{{ _parent_id }}"
   when:
     - _type == 'area'
@@ -88,12 +88,12 @@
 # POST /dna/intent/api/v2/buildings
 - name: "Building | CREATE | {{ _path }}"
   cisco.catalystcenter.buildings:
-    state:     present
-    name:      "{{ _name }}"
-    parentId:  "{{ _parent_id }}"
-    address:   "{{ site_config.site.building.address }}"
-    country:   "{{ site_config.site.building.country }}"
-    latitude:  "{{ site_config.site.building.latitude }}"
+    state: present
+    name: "{{ _name }}"
+    parentId: "{{ _parent_id }}"
+    address: "{{ site_config.site.building.address }}"
+    country: "{{ site_config.site.building.country }}"
+    latitude: "{{ site_config.site.building.latitude }}"
     longitude: "{{ site_config.site.building.longitude }}"
   when:
     - _type == 'building'
@@ -103,13 +103,13 @@
 # PUT /dna/intent/api/v2/buildings/{id}
 - name: "Building | UPDATE | {{ _path }}"
   cisco.catalystcenter.buildings:
-    state:     present
-    id:        "{{ _site_id }}"
-    name:      "{{ _name }}"
-    parentId:  "{{ _parent_id }}"
-    address:   "{{ site_config.site.building.address }}"
-    country:   "{{ site_config.site.building.country }}"
-    latitude:  "{{ site_config.site.building.latitude }}"
+    state: present
+    id: "{{ _site_id }}"
+    name: "{{ _name }}"
+    parentId: "{{ _parent_id }}"
+    address: "{{ site_config.site.building.address }}"
+    country: "{{ site_config.site.building.country }}"
+    latitude: "{{ site_config.site.building.latitude }}"
     longitude: "{{ site_config.site.building.longitude }}"
   when:
     - _type == 'building'
@@ -130,15 +130,15 @@
 # when nested dict values are rendered as strings by Ansible's templating.
 - name: "Floor    | CREATE | {{ _path }}"
   cisco.catalystcenter.floors:
-    state:          present
-    name:           "{{ _name }}"
-    parentId:       "{{ _parent_id }}"
-    rfModel:        "{{ site_config.site.floor.rf_model }}"
+    state: present
+    name: "{{ _name }}"
+    parentId: "{{ _parent_id }}"
+    rfModel: "{{ site_config.site.floor.rf_model }}"
     unitsOfMeasure: "{{ site_config.site.floor.units_of_measure }}"
-    floorNumber:    "{{ site_config.site.floor.floor_number | int }}"
-    width:          "{{ site_config.site.floor.width | float }}"
-    length:         "{{ site_config.site.floor.length | float }}"
-    height:         "{{ site_config.site.floor.height | float }}"
+    floorNumber: "{{ site_config.site.floor.floor_number | int }}"
+    width: "{{ site_config.site.floor.width | float }}"
+    length: "{{ site_config.site.floor.length | float }}"
+    height: "{{ site_config.site.floor.height | float }}"
   when:
     - _type == 'floor'
     - not _exists
@@ -148,16 +148,16 @@
 # Both id: (floor UUID) and parentId: (building UUID) are required for updates.
 - name: "Floor    | UPDATE | {{ _path }}"
   cisco.catalystcenter.floors:
-    state:          present
-    id:             "{{ _site_id }}"
-    name:           "{{ _name }}"
-    parentId:       "{{ _parent_id }}"
-    rfModel:        "{{ site_config.site.floor.rf_model }}"
+    state: present
+    id: "{{ _site_id }}"
+    name: "{{ _name }}"
+    parentId: "{{ _parent_id }}"
+    rfModel: "{{ site_config.site.floor.rf_model }}"
     unitsOfMeasure: "{{ site_config.site.floor.units_of_measure }}"
-    floorNumber:    "{{ site_config.site.floor.floor_number }}"
-    width:          "{{ site_config.site.floor.width }}"
-    length:         "{{ site_config.site.floor.length }}"
-    height:         "{{ site_config.site.floor.height }}"
+    floorNumber: "{{ site_config.site.floor.floor_number }}"
+    width: "{{ site_config.site.floor.width }}"
+    length: "{{ site_config.site.floor.length }}"
+    height: "{{ site_config.site.floor.height }}"
   when:
     - _type == 'floor'
     - _exists
@@ -173,7 +173,7 @@
 # retries + until provides resilience: CatC may take a few seconds to commit
 # the newly created site before it becomes visible in GET /v1/sites.
 #
-- name: "Query ID for newly created {{ _type }}  | {{ _path }}"
+- name: "Query ID for the newly created site | {{ _type ~ ' ' ~ _path }}"
   # GET /dna/intent/api/v1/sites?nameHierarchy=<path>
   cisco.catalystcenter.sites_info:
     nameHierarchy: "{{ _path }}"
@@ -190,7 +190,7 @@
 # Because this is inside include_tasks (not a plain loop), this set_fact takes
 # effect immediately: the NEXT iteration of the include_tasks loop sees the
 # updated map, making the UUID available as parentId for any children.
-- name: "Add {{ _path }} to site_id_map"
+- name: "Add the new site to site_id_map | {{ _path }}"
   ansible.builtin.set_fact:
     site_id_map: >-
       {{ site_id_map | combine(

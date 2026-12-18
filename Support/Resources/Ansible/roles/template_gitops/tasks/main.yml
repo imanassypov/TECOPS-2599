@@ -11,7 +11,7 @@
     start_timestamp: "{{ ansible_date_time }}"
 
 # starting with example repo url: "https://github.com/org/repo.git"
-# step 1: regex_replace('https://github\\.com/', '') - strips the https://github.com/ prefix. 
+# step 1: regex_replace('https://github\\.com/', '') - strips the https://github.com/ prefix.
 # step 2: regex_replace('\\.git$', '') - strips the .git suffix.
 - name: Parse GitHub repository slug from git_repo URL
   ansible.builtin.set_fact:
@@ -73,12 +73,18 @@
 # Templates end in .<template_extension> (j2); composite definitions end in .yml.
 - name: Build template and composite file lists from repository tree
   ansible.builtin.set_fact:
-    api_template_files: "{{ repo_tree_response.json.tree | selectattr('type', 'eq', 'blob') | selectattr('path', 'search', '^' + git_tree_prefix) | selectattr('path', 'search', '\\.' + template_extension + '$') | list }}"
-    api_composite_files: "{{ repo_tree_response.json.tree | selectattr('type', 'eq', 'blob') | selectattr('path', 'search', '^' + git_tree_prefix) | selectattr('path', 'search', '\\.yml$') | list }}"
+    api_template_files: >-
+      {{ repo_tree_response.json.tree | selectattr('type', 'eq', 'blob')
+         | selectattr('path', 'search', '^' + git_tree_prefix)
+         | selectattr('path', 'search', '\.' + template_extension + '$') | list }}
+    api_composite_files: >-
+      {{ repo_tree_response.json.tree | selectattr('type', 'eq', 'blob')
+         | selectattr('path', 'search', '^' + git_tree_prefix)
+         | selectattr('path', 'search', '\.yml$') | list }}
 
 # Keeps projectName from defaults or inventory; only when it is undefined does the
 # folder name of the first template become the project name.
-- name: Get Project name from template folder
+- name: Get Project name from template folder  # noqa: var-naming[pattern]
   ansible.builtin.set_fact:
     projectName: "{{ projectName | default(api_template_files[0].path | dirname | basename) }}"
 
@@ -89,7 +95,7 @@
     url: "https://raw.githubusercontent.com/{{ git_repo_slug }}/{{ git_branch | default('HEAD') }}/{{ item.path | replace(' ', '%20') }}"
     method: GET
     headers: "{{ git_auth_header }}"
-    return_content: yes
+    return_content: true
     status_code: 200
   loop: "{{ api_template_files }}"
   loop_control:
@@ -125,14 +131,23 @@
 
 # One object per template file with its content, commit summary and diff, matched to
 # the earlier results by loop position (tmpl_idx).
-- name: Build enriched template file objects
+# ansible-lint renders templates with placeholder values and cannot evaluate the
+# slice in _commit_message, hence the noqa.
+- name: Build enriched template file objects  # noqa: jinja[invalid]
   ansible.builtin.set_fact:
     enriched_template_files: "{{ enriched_template_files | default([]) + [enriched] }}"
   vars:
     _commit_list: "{{ template_commit_results.results[tmpl_idx].json }}"
     _commit: "{{ _commit_list[0] if _commit_list | length > 0 else {} }}"
-    _commit_message: "{{ (_commit.commit.author.date | default('') + ' | ' + _commit.commit.message | default('') + ' [' + _commit.commit.author.name | default('') + ']')[:catc_template_summary_maxchar] if _commit else 'Synced from Git' }}"
-    _diff_files: "{{ template_diff_results.results[tmpl_idx].json.files | default([]) if (include_diff_header and template_diff_results is defined and not (template_diff_results.results[tmpl_idx].skipped | default(false))) else [] }}"
+    _commit_message: >-
+      {{ (_commit.commit.author.date | default('') + ' | ' + _commit.commit.message | default('')
+          + ' [' + _commit.commit.author.name | default('') + ']')[:catc_template_summary_maxchar | int]
+         if _commit else 'Synced from Git' }}
+    _diff_files: >-
+      {{ template_diff_results.results[tmpl_idx].json.files | default([])
+         if (include_diff_header and template_diff_results is defined
+             and not (template_diff_results.results[tmpl_idx].skipped | default(false)))
+         else [] }}
     _file_patch: "{{ (_diff_files | selectattr('filename', 'eq', item.path) | list | first).patch | default('') if _diff_files | length > 0 else '' }}"
     enriched:
       name: "{{ item.path | basename }}"
@@ -152,7 +167,7 @@
     url: "https://raw.githubusercontent.com/{{ git_repo_slug }}/{{ git_branch | default('HEAD') }}/{{ item.path | replace(' ', '%20') }}"
     method: GET
     headers: "{{ git_auth_header }}"
-    return_content: yes
+    return_content: true
     status_code: 200
   loop: "{{ api_composite_files }}"
   loop_control:
@@ -177,7 +192,7 @@
 # DYNAMIC TEMPLATE PROCESSING ORDER
 # Instead of a static template_order dictionary, the playbook dynamically determines
 # template processing order based on composite template definitions:
-# 
+#
 # 1. Find all composite definition YAML files (.yml) in the repository
 # 2. Extract templates referenced in those composites (these are dependencies)
 # 3. Process regular templates first (not referenced in composites, for example the
@@ -207,8 +222,14 @@
 # regular_template_list.
 - name: Build template lists based on composite references
   ansible.builtin.set_fact:
-    priority_template_list: "{{ priority_template_list + [item] if (composite_referenced_templates is defined and item.name in composite_referenced_templates) else priority_template_list }}"
-    regular_template_list: "{{ regular_template_list + [item] if (composite_referenced_templates is not defined or item.name not in composite_referenced_templates) else regular_template_list }}"
+    priority_template_list: >-
+      {{ priority_template_list + [item]
+         if (composite_referenced_templates is defined and item.name in composite_referenced_templates)
+         else priority_template_list }}
+    regular_template_list: >-
+      {{ regular_template_list + [item]
+         if (composite_referenced_templates is not defined or item.name not in composite_referenced_templates)
+         else regular_template_list }}
   loop: "{{ enriched_template_files }}"
 
 # The resulting order is: regular templates, then the templates used by composites.
@@ -234,14 +255,16 @@
     loop_var: composite_file
 
 # One module call creates or updates all non-composite templates (state: merged).
-- name: Synchronize all templates using template_workflow_manager
+# Connection settings come from module_defaults in the playbook, hence the noqa.
+- name: Synchronize all templates using template_workflow_manager  # noqa: args[module]
   when: template_workflow_configs is defined
   cisco.dnac.template_workflow_manager:
     state: merged
     config: "{{ template_workflow_configs }}"
 
 # Composites go in a second call, after the member templates exist.
-- name: Synchronize composite templates using template_workflow_manager
+# Connection settings come from module_defaults in the playbook, hence the noqa.
+- name: Synchronize composite templates using template_workflow_manager  # noqa: args[module]
   when: composite_workflow_configs is defined
   cisco.dnac.template_workflow_manager:
     state: merged

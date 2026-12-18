@@ -134,9 +134,9 @@
     network_settings_list: >-
       {%- set ns = namespace(result=[]) -%}
       {%- for i in range(settings_data.project | length) -%}
-        {%- set entry   = settings_data.project[i] -%}
-        {%- set sname   = site_names[i] -%}
-        {%- set raw     = entry.network_settings -%}
+        {%- set entry = settings_data.project[i] -%}
+        {%- set sname = site_names[i] -%}
+        {%- set raw = entry.network_settings -%}
         {%- set payload = {} -%}
         {%- if raw.dhcp_server -%}
           {%- set payload = payload | combine({'dhcpServer': raw.dhcp_server}) -%}

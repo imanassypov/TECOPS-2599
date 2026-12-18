@@ -34,15 +34,15 @@
       {%- set ns = namespace(entries=[], seen=[]) -%}
       {%- for entry in settings_data.project -%}
         {%- set parent = entry.HierarchyParent | default('Global') -%}
-        {%- set area   = entry.HierarchyArea   | default('') -%}
-        {%- set bldg   = entry.HierarchyBldg   | default('') -%}
-        {%- set floor  = entry.HierarchyFloor  | default('') -%}
-        {%- set addr   = entry.HierarchyBldgAddress | default('') -%}
+        {%- set area = entry.HierarchyArea | default('') -%}
+        {%- set bldg = entry.HierarchyBldg | default('') -%}
+        {%- set floor = entry.HierarchyFloor | default('') -%}
+        {%- set addr = entry.HierarchyBldgAddress | default('') -%}
 
         {%- if area -%}
           {%- set area_path = parent + '/' + area -%}
           {%- if area_path not in ns.seen -%}
-            {%- set ns.seen    = ns.seen    + [area_path] -%}
+            {%- set ns.seen = ns.seen + [area_path] -%}
             {%- set ns.entries = ns.entries + [{'HierarchyName': area_path, 'SiteType': 'area'}] -%}
           {%- endif -%}
         {%- endif -%}
@@ -62,7 +62,7 @@
         {%- if area and bldg and floor -%}
           {%- set floor_path = parent + '/' + area + '/' + bldg + '/' + floor -%}
           {%- if floor_path not in ns.seen -%}
-            {%- set ns.seen    = ns.seen    + [floor_path] -%}
+            {%- set ns.seen = ns.seen + [floor_path] -%}
             {%- set ns.entries = ns.entries + [{'HierarchyName': floor_path, 'SiteType': 'floor'}] -%}
           {%- endif -%}
         {%- endif -%}
@@ -228,7 +228,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
-- name: Display site paths to be provisioned ({{ all_site_paths | length }} total)
+- name: "Display site paths to be provisioned | total {{ all_site_paths | length }}"
   # Informational — shows the ordered path list before any API calls are made.
   # For state=merged the list is shallow-first (parents created first).
   # For state=deleted it will be reversed below (children deleted first).
@@ -290,9 +290,9 @@
     site_configs_list: >-
       {%- set ns = namespace(result=[]) -%}
       {%- for path in all_site_paths -%}
-        {%- set site_name   = path.split('/')[-1] -%}
+        {%- set site_name = path.split('/')[-1] -%}
         {%- set site_parent = path.split('/')[:-1] | join('/') -%}
-        {%- set name_upper  = site_name | upper -%}
+        {%- set name_upper = site_name | upper -%}
 
         {%- if path in site_type_map -%}
           {%- set site_type = site_type_map[path] | trim -%}
@@ -308,16 +308,27 @@
           {%- if path in building_info_map -%}
             {%- set bld = building_info_map[path] -%}
           {%- else -%}
-            {%- set bld = {'address': default_building_address, 'country': default_building_country, 'latitude': default_building_latitude | float, 'longitude': default_building_longitude | float} -%}
+            {%- set bld = {'address': default_building_address, 'country': default_building_country,
+                           'latitude': default_building_latitude | float,
+                           'longitude': default_building_longitude | float} -%}
           {%- endif -%}
-          {%- set payload = {'site_type': 'building', 'site': {'building': {'name': site_name, 'parent_name': site_parent, 'address': bld.address, 'country': bld.country, 'latitude': bld.latitude, 'longitude': bld.longitude}}} -%}
+          {%- set payload = {'site_type': 'building', 'site': {'building': {
+                'name': site_name, 'parent_name': site_parent, 'address': bld.address,
+                'country': bld.country, 'latitude': bld.latitude, 'longitude': bld.longitude}}} -%}
         {%- elif site_type == 'floor' -%}
           {%- if path in floor_info_map -%}
             {%- set flr = floor_info_map[path] -%}
           {%- else -%}
-            {%- set flr = {'rf_model': default_floor_rf_model, 'units_of_measure': default_floor_units_of_measure, 'width': default_floor_width | int, 'length': default_floor_length | int, 'height': default_floor_height | int, 'floor_number': default_floor_number | int} -%}
+            {%- set flr = {'rf_model': default_floor_rf_model,
+                           'units_of_measure': default_floor_units_of_measure,
+                           'width': default_floor_width | int, 'length': default_floor_length | int,
+                           'height': default_floor_height | int,
+                           'floor_number': default_floor_number | int} -%}
           {%- endif -%}
-          {%- set payload = {'site_type': 'floor', 'site': {'floor': {'name': site_name, 'parent_name': site_parent, 'rf_model': flr.rf_model, 'units_of_measure': flr.units_of_measure, 'width': flr.width, 'length': flr.length, 'height': flr.height, 'floor_number': flr.floor_number}}} -%}
+          {%- set payload = {'site_type': 'floor', 'site': {'floor': {
+                'name': site_name, 'parent_name': site_parent, 'rf_model': flr.rf_model,
+                'units_of_measure': flr.units_of_measure, 'width': flr.width, 'length': flr.length,
+                'height': flr.height, 'floor_number': flr.floor_number}}} -%}
         {%- else -%}
           {%- set payload = {'site_type': 'area', 'site': {'area': {'name': site_name, 'parent_name': site_parent}}} -%}
         {%- endif -%}
@@ -367,16 +378,16 @@
   # explicitly under the key "Global" so parentId lookups work for
   # top-level areas (e.g. PODS whose parent_name is "Global").
   vars:
-    _all_sites:  "{{ catc_all_sites.catalyst_response.response | default([]) }}"
-    _named_map:  "{{ _all_sites | selectattr('nameHierarchy', 'defined') | list
+    _all_sites: "{{ catc_all_sites.catalyst_response.response | default([]) }}"
+    _named_map: "{{ _all_sites | selectattr('nameHierarchy', 'defined') | list
                      | items2dict(key_name='nameHierarchy', value_name='id') }}"
-    _global_id:  "{{ (_all_sites | selectattr('type', 'equalto', 'global')
+    _global_id: "{{ (_all_sites | selectattr('type', 'equalto', 'global')
                       | map(attribute='id') | list | first) | default('') }}"
   ansible.builtin.set_fact:
     site_id_map: "{{ _named_map | combine({'Global': _global_id}) }}"
 
 # Prints the map, so you can see which sites already exist before any change.
-- name: "Phase A — site_id_map ({{ site_id_map | length }} existing sites)"
+- name: "Phase A — site_id_map | existing sites {{ site_id_map | length }}"
   ansible.builtin.debug:
     msg: "{{ site_id_map }}"
 
@@ -407,7 +418,7 @@
 #
 # loop_var names the loop item site_config inside the included file; label sets what
 # Ansible prints per item; when runs Phase B only for state=merged (the default).
-- name: "Phase B — Create/update sites ({{ site_configs_list | length }} total)"
+- name: "Phase B — Create/update sites | total {{ site_configs_list | length }}"
   ansible.builtin.include_tasks: create_or_update_site.yml
   loop: "{{ site_configs_list }}"
   loop_control:
@@ -431,7 +442,7 @@
 #   DELETE /dna/intent/api/v2/buildings/{id}  (building)
 #   DELETE /dna/intent/api/v2/floors/{id}     (floor)
 #
-- name: "Phase C — Delete sites ({{ site_configs_list | length }} total, children first)"
+- name: "Phase C — Delete sites, children first | total {{ site_configs_list | length }}"
   ansible.builtin.include_tasks: delete_site.yml
   loop: "{{ site_configs_list | reverse | list }}"
   loop_control:

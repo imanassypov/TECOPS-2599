@@ -69,7 +69,8 @@
 
 # ── Step 3: Create/update and assign switching network profiles ────────────
 # state: merged means create or update. All profiles go to the module in one call.
-- name: Create/update switching network profile
+# Connection settings come from module_defaults in the playbook, hence the noqa.
+- name: Create/update switching network profile  # noqa: args[module]
   cisco.dnac.network_profile_switching_workflow_manager:
     state: merged
     config: "{{ profile_list }}"

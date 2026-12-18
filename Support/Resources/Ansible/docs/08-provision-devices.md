@@ -613,16 +613,16 @@ ok: [catalyst_center] => Settings data loaded — 1 entries found.
 TASK [device_provisioning : Validate site device map is non-empty] *************
 ok: [catalyst_center] => 1 site(s) / 6 device(s) to provision.
 
-TASK [device_provisioning : [Global/PODS/POD 0/Building P0/Floor 1] Report skipped (already provisioned) devices]
+TASK [device_provisioning : Report skipped (already provisioned) devices | Global/PODS/POD 0/Building P0/Floor 1]
 ok: [catalyst_center] =>
   msg: Skipping 2 already-provisioned device(s) (set force_reprovision=true to override): 198.19.1.5, 198.19.1.6
 
-TASK [device_provisioning : [Global/PODS/POD 0/Building P0/Floor 1] Poll async provision task]
+TASK [device_provisioning : Poll async provision task | Global/PODS/POD 0/Building P0/Floor 1]
 FAILED - RETRYING: ... (34 retries left)
 FAILED - RETRYING: ... (33 retries left)
 ok: [catalyst_center]
 
-TASK [device_provisioning : [Global/PODS/POD 0/Building P0/Floor 1] Provisioning result summary]
+TASK [device_provisioning : Provisioning result summary | Global/PODS/POD 0/Building P0/Floor 1]
 ok: [catalyst_center] =>
   msg:
     - ┌─────────────────────────────────────────────────────────────────┐

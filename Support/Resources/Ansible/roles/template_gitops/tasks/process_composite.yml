@@ -28,7 +28,12 @@
 # with_items (older form of loop) adds one member entry per template name.
 - name: Build containing templates list
   ansible.builtin.set_fact:
-    containing_templates_list: "{{ containing_templates_list | default([]) + [{'name': item, 'composite': false, 'project_name': projectName, 'description': 'description','language': 'JINJA', 'device_types': default_device_types,'software_type': default_software_type, 'software_variant': default_software_variant, 'templateParams': [], 'tags': []}] }}"
+    containing_templates_list: >-
+      {{ containing_templates_list | default([]) + [{
+           'name': item, 'composite': false, 'project_name': projectName,
+           'description': 'description', 'language': 'JINJA',
+           'device_types': default_device_types, 'software_type': default_software_type,
+           'software_variant': default_software_variant, 'templateParams': [], 'tags': []}] }}
   with_items: "{{ composite_template_names }}"
 
 # Appends this composite (composite: true, with its member list) to

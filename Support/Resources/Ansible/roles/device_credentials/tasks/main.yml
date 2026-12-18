@@ -103,7 +103,7 @@
       {{ ns.result }}
 
 # Prints the NETCONF credential descriptions taken from settings.json.
-- name: Display NETCONF credentials to be processed ({{ netconf_list | length }} total)
+- name: "Display NETCONF credentials to be processed | total {{ netconf_list | length }}"
   ansible.builtin.debug:
     msg: "{{ netconf_list | map(attribute='description') | list }}"
 
@@ -122,11 +122,12 @@
 # global_credential_details so the module targets the right credentials.
 #
 # when: skips the call if wfm_config is empty (nothing to create, assign or delete).
-- name: "Phase A — Manage CLI+SNMP credentials (state={{ state | default('merged') }})"
+# Connection settings come from module_defaults in the playbook, hence the noqa.
+- name: "Phase A — Manage CLI+SNMP credentials (state={{ state | default('merged') }})"  # noqa: args[module]
   cisco.dnac.device_credential_workflow_manager:
-    state:         "{{ state | default('merged') }}"
+    state: "{{ state | default('merged') }}"
     config_verify: "{{ catc_debug | default(false) | bool }}"
-    config:        "{{ wfm_config }}"
+    config: "{{ wfm_config }}"
   when: wfm_config | length > 0
 
 # ── Phase B: Create / update NETCONF credentials (state=merged) ───────────
@@ -180,7 +181,7 @@
     - netconf_list | length > 0
 
 # Prints the NETCONF credentials that already exist in Catalyst Center, keyed by port.
-- name: "Phase B — netconf_port_map ({{ netconf_port_map | default({}) | length }} existing)"
+- name: "Phase B — netconf_port_map | existing {{ netconf_port_map | default({}) | length }}"
   ansible.builtin.debug:
     msg: "{{ netconf_port_map | default({}) }}"
   when:
@@ -217,7 +218,7 @@
 
 # include_tasks runs netconf_create_or_update.yml once per NETCONF entry; loop_var
 # names the entry netconf_config and label is what Ansible prints for it.
-- name: "Phase B — Create/update NETCONF credentials ({{ netconf_list | length }} total)"
+- name: "Phase B — Create/update NETCONF credentials | total {{ netconf_list | length }}"
   ansible.builtin.include_tasks: netconf_create_or_update.yml
   loop: "{{ netconf_list }}"
   loop_control:
@@ -263,7 +264,7 @@
     - netconf_list | length > 0
 
 # Runs netconf_delete.yml once per NETCONF entry from settings.json (netconf_config).
-- name: "Phase C — Delete NETCONF credentials ({{ netconf_list | length }} total)"
+- name: "Phase C — Delete NETCONF credentials | total {{ netconf_list | length }}"
   ansible.builtin.include_tasks: netconf_delete.yml
   loop: "{{ netconf_list }}"
   loop_control:
