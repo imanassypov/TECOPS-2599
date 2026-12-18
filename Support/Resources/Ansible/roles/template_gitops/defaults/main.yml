@@ -56,3 +56,17 @@ default_device_types:
 
 # Maximum length of the per-template commit summary (date | message [author]).
 catc_template_summary_maxchar: 1024
+
+# ── GitOps (Cisco Workflows GitOps Dispatcher + Ansible/gitops/gitops-run.sh) ──
+# Sync only these template files, by name, for example ['DEFN-CLIENT-PORTS.j2'].
+# gitops-run.sh sets this to the files of the change it deploys. A composite
+# definition (.yml) is synced only if it is listed too. Empty (the default) syncs
+# every template, as before.
+template_gitops_only_files: []
+# Set by gitops-run.sh to its job ID. Empty means a manual run.
+gitops_runner_job: ""
+# A manual run stops while any pull request has one of these labels: its change is
+# merged but waits for a scheduled time, so syncing now would put it live early.
+gitops_hold_labels: ["gitops-pending", "gitops-reschedule"]
+# true lets a manual run go ahead even while scheduled changes are waiting.
+gitops_ignore_pending: false

@@ -25,6 +25,39 @@
   ansible.builtin.set_fact:
     git_auth_header: "{{ {'Authorization': 'Bearer ' + git_token} if (git_token is defined and git_token | length > 0) else {} }}"
 
+# The Cisco Workflows GitOps Dispatcher labels a merged pull request gitops-pending
+# while its change waits for the scheduled time, and gitops-reschedule when it
+# missed that time. Its template is already on main, so a manual run would put it
+# live early. A manual run therefore stops while any pull request has one of
+# gitops_hold_labels. The dispatcher's own runs (gitops-run.sh) set gitops_runner_job.
+- name: Look for merged changes that wait for their scheduled time
+  when:
+    - gitops_runner_job | length == 0
+    - not gitops_ignore_pending | bool
+  ansible.builtin.uri:
+    url: "{{ git_api_base }}/repos/{{ git_repo_slug }}/issues?state=all&per_page=100&labels={{ item | urlencode }}"
+    method: GET
+    headers: "{{ git_auth_header | combine({'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}) }}"
+    status_code: 200
+  loop: "{{ gitops_hold_labels }}"
+  register: gitops_hold_check
+
+- name: Stop if merged changes wait for their scheduled time
+  when:
+    - gitops_runner_job | length == 0
+    - not gitops_ignore_pending | bool
+    - _held | length > 0
+  vars:
+    _held: >-
+      {{ gitops_hold_check.results | map(attribute='json') | flatten
+         | map(attribute='number') | unique | sort | list }}
+  ansible.builtin.fail:
+    msg: >-
+      Pull requests {{ _held | map('string') | map('regex_replace', '^', '#') | join(', ') }}
+      are merged but wait for their scheduled time (label {{ gitops_hold_labels | join(' or ') }}).
+      Syncing the templates now would put them live early. Wait for the GitOps
+      Dispatcher, or run again with -e gitops_ignore_pending=true.
+
 # GET the repository from the GitHub REST API. status_code accepts 404 too, so the next
 # task can fail with a clear message. register keeps the reply in git_repo_check.
 - name: Verify GitHub repository is accessible
@@ -81,6 +114,26 @@
       {{ repo_tree_response.json.tree | selectattr('type', 'eq', 'blob')
          | selectattr('path', 'search', '^' + git_tree_prefix)
          | selectattr('path', 'search', '\.yml$') | list }}
+
+# Only when template_gitops_only_files is set (gitops-run.sh does this): keep just
+# the listed files. The regex matches a listed name at the end of each path.
+- name: Keep only the files in template_gitops_only_files
+  when: template_gitops_only_files | length > 0
+  vars:
+    _only_regex: "(^|/)({{ template_gitops_only_files | map('regex_escape') | join('|') }})$"
+  ansible.builtin.set_fact:
+    api_template_files: "{{ api_template_files | selectattr('path', 'search', _only_regex) | list }}"
+    api_composite_files: "{{ api_composite_files | selectattr('path', 'search', _only_regex) | list }}"
+
+# Every listed file must exist in the repository; a missing one is a typo or a deleted file.
+- name: Check that every file in template_gitops_only_files was found
+  when: template_gitops_only_files | length > 0
+  ansible.builtin.assert:
+    that: (api_template_files + api_composite_files) | length == template_gitops_only_files | unique | length
+    fail_msg: >-
+      template_gitops_only_files lists {{ template_gitops_only_files | join(', ') }}, but only
+      {{ (api_template_files + api_composite_files) | map(attribute='path') | map('basename') | join(', ') or 'none' }}
+      were found under {{ git_repo_subfolder }} on {{ git_branch }}.
 
 # Keeps projectName from defaults or inventory; only when it is undefined does the
 # folder name of the first template become the project name.

@@ -28,3 +28,10 @@ member_template_params: {}
 task_poll_retries: 36
 # Seconds between each status poll.
 task_poll_delay: 5
+
+# ── GitOps runner (Support/Resources/Ansible/gitops) ──────────────────────
+# Deploy only to devices with these hostnames, for example
+# ['Leaf-01.dcloud.cisco.com']. gitops-run.sh sets it to the devices whose
+# configuration a change affects. Hostnames are compared without regard to case.
+# Empty (the default) deploys to every target, as before.
+composite_deploy_limit_hostnames: []

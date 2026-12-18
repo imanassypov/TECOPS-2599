@@ -275,6 +275,9 @@ member_template_params: {}
 # Async task polling
 task_poll_retries: 36
 task_poll_delay: 5
+
+# GitOps (gitops-run.sh): deploy only to these hostnames ([] = every target)
+composite_deploy_limit_hostnames: []
 ```
 
 | Variable | Where | Purpose | Default |
@@ -284,6 +287,7 @@ task_poll_delay: 5
 | `member_template_params` | role defaults | Dict of per-member template parameter overrides keyed by template name | `{}` |
 | `task_poll_retries` | role defaults | Maximum number of task status polls after submitting a deploy request | `36` |
 | `task_poll_delay` | role defaults | Seconds to wait between each status poll | `5` |
+| `composite_deploy_limit_hostnames` | role defaults | Deploy only to devices with these hostnames (compared without regard to case). [`gitops-run.sh`](../gitops/README.md) sets it to the devices the Cisco Workflows GitOps Dispatcher names: the devices a data-model change affects. An entry with no listed device deploys nothing. | `[]` (every target) |
 
 > **Tip:** With the defaults, the playbook will poll for up to `36 × 5 = 180 seconds` (3 minutes) before timing out a deployment task.
 

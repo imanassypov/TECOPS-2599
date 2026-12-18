@@ -81,6 +81,7 @@ Point the playbook at any GitHub repository subfolder containing `.j2` files and
 
 | Phase | HTTP | Endpoint | Why it is used | API Docs |
 |---|---|---|---|---|
+| Scheduled-change check (manual runs only) | GET | https://api.github.com/repos/{owner}/{repo}/issues?state=all&labels={label} | Stop while a merged GitOps change waits for its scheduled time (one call per label in `gitops_hold_labels`) | GitHub REST: [Issues API](https://docs.github.com/en/rest/issues/issues) |
 | Repository access check | GET | https://api.github.com/repos/{owner}/{repo} | Validate repository exists and token access is valid | GitHub REST: [Repositories API](https://docs.github.com/en/rest/repos/repos) |
 | Branch validation | GET | https://api.github.com/repos/{owner}/{repo}/branches/{branch} | Confirm requested branch is available | GitHub REST: [Branches API](https://docs.github.com/en/rest/branches/branches) |
 | Tree discovery | GET | https://api.github.com/repos/{owner}/{repo}/git/trees/{branch}?recursive=1 | Enumerate candidate template and composite files | GitHub REST: [Git trees API](https://docs.github.com/en/rest/git/trees) |
@@ -224,6 +225,17 @@ These values, defined in `roles/template_gitops/defaults/main.yml`, are applied 
 | `default_template_version` | `1.0` | Version label written to CatC. Does not auto-increment. |
 | `catc_template_summary_maxchar` | `1024` | Maximum length (characters) of the per-template commit summary (`date \| message [author]`). The summary is built but not sent to CatC, so this does not affect the template description. |
 | `default_device_types` | *(list — see below)* | List of device families and series that can use these templates. Must match what CatC knows about your devices. |
+
+#### GitOps runner settings
+
+These are also in `roles/template_gitops/defaults/main.yml`. With the defaults, stage 06 behaves as before: it syncs every template. The [GitOps runner](../gitops/README.md), `gitops-run.sh`, sets the first two when the Cisco Workflows GitOps Dispatcher deploys a merged data-model change.
+
+| Variable | Default | Description |
+|---|---|---|
+| `template_gitops_only_files` | `[]` | Sync only these template files, by name, for example `['DEFN-CLIENT-PORTS.j2']`. A composite definition (`.yml`) is synced only if it is listed too. The run fails if a listed file is not in the repository. |
+| `gitops_runner_job` | `""` | Set by the runner to its job ID. Empty means a manual run. |
+| `gitops_hold_labels` | `['gitops-pending', 'gitops-reschedule']` | A manual run first asks GitHub for pull requests with these labels. Such a change is merged but waits for its scheduled time, so a manual run stops: syncing now would put it live early. |
+| `gitops_ignore_pending` | `false` | `true` lets a manual run go ahead even while scheduled changes are waiting. |
 
 **`default_device_types` structure:**
 
@@ -410,6 +422,15 @@ git_repo: "https://github.com/imanassypov/TECOPS-2599.git"
 git_repo_slug = "imanassypov/TECOPS-2599"
 ```
 
+**Scheduled-change check (manual runs only):** the [GitOps Pipeline](../../README.md#gitops-pipeline) merges a scheduled change into `main` before its time, and labels its pull request `gitops-pending`. A manual run would sync it early, so it first asks GitHub for pull requests with each label in `gitops_hold_labels` and stops if there are any. Runs started by [`gitops-run.sh`](../gitops/README.md) set `gitops_runner_job` and skip this check, as does `-e gitops_ignore_pending=true`.
+
+```
+GET https://api.github.com/repos/{git_repo_slug}/issues?state=all&per_page=100&labels=gitops-pending
+GET https://api.github.com/repos/{git_repo_slug}/issues?state=all&per_page=100&labels=gitops-reschedule
+    ← [] for both: go on
+    ← any pull request: fail — "Pull requests #12 are merged but wait for their scheduled time ..."
+```
+
 **Pre-flight API calls:**
 
 ```
@@ -458,6 +479,8 @@ All tree entries where:
   AND path starts with "Projects/BGP_EVPN/DayNTemplates/"
   AND path ends with ".yml"  → api_composite_files[]  (1 file)
 ```
+
+**GitOps file filter (only when `template_gitops_only_files` is set):** both lists keep only the files whose name is listed, for example `['DEFN-CLIENT-PORTS.j2']`. The run fails if a listed file is not found. `gitops-run.sh` sets this list to the DEFN files of the change it deploys.
 
 ---
 

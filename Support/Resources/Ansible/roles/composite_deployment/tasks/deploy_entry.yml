@@ -167,6 +167,33 @@
       Ensure the device is discovered and managed before deploying templates.
   loop: "{{ deploy_entry.template_target }}"
 
+# Only when composite_deploy_limit_hostnames is set (gitops-run.sh does this):
+# keep only the devices whose hostname is listed. The deploy, polling and summary
+# steps below all work from _device_uuid_map, so they follow the limit. An entry
+# with no listed device deploys nothing.
+- name: "Limit to composite_deploy_limit_hostnames | {{ deploy_entry.template_name }}"
+  when: composite_deploy_limit_hostnames | length > 0
+  vars:
+    _limit: "{{ composite_deploy_limit_hostnames | map('lower') | list }}"
+  ansible.builtin.set_fact:
+    _device_uuid_map: >-
+      {%- set ns = namespace(result={}) -%}
+      {%- for ip, device in _device_uuid_map.items() -%}
+        {%- if device.hostname | lower in _limit -%}
+          {%- set ns.result = ns.result | combine({ip: device}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.result }}
+
+# Shows which devices the limit kept for this entry.
+- name: "Devices kept by the limit | {{ deploy_entry.template_name }}"
+  when: composite_deploy_limit_hostnames | length > 0
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'Deploying to ' ~ (_device_uuid_map.values() | map(attribute='hostname') | join(', '))
+         if _device_uuid_map | length > 0
+         else 'No target of this entry is in composite_deploy_limit_hostnames; nothing is deployed.' }}
+
 
 # ── Step D: Build memberTemplateDeploymentInfo ──────────────────────────────
 #
@@ -404,7 +431,7 @@
       {%- set _ = rows.append(('Template', deploy_entry.template_name)) -%}
       {%- set _ = rows.append(('Project', deploy_entry.project_name)) -%}
       {%- set _ = rows.append(('Site', deploy_entry.site)) -%}
-      {%- set _ = rows.append(('Target devices', deploy_entry.template_target | join(', '))) -%}
+      {%- set _ = rows.append(('Target devices', _device_uuid_map | list | join(', ') or 'none (limited)')) -%}
       {%- set any_err = _deploy_results.results | selectattr('failed', 'equalto', true) | list | length > 0 -%}
       {%- set _ = rows.append(('API errors', 'YES ✗' if any_err else 'none ✓')) -%}
       {%- for d in _deployment_status_ids | default([]) -%}
