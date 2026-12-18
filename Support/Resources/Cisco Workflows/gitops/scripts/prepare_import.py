@@ -83,10 +83,12 @@ class Client:
             raise SetupError(f"GET {resource}: the reply is not JSON") from None
 
 
-def _id(value, prefix):
-    if not isinstance(value, str) or not re.fullmatch(re.escape(prefix) + r"[0-9A-Za-z]{35}", value):
-        raise SetupError(f"missing or invalid {prefix or 'Remote'} ID")
-    return value
+def _id(value, prefix, what):
+    """value if it is an ID with this prefix; IDs are not secret, so a bad one is shown."""
+    if isinstance(value, str) and re.fullmatch(re.escape(prefix) + r"[0-9A-Za-z]{20,64}", value):
+        return value
+    shown = repr(value)[:100] if isinstance(value, (str, int)) else f"a {type(value).__name__}"
+    raise SetupError(f"{what}: expected an ID starting with {prefix!r}, got {shown}")
 
 
 def _list(value, what):
@@ -106,14 +108,15 @@ def _target(client, targets, keys, name, target_type, key_type):
         raise SetupError(f"expected one target named {name!r}; found {len(found)}")
     if found[0].get("type") != target_type:
         raise SetupError(f"target {name!r} must be an {TYPES[target_type]} target")
-    target_id = _id(found[0].get("unique_name"), "definition_target_")
+    target_id = _id(found[0].get("unique_name"), "definition_target_", f"target {name!r}")
     detail = client.get(f"targets/{target_id}")
     properties = detail.get("properties") if isinstance(detail, dict) else None
     if not isinstance(properties, dict):
         raise SetupError(f"target {name!r}: the detail has no properties")
     if not properties.get("default_runtime_user_id"):
         raise SetupError(f"target {name!r} has no default account key; choose one in the target's settings")
-    key_id = _id(properties.get("default_runtime_user_id"), "definition_runtime_user_")
+    key_id = _id(properties.get("default_runtime_user_id"), "definition_runtime_user_",
+                 f"default account key of target {name!r}")
     key = [k for k in keys if k.get("unique_name") == key_id]
     if len(key) != 1 or key[0].get("type") != key_type:
         raise SetupError(f"the default account key of target {name!r} must be a {TYPES[key_type]} account key")
@@ -136,7 +139,8 @@ def discover(client, github_name, server_name=None):
             client, targets, keys, server_name, "terminal.unix_linux_endpoint", "runtime_user.terminal_key_credentials")
         ids.update({"REPLACE_WITH_SCRIPT_SERVER_TARGET_ID": target_id,
                     "REPLACE_WITH_SCRIPT_SERVER_ACCOUNT_KEY_ID": key_id,
-                    "REPLACE_WITH_REMOTE_ID": _id(properties.get("ao_remote_id"), "")})
+                    "REPLACE_WITH_REMOTE_ID": _id(properties.get("ao_remote_id"), "",
+                                                  f"Remote of target {server_name!r}")})
         names.update({target_id: server_name, key_id: key_name})
     return ids, names
 

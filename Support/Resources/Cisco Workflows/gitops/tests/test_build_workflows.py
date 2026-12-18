@@ -253,6 +253,8 @@ class PrepareImportTests(unittest.TestCase):
                                (self.client(), "TECOPS Script Server")):
             with self.assertRaises(pi.SetupError, msg=target):
                 pi.discover(client, target)
+        with self.assertRaisesRegex(pi.SetupError, "default account key of target 'GitHub TECOPS-2599'.*'x-1'"):
+            pi._id("x-1", "definition_runtime_user_", "default account key of target 'GitHub TECOPS-2599'")
         with self.assertRaises(pi.SetupError):
             pi.render({}, {}, FOLDER / "out")
         with self.assertRaises(pi.SetupError):  # anywhere in the repository, not just under Support/
