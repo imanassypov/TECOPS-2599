@@ -82,7 +82,7 @@ The diagram below shows every decision point and state transition from startup t
 
 ![Logical Flow](diagrams/04-device-discovery-logical-flow.png)
 
-> Source: [`diagrams/04-device-discovery-logical-flow.mmd`](diagrams/04-device-discovery-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/04-device-discovery-logical-flow.mmd -o diagrams/04-device-discovery-logical-flow.png --scale 3`
+> Source: [`diagrams/04-device-discovery-logical-flow.drawio`](diagrams/04-device-discovery-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/04-device-discovery-logical-flow.png diagrams/04-device-discovery-logical-flow.drawio`
 
 ### Playbook ordering dependency
 
@@ -138,7 +138,7 @@ Support/Resources/Ansible/
 └── docs/
     ├── 04-device-discovery.md  # This file
     └── diagrams/
-        ├── 04-device-discovery-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        ├── 04-device-discovery-logical-flow.drawio  # draw.io source — edit in draw.io, then re-export the PNG
         └── 04-device-discovery-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
 

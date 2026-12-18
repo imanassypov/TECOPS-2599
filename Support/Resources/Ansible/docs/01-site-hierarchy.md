@@ -89,7 +89,7 @@ Support/Resources/Ansible/
 `-- docs/
     |-- 01-site-hierarchy.md         # this file
     `-- diagrams/
-        |-- 01-site-hierarchy-logical-flow.mmd
+        |-- 01-site-hierarchy-logical-flow.drawio
         `-- 01-site-hierarchy-logical-flow.png
 ```
 
@@ -179,9 +179,9 @@ The execution flow below matches the current task orchestration in playbooks/01_
 
 ![Logical flow for site hierarchy automation](diagrams/01-site-hierarchy-logical-flow.png)
 
-Source file: [diagrams/01-site-hierarchy-logical-flow.mmd](diagrams/01-site-hierarchy-logical-flow.mmd)
+Source file: [diagrams/01-site-hierarchy-logical-flow.drawio](diagrams/01-site-hierarchy-logical-flow.drawio) (edit it in draw.io)
 
-Re-render (from docs/): `mmdc -i diagrams/01-site-hierarchy-logical-flow.mmd -o diagrams/01-site-hierarchy-logical-flow.png --scale 3`
+Re-export the PNG (from docs/): `drawio --export --format png --scale 2 --border 0 --output diagrams/01-site-hierarchy-logical-flow.png diagrams/01-site-hierarchy-logical-flow.drawio`
 
 ### Main Playbook Flow (playbooks/01_site_hierarchy.yml)
 

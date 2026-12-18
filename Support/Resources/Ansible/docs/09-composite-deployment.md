@@ -128,7 +128,7 @@ The diagram below shows every decision point and state transition from startup t
 
 ![Logical Flow](diagrams/09-composite-deployment-logical-flow.png)
 
-> Source: [`diagrams/09-composite-deployment-logical-flow.mmd`](diagrams/09-composite-deployment-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/09-composite-deployment-logical-flow.mmd -o diagrams/09-composite-deployment-logical-flow.png --scale 3`
+> Source: [`diagrams/09-composite-deployment-logical-flow.drawio`](diagrams/09-composite-deployment-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/09-composite-deployment-logical-flow.png diagrams/09-composite-deployment-logical-flow.drawio`
 
 ---
 
@@ -176,7 +176,7 @@ Support/Resources/Ansible/
 └── docs/
     ├── 09-composite-deployment.md      # This document
     └── diagrams/
-        ├── 09-composite-deployment-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        ├── 09-composite-deployment-logical-flow.drawio  # draw.io source — edit in draw.io, then re-export the PNG
         └── 09-composite-deployment-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
 

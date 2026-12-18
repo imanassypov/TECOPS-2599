@@ -102,7 +102,7 @@ The diagram below shows every decision point and state transition from startup t
 
 ![Logical Flow](diagrams/03-credentials-logical-flow.png)
 
-> Source: [`diagrams/03-credentials-logical-flow.mmd`](diagrams/03-credentials-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/03-credentials-logical-flow.mmd -o diagrams/03-credentials-logical-flow.png --scale 3`
+> Source: [`diagrams/03-credentials-logical-flow.drawio`](diagrams/03-credentials-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/03-credentials-logical-flow.png diagrams/03-credentials-logical-flow.drawio`
 
 ---
 
@@ -156,7 +156,7 @@ Support/Resources/Ansible/
 └── docs/
     ├── 03-credentials.md             # This file
     └── diagrams/
-        ├── 03-credentials-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        ├── 03-credentials-logical-flow.drawio  # draw.io source — edit in draw.io, then re-export the PNG
         └── 03-credentials-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
 

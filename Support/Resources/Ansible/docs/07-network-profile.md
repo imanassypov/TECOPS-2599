@@ -81,7 +81,7 @@ The diagram below shows every decision point and state transition from startup t
 
 ![Logical Flow](diagrams/07-network-profile-logical-flow.png)
 
-> Source: [`diagrams/07-network-profile-logical-flow.mmd`](diagrams/07-network-profile-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/07-network-profile-logical-flow.mmd -o diagrams/07-network-profile-logical-flow.png --scale 3`
+> Source: [`diagrams/07-network-profile-logical-flow.drawio`](diagrams/07-network-profile-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/07-network-profile-logical-flow.png diagrams/07-network-profile-logical-flow.drawio`
 
 ---
 
@@ -127,7 +127,7 @@ Support/Resources/Ansible/
 └── docs/
     ├── 07-network-profile.md   # This document
     └── diagrams/
-        ├── 07-network-profile-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        ├── 07-network-profile-logical-flow.drawio  # draw.io source — edit in draw.io, then re-export the PNG
         └── 07-network-profile-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
 

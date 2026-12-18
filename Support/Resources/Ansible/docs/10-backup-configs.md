@@ -101,7 +101,10 @@ Support/Resources/Ansible/
 │           └── prune.yml       # retention pruning
 ├── config-backups/             # backup output (default backup_root_dir)
 └── docs/
-    └── 10-backup-configs.md    # this file
+    ├── 10-backup-configs.md    # this file
+    └── diagrams/
+        ├── 10-backup-configs-logical-flow.drawio  # draw.io source — edit in draw.io, then re-export the PNG
+        └── 10-backup-configs-logical-flow.png     # rendered diagram (embedded below)
 ```
 
 Links: [ansible.cfg](../ansible.cfg) · [inventory.yml](../inventory.yml) · [vault.yml.example](../group_vars/all/vault.yml.example) · [requirements.yml](../requirements.yml) · [requirements.txt](../requirements.txt) · [10_backup_configs.yml](../playbooks/10_backup_configs.yml) · [config_backup/defaults/main.yml](../roles/config_backup/defaults/main.yml) · [config_backup/tasks/](../roles/config_backup/tasks/)
@@ -150,6 +153,10 @@ vault_device_enable_password: "<enable-password>"
 ```
 
 ## How It Works
+
+![Logical Flow](diagrams/10-backup-configs-logical-flow.png)
+
+> Source: [`diagrams/10-backup-configs-logical-flow.drawio`](diagrams/10-backup-configs-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/10-backup-configs-logical-flow.png diagrams/10-backup-configs-logical-flow.drawio`
 
 1. Loads encrypted credentials from the shared `group_vars/all/vault.yml` (Ansible loads it automatically).
 2. Builds a run timestamp using controller time (`roles/config_backup/tasks/timestamp.yml`, run once on localhost).

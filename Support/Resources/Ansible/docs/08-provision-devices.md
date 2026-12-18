@@ -127,7 +127,7 @@ The diagram below shows every decision point and state transition from startup t
 
 ![Logical Flow](diagrams/08-provision-devices-logical-flow.png)
 
-> Source: [`diagrams/08-provision-devices-logical-flow.mmd`](diagrams/08-provision-devices-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/08-provision-devices-logical-flow.mmd -o diagrams/08-provision-devices-logical-flow.png --scale 3`
+> Source: [`diagrams/08-provision-devices-logical-flow.drawio`](diagrams/08-provision-devices-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/08-provision-devices-logical-flow.png diagrams/08-provision-devices-logical-flow.drawio`
 
 ---
 
@@ -179,7 +179,7 @@ Support/Resources/Ansible/
 └── docs/
     ├── 08-provision-devices.md # This document
     └── diagrams/
-        ├── 08-provision-devices-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        ├── 08-provision-devices-logical-flow.drawio  # draw.io source — edit in draw.io, then re-export the PNG
         └── 08-provision-devices-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
 
