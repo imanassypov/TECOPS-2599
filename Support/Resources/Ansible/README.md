@@ -330,6 +330,7 @@ Support/Resources/Ansible/
 │   ├── config_backup/           # 10
 │   └── catc_cleanup/            # 11
 ├── docs/                        # one document per stage + diagrams/
+├── gitops/                      # GitOps Pipeline: gitops-run.sh (called by the Cisco Workflows Dispatcher) and tests
 ├── config-backups/              # stage 10 output
 └── Recordings/
 ```
