@@ -65,8 +65,8 @@ source ~/tecops-venv/bin/activate
    x86_64 package runs `register-remote` on the host, before Compose starts.
    That binary requires glibc **2.34 or later**. Run `getconf GNU_LIBC_VERSION`
    on the intended Remote host and confirm Docker Engine and its Compose
-   plugin are available. The Ubuntu 20.04 Script Server ships with glibc
-   2.31 and cannot run this package. If you see `GLIBC_2.32` or `GLIBC_2.34`
+   plugin are available. A Script Server on Ubuntu 20.04 (glibc 2.31) cannot
+   run this package; Ubuntu 22.04 (glibc 2.35) can. If you see `GLIBC_2.32` or `GLIBC_2.34`
    not found, do not upgrade glibc in place. Keep Ansible on the Script
    Server and use a compatible Linux x86_64 host with network access to both
    the Script Server and the Workflows tenant, or ask the pod administrator
@@ -101,6 +101,8 @@ source ~/tecops-venv/bin/activate
    then remove the staged registration ZIP. If the containers started but the
    Remote does not connect, check outbound TCP `5671` from the Remote host to
    the tenant's regional endpoint.
+5. Make the Remote start at boot (once per pod). See
+   [Check and start the Workflows Remote](#check-and-start-the-workflows-remote).
 
 The lab installers verify the archive's pinned SHA-256 digest. A failed
 attempt can leave the root-owned `/opt/tecops-workflows-remote` directory even
@@ -111,6 +113,107 @@ reusable dCloud image without an active registration.
 Bind a Unix/Linux Endpoint for the Script Server (`198.18.134.28`) to the
 connected Remote and configure its SSH runner account. This is required even
 when the Remote and Ansible run on the same host.
+
+#### Check and start the Workflows Remote
+
+Use this on a fresh pod, after a reboot, or whenever a workflow cannot reach the
+Script Server. The Remote's containers are defined with `restart: "no"`, so
+Docker does not start them at boot: on a fresh pod they are stopped until you
+start them or enable the service in step 4.
+
+Run the commands on the Remote host (the Script Server when the Remote runs
+there). The deployment folder is root-only, so every command uses `sudo`:
+
+```bash
+REMOTE_DIR=/opt/tecops-workflows-remote/xdr-automate-remote
+```
+
+1. **Is a Remote registered on this host?**
+
+   ```bash
+   sudo test -f "$REMOTE_DIR/ao-remote.env" && echo registered || echo "not registered"
+   ```
+
+   `not registered` means this pod has no Remote yet: follow
+   [Connect a dCloud pod to Cisco Workflows](#connect-a-dcloud-pod-to-cisco-workflows).
+   Registration writes `ao-remote.env`, the `adapter.*.env` files and `secrets/`;
+   deregistration removes them.
+
+2. **Check the containers**
+
+   ```bash
+   sudo "$REMOTE_DIR/register-remote" -s
+   sudo docker compose --project-directory "$REMOTE_DIR" ps -a
+   ```
+
+   A running Remote lists `ao-remote` and ten `adapter.*` containers as
+   `Up … (healthy)`. `No XDR containers are running`, or `Exited` in the
+   `ps -a` output, means they are stopped.
+
+3. **Start the containers**
+
+   ```bash
+   sudo docker compose --project-directory "$REMOTE_DIR" up -d
+   sudo "$REMOTE_DIR/register-remote" -s
+   ```
+
+   Allow about a minute for every container to report `(healthy)`. If `up -d`
+   reports `pull access denied for xdr-automate/...`, the Remote's images are not
+   on this host; register again with a fresh `remotePackage.zip` (step 1).
+
+4. **Start the Remote at boot (once per pod)**
+
+   ```bash
+   systemctl is-enabled workflows-remote.service
+   ```
+
+   `enabled` means it is already set up; skip to step 5. Otherwise create the
+   service, which runs `docker compose up -d` after Docker starts and leaves
+   Cisco's compose files unchanged:
+
+   ```bash
+   sudo systemctl enable docker
+   sudo tee /etc/systemd/system/workflows-remote.service >/dev/null <<'EOF'
+   [Unit]
+   Description=Cisco Workflows Automation Remote (Docker Compose)
+   Requires=docker.service
+   After=docker.service network-online.target
+   Wants=network-online.target
+
+   [Service]
+   Type=oneshot
+   RemainAfterExit=yes
+   WorkingDirectory=/opt/tecops-workflows-remote/xdr-automate-remote
+   ExecStart=/usr/bin/docker compose up -d
+   ExecStop=/usr/bin/docker compose stop
+   TimeoutStartSec=300
+
+   [Install]
+   WantedBy=multi-user.target
+   EOF
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now workflows-remote.service
+   systemctl status workflows-remote.service --no-pager
+   ```
+
+   If `command -v docker` is not `/usr/bin/docker`, change the `ExecStart` and
+   `ExecStop` paths to match.
+
+5. **Confirm it is connected.** In your Workflows dashboard, **Automation >
+   Targets > Remote Targets** should show the Remote as **Connected** within
+   10 minutes. The checks above only cover this host. If the containers are
+   healthy but the Remote stays **Not Connected**, read the connector log and
+   test the path to the tenant's message broker (outbound TCP `5671`):
+
+   ```bash
+   sudo docker compose --project-directory "$REMOTE_DIR" logs --tail 100 ao-remote
+   sudo grep -h '^AMQP_BROKER=' "$REMOTE_DIR"/*.env
+   timeout 5 openssl s_client -connect <broker-host>:5671 -servername <broker-host> </dev/null | head -3
+   ```
+
+   Replace `<broker-host>` with the host name from the `AMQP_BROKER` line. A
+   certificate chain means the port is reachable; a timeout means a firewall or
+   proxy blocks outbound `5671`.
 
 #### Stage IOS-XE images for SWIM
 
@@ -127,20 +230,32 @@ The endpoint uses **unencrypted HTTP on the isolated dCloud lab network only**. 
 
 ### 3. Create the Vault Password File
 
-All playbooks use Ansible Vault to protect credentials at rest. Choose any password — this is the master key used to encrypt and decrypt the shared vault. `ansible.cfg` points `vault_password_file` at this file, so no `--vault-password-file` flag is needed.
+All playbooks use Ansible Vault to protect credentials at rest. The vault password file, `~/.vault_pass`, holds the master key that encrypts and decrypts the shared vault. `ansible.cfg` points `vault_password_file` at it, so no `--vault-password-file` flag is needed, and Ansible refuses to run any playbook (even `--syntax-check`) while the file is missing.
+
+Create it once per pod. The command generates a random password and never replaces an existing file, so it is safe to re-run:
 
 ```bash
-echo 'YourVaultPassword' > ~/.vault_pass && chmod 600 ~/.vault_pass
+[ -s ~/.vault_pass ] || (umask 077 && openssl rand -base64 32 > ~/.vault_pass)
+chmod 600 ~/.vault_pass
 ```
+
+> [!WARNING]
+> Never overwrite or delete `~/.vault_pass` once a vault is encrypted with it: the vault can no longer be decrypted. Both files live on the Script Server's disk, so they survive reboots, `git pull`, branch changes and the repository sync. A brand-new dCloud session built from the original template does not have them: create both again, or save the configured session as your own template.
 
 ### 4. Configure the Shared Vault
 
-One vault file, `group_vars/all/vault.yml`, holds the credentials for every playbook. Ansible loads it automatically. Copy the example, fill in your values, and encrypt it once:
+One vault file, `group_vars/all/vault.yml`, holds the credentials for every playbook. Ansible loads it automatically. Create it once per pod. First check whether it already exists:
 
 ```bash
 cd ~/TECOPS-2599/Support/Resources/Ansible
-cp group_vars/all/vault.yml.example group_vars/all/vault.yml
-# Edit group_vars/all/vault.yml with your credentials
+head -1 group_vars/all/vault.yml   # $ANSIBLE_VAULT;1.1;AES256 = already created, skip this step
+```
+
+If it does not exist, copy the example, fill in your values, and encrypt it. On dCloud, use the lab credentials in [DCLOUD.md](../../Labs/DCLOUD.md#access-and-credentials): Catalyst Center `admin`, lab switches `net-admin`.
+
+```bash
+cp -n group_vars/all/vault.yml.example group_vars/all/vault.yml
+nano group_vars/all/vault.yml            # replace the placeholder values
 ansible-vault encrypt group_vars/all/vault.yml
 ```
 
