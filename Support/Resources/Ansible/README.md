@@ -4,7 +4,7 @@
 > **Authors:** Igor Manassypov — Systems Engineer (imanassy@cisco.com)
 > **Copyright © 2024–2026 Cisco Systems, Inc. All rights reserved.**
 
-This document describes the end-to-end Ansible automation suite for provisioning a Cisco Catalyst Center (formerly DNA Center) managed network fabric. The suite is a single Ansible project: nine sequentially-ordered provisioning playbooks (`playbooks/01_…` to `playbooks/09_…`) plus one standalone backup utility (`playbooks/10_backup_configs.yml`) and a reset playbook (`playbooks/11_reset.yml`) that undoes stages 01–09. Each playbook runs one role from `roles/`, and all of them share one `ansible.cfg`, one `inventory.yml` and one vault. Together they automate the full device onboarding lifecycle — from initial site hierarchy creation through Day-N template deployment.
+This document describes the end-to-end Ansible automation suite for provisioning a Cisco Catalyst Center (formerly DNA Center) managed network fabric. The suite is a single Ansible project: nine sequentially-ordered provisioning playbooks (`playbooks/01_…` to `playbooks/09_…`) plus one standalone backup utility (`playbooks/10_backup_configs.yml`) and a reset playbook (`playbooks/11_reset.yml`) that undoes stages 01–09. Each playbook runs its stage role from `roles/` (all but 06 and 10 also use the shared `catc_common` role, which loads `settings.json`), and all of them share one `ansible.cfg`, one `inventory.yml` and one vault. Together they automate the full device onboarding lifecycle — from initial site hierarchy creation through Day-N template deployment.
 
 ---
 
@@ -261,11 +261,11 @@ ansible-vault encrypt group_vars/all/vault.yml
 
 | Vault Variable | Used By |
 |----------------|---------|
-| `catc_username`, `catc_password` | 01–09 (Catalyst Center API login) |
+| `catc_username`, `catc_password` | 01–09 and 11 (Catalyst Center API login) |
 | `vault_device_username`, `vault_device_password`, `vault_device_enable_password` | 10 Backup My Configs (lab device SSH login) |
 | `git_token` (optional) | 06 Template GitOps — only for a private repository or a higher GitHub API rate limit |
 
-Stages 04–09 use `dnac_*` connection variables. `inventory.yml` derives them from the `catc_*` values, so the vault needs no `dnac_username` or `dnac_password`. Use `ansible-vault edit group_vars/all/vault.yml` to change a value later.
+Stages 04–09 and 11 use `dnac_*` connection variables. `inventory.yml` derives them from the `catc_*` values, so the vault needs no `dnac_username` or `dnac_password`. Use `ansible-vault edit group_vars/all/vault.yml` to change a value later.
 
 ### 5. Run the Playbooks in Order
 
@@ -317,7 +317,7 @@ Support/Resources/Ansible/
 │   ├── 10_backup_configs.yml
 │   └── 11_reset.yml             # DESTRUCTIVE: undoes 01–09 (needs -e reset_confirm=RESET_OK)
 ├── roles/
-│   ├── catc_common/             # loads and validates settings.json (01–05, 07–09)
+│   ├── catc_common/             # loads and validates settings.json (01–05, 07–09, 11)
 │   ├── site_hierarchy/          # 01
 │   ├── network_settings/        # 02
 │   ├── device_credentials/      # 03
@@ -334,7 +334,7 @@ Support/Resources/Ansible/
 └── Recordings/
 ```
 
-Each playbook keeps only the play definition, the `module_defaults` that pass the Catalyst Center login to the collection modules (every Catalyst Center stage except 08, which uses only REST calls), and its role list. The tasks live in `roles/<role>/tasks/`. Stage tunables such as polling intervals, template defaults and backup retention live in `roles/<role>/defaults/main.yml`; override them in `inventory.yml` or with `-e`. `settings_json_path` in `inventory.yml` is resolved from this folder, and so is a relative `-e settings_json_path=...` override.
+Playbooks 01–09 keep only the play definition, the `module_defaults` that pass the Catalyst Center login to the collection modules (every Catalyst Center stage except 08, which uses only REST calls), and their role list. `10_backup_configs.yml` runs its role from three plays, and `11_reset.yml` checks the confirmation and maps `settings.json` before it runs `catc_cleanup`. The tasks live in `roles/<role>/tasks/`. Stage tunables such as polling intervals, template defaults and backup retention live in `roles/<role>/defaults/main.yml`; override them in `inventory.yml` or with `-e`. `settings_json_path` in `inventory.yml` is resolved from this folder, and so is a relative `-e settings_json_path=...` override.
 
 ---
 
@@ -367,16 +367,16 @@ Each playbook keeps only the play definition, the `module_defaults` that pass th
 | # | Stage | Playbook | Role | Outcome in Catalyst Center |
 |---|-------|----------|------|---------------------------|
 | 01 | [Site Hierarchy](docs/01-site-hierarchy.md) | [`01_site_hierarchy.yml`](playbooks/01_site_hierarchy.yml) | [`site_hierarchy`](roles/site_hierarchy/) | Areas, Buildings, and Floors created and fully named |
-| 02 | [Network Settings](docs/02-network-settings.md) | [`02_network_settings.yml`](playbooks/02_network_settings.yml) | [`network_settings`](roles/network_settings/) | DNS, NTP, Syslog, SNMP, AAA, and banner applied per-site |
-| 03 | [Device Credentials](docs/03-credentials.md) | [`03_credentials.yml`](playbooks/03_credentials.yml) | [`device_credentials`](roles/device_credentials/) | CLI, SNMP v2c R/W, and NETCONF global credentials created and assigned to sites |
+| 02 | [Network Settings](docs/02-network-settings.md) | [`02_network_settings.yml`](playbooks/02_network_settings.yml) | [`network_settings`](roles/network_settings/) | DHCP, DNS, NTP, time zone, banner, Syslog, SNMP, NetFlow, and AAA applied per-site |
+| 03 | [Device Credentials](docs/03-credentials.md) | [`03_credentials.yml`](playbooks/03_credentials.yml) | [`device_credentials`](roles/device_credentials/) | CLI, SNMP v2c R/W, and NETCONF global credentials created; CLI and SNMP credentials assigned to sites |
 | 04 | [Device Discovery](docs/04-device-discovery.md) | [`04_device_discovery.yml`](playbooks/04_device_discovery.yml) | [`device_discovery`](roles/device_discovery/) | Devices discovered and added to the CatC Device Inventory |
 | 05 | [Assign to Site](docs/05-assign-to-site.md) | [`05_assign_to_site.yml`](playbooks/05_assign_to_site.yml) | [`site_assignment`](roles/site_assignment/) | Devices placed under their designated site in the hierarchy |
 | 06 | [Template GitOps](docs/06-template-gitops.md) | [`06_sync_templates.yml`](playbooks/06_sync_templates.yml) | [`template_gitops`](roles/template_gitops/) | Jinja2 and composite templates synced from GitHub into a CatC template project |
 | 07 | [Network Profile](docs/07-network-profile.md) | [`07_network_profile.yml`](playbooks/07_network_profile.yml) | [`network_profile`](roles/network_profile/) | Switching Network Profile created and assigned to sites with Day-N templates bound |
-| 08 | [Provision Devices](docs/08-provision-devices.md) | [`08_provision_devices.yml`](playbooks/08_provision_devices.yml) | [`device_provisioning`](roles/device_provisioning/) | Devices provisioned to their site via SDA provisionDevices API; site-level settings pushed; idempotent skip for already-provisioned devices |
-| 09 | [Composite Deployment](docs/09-composite-deployment.md) | [`09_deploy_composite_template.yml`](playbooks/09_deploy_composite_template.yml) | [`composite_deployment`](roles/composite_deployment/) | Composite Day-N templates deployed to managed devices; verification via async task poll |
-| 10 | [Backup My Configs](docs/10-backup-configs.md) | [`10_backup_configs.yml`](playbooks/10_backup_configs.yml) | [`config_backup`](roles/config_backup/) | Running configurations backed up from all IOS-XE and NX-OS devices via SSH; timestamped archives with configurable retention |
-| 11 | [Reset](docs/11-reset.md) | [`11_reset.yml`](playbooks/11_reset.yml) | [`catc_cleanup`](roles/catc_cleanup/) | DESTRUCTIVE: un-provisions and deletes what 01–09 created, in reverse order (09 → 01), keeping anything `settings.json` does not name |
+| 08 | [Provision Devices](docs/08-provision-devices.md) | [`08_provision_devices.yml`](playbooks/08_provision_devices.yml) | [`device_provisioning`](roles/device_provisioning/) | Devices provisioned to their site via SDA provisionDevices API; site-level settings pushed; idempotent skip for already-provisioned devices; a failed or timed-out task stops the play |
+| 09 | [Composite Deployment](docs/09-composite-deployment.md) | [`09_deploy_composite_template.yml`](playbooks/09_deploy_composite_template.yml) | [`composite_deployment`](roles/composite_deployment/) | Composite Day-N templates deployed to managed devices; verification via async task poll; a failed or timed-out device stops the play |
+| 10 | [Backup My Configs](docs/10-backup-configs.md) | [`10_backup_configs.yml`](playbooks/10_backup_configs.yml) | [`config_backup`](roles/config_backup/) | Running configurations backed up from all IOS-XE and NX-OS devices via SSH; one timestamped folder per run, with configurable retention |
+| 11 | [Reset](docs/11-reset.md) | [`11_reset.yml`](playbooks/11_reset.yml) | [`catc_cleanup`](roles/catc_cleanup/) | DESTRUCTIVE: un-provisions and deletes what 01–09 created, in reverse order (08 → 01; stage 09's template pushes stay on the devices), keeping anything `settings.json` does not name |
 
 ---
 
@@ -453,22 +453,22 @@ The playbook reads `settings.json`, derives all intermediate path segments from 
 
 #### Function
 
-Applies site-scoped network infrastructure settings to each site defined in `settings.json`. Settings include DNS (domain name, primary and secondary server IPs), DHCP server, NTP server list, timezone, message-of-the-day banner, SNMP server, Syslog server, and AAA (client-and-endpoint only, bypassing the RADIUS shared-secret cross-check constraint of the workflow manager module).
+Applies site-scoped network infrastructure settings to each site defined in `settings.json`. Settings include DNS (domain name, primary and secondary server IPs), DHCP server, NTP server list, timezone, message-of-the-day banner, SNMP server, Syslog server, NetFlow collector, and AAA (network and client-and-endpoint; each block is sent only when `settings.json` sets it, so client-and-endpoint AAA can be sent on its own).
 
-The playbook uses a raw `ansible.builtin.uri` call to `PUT /dna/intent/api/v1/network/{siteId}` rather than the `network_settings_workflow_manager` collection module, avoiding the `NCND01243: sharedSecret cannot be different` error that arises when `network_aaa` and `clientAndEndpoint_aaa` share overlapping server entries. After each PUT, the async `executionStatusUrl` is polled until CatC reports `SUCCESS` or `FAILURE`.
+The playbook uses a raw `ansible.builtin.uri` call to `PUT /dna/intent/api/v1/network/{siteId}` rather than a collection module, avoiding the `NCND01243: sharedSecret cannot be different` error that Catalyst Center returns when `clientAndEndpoint_aaa` is sent without `network_aaa` to the per-site `PUT /dna/intent/api/v1/sites/{id}/aaaSettings` endpoint; the composite `network/{siteId}` endpoint does not apply that check. After each PUT, the async `executionStatusUrl` is polled until CatC reports `SUCCESS` or `FAILURE`; a `FAILURE`, or a site path that is not in Catalyst Center, stops the play.
 
 #### Outcome in Catalyst Center
 
-- DNS, DHCP, NTP, timezone, banner, SNMP, and Syslog settings visible under **Design → Network Settings → Network** for each targeted site
+- DNS, DHCP, NTP, timezone, banner, SNMP, Syslog, and NetFlow settings visible under **Design → Network Settings → Network** for each targeted site
 - AAA (ISE/RADIUS) bound to the site via `clientAndEndpoint_aaa` without triggering the Rhino script type-check error on `retainExistingBanner`
 - Settings applied exactly as defined without inheritance side-effects from parent sites
 
 | Action | Module / Mechanism |
 |--------|-------------------|
-| Resolve site path → UUID | `cisco.catalystcenter.sites_info` (Phase A) |
 | Authenticate | `ansible.builtin.uri` → `POST /dna/system/api/v1/auth/token` |
+| Resolve site path → UUID | `cisco.catalystcenter.sites_info` (Phase A) |
 | Apply settings | `ansible.builtin.uri` → `PUT /dna/intent/api/v1/network/{siteId}` |
-| Poll execution result | `ansible.builtin.uri` → `GET /dna/intent/api/v1/dnacaap/management/execution-status/{executionId}` |
+| Poll execution result | `ansible.builtin.uri` → `GET` the `executionStatusUrl` returned by the PUT |
 
 ---
 
@@ -480,12 +480,12 @@ The playbook uses a raw `ansible.builtin.uri` call to `PUT /dna/intent/api/v1/ne
 
 #### Function
 
-Creates, updates, deletes, and site-assigns global device credentials — CLI (SSH/Telnet), SNMP v2c Read, SNMP v2c Write, and NETCONF. CLI and SNMP credentials are handled by the `device_credential_workflow_manager` collection module in a single idempotent call that handles both creation and assignment. NETCONF credentials are managed separately via raw module calls because the workflow manager does not support the NETCONF credential subtype; a re-query pattern resolves the newly assigned UUID after each `POST` (working around the empty-body HTTP 201 SDK quirk).
+Creates, updates, and deletes global device credentials — CLI (SSH/Telnet), SNMP v2c Read, SNMP v2c Write, and NETCONF — and assigns the CLI and SNMP credentials to sites. CLI and SNMP credentials are handled by the `device_credential_workflow_manager` collection module in a single idempotent call that handles both creation and assignment. NETCONF credentials are managed separately because the workflow manager does not support the NETCONF credential subtype: direct `ansible.builtin.uri` calls create or rename them (the `netconf_credential` module mishandles the HTTP 202 + task ID reply), each task is polled, and a `global_credential_info` re-query resolves the new UUID after each `POST`. NETCONF credentials are global only; they are not assigned to sites.
 
 #### Outcome in Catalyst Center
 
 - CLI, SNMP v2c R/W, and NETCONF global credentials visible under **Design → Credentials**
-- Credentials assigned to designated sites ready for use by the Device Discovery playbook
+- CLI and SNMP v2c credentials assigned to the sites named in each entry's `assign_credentials`; Device Discovery (04) uses the global credentials by description
 - Deletion removes all matching credentials by description, leaving unmanaged credentials untouched
 
 | Action | Module / Mechanism |
@@ -494,8 +494,9 @@ Creates, updates, deletes, and site-assigns global device credentials — CLI (S
 | Assign credentials to sites | `cisco.dnac.device_credential_workflow_manager` (`assign_credentials_to_site`) |
 | Delete CLI + SNMP v2c | `cisco.dnac.device_credential_workflow_manager` (state: deleted) |
 | Query existing NETCONF credentials | `cisco.dnac.global_credential_info` (credentialSubType: NETCONF) |
-| Create NETCONF credential | `cisco.dnac.netconf_credential` (state: present, payload list; `ignore_errors: true`) |
-| Update NETCONF credential | `cisco.dnac.netconf_credential` (state: present, `id:` + scalar fields) |
+| Authenticate for the NETCONF calls | `ansible.builtin.uri` → `POST /dna/system/api/v1/auth/token` |
+| Create NETCONF credential | `ansible.builtin.uri` → `POST /dna/intent/api/v1/global-credential/netconf`, poll the task, re-query the UUID with `cisco.dnac.global_credential_info` |
+| Update NETCONF credential | `ansible.builtin.uri` → `PUT /dna/intent/api/v1/global-credential/netconf` (renames a credential whose port exists with another description), poll the task |
 | Delete NETCONF credential | `cisco.dnac.global_credential_delete` (globalCredentialId) |
 
 ---
@@ -508,7 +509,7 @@ Creates, updates, deletes, and site-assigns global device credentials — CLI (S
 
 #### Function
 
-Submits device discovery jobs to Catalyst Center using management IP addresses from `devices.json`. Each `DeviceList` field is a comma-separated string of IPs; the playbook splits and trims the list and builds one `MULTI RANGE` discovery job per non-null site entry. Discovery jobs reference credentials by description (not by secret value), using the global credentials created in playbook 3.0. The `discovery_workflow_manager` module submits the job and polls until the discovery reaches a terminal state.
+Submits device discovery jobs to Catalyst Center using management IP addresses from `settings.json`. Each entry's `device_list` field is a comma-separated string of IPs; the playbook splits and trims the list and builds one `MULTI RANGE` discovery job per entry that has a `device_list`. Discovery jobs reference credentials by description (not by secret value), using the global credentials created in stage 03. The `discovery_workflow_manager` module submits the job and polls until the discovery reaches a terminal state.
 
 #### Outcome in Catalyst Center
 
@@ -530,7 +531,7 @@ Submits device discovery jobs to Catalyst Center using management IP addresses f
 
 #### Function
 
-Assigns discovered devices to their designated sites in the Catalyst Center hierarchy. The playbook reads the same `devices.json` file used by playbook 04, groups device IPs by site path, resolves each site path to a UUID via a `site_info` lookup, and calls `assign_device_to_site` once per unique site with the complete IP list for that site.
+Assigns discovered devices to their designated sites in the Catalyst Center hierarchy. The playbook reads the same `device_list` fields in `settings.json` that stage 04 uses, groups device IPs by site path, resolves each site path to a UUID via a `site_info` lookup, and calls `assign_device_to_site` once per unique site with the complete IP list for that site.
 
 #### Outcome in Catalyst Center
 
@@ -553,20 +554,22 @@ Assigns discovered devices to their designated sites in the Catalyst Center hier
 
 #### Function
 
-Implements a GitOps synchronisation workflow between a GitHub repository and a Catalyst Center template project. All content is fetched at runtime via the GitHub REST API — no local repository clone is required. The playbook discovers all `.j2` (Jinja2) and `.yml` (composite definition) files under a configured subfolder in the repository, enriches them with last-commit metadata, determines a processing order that guarantees individual templates exist before the composites that reference them, and syncs all templates and composites to Catalyst Center in two ordered `template_workflow_manager` calls.
+Implements a GitOps synchronisation workflow between a GitHub repository and a Catalyst Center template project. All content is fetched at runtime via the GitHub REST API — no local repository clone is required. After checking that the repository and branch exist, the playbook discovers all `.j2` (Jinja2) and `.yml` (composite definition) files under a configured subfolder in the repository, fetches each template's last commit (the commit summary it builds from it, `commit_message`, is not sent to Catalyst Center), determines a processing order that guarantees individual templates exist before the composites that reference them, and syncs all templates and composites to Catalyst Center in two ordered `template_workflow_manager` calls.
 
 #### Outcome in Catalyst Center
 
 - All Jinja2 templates under `git_repo_subfolder/` created or updated in the target CatC template project
 - Composite templates created with correct `containingTemplates` member lists
-- Template description fields populated with git commit timestamp, author, and message for full audit traceability
+- Template descriptions are fixed text: `Template synced from Git <repo> repository, branch <branch>` (composites: `Composite template synced from Git repository`); the git commit summary is not used
 - Subsequent runs are idempotent — only changed templates are updated
 
 | Action | Module / Mechanism |
 |--------|-------------------|
+| Check repository and branch exist | `ansible.builtin.uri` → `GET /repos/{slug}` and `GET /repos/{slug}/branches/{branch}` (stops if either is missing) |
 | Fetch repository file tree | `ansible.builtin.uri` → `GET /repos/{slug}/git/trees/{branch}?recursive=1` |
-| Fetch raw template content | `ansible.builtin.uri` → `GET raw.githubusercontent.com/{slug}/{branch}/{path}` |
-| Fetch last commit metadata | `ansible.builtin.uri` → `GET /repos/{slug}/commits?path={path}&per_page=1` |
+| Fetch raw template and composite files | `ansible.builtin.uri` → `GET raw.githubusercontent.com/{slug}/{branch}/{path}` |
+| Fetch last commit metadata | `ansible.builtin.uri` → `GET /repos/{slug}/commits?path={path}&per_page=1&sha={branch}` |
+| Fetch commit diff (only when `include_diff_header` is true) | `ansible.builtin.uri` → `GET /repos/{slug}/commits/{sha}` |
 | Sync individual Jinja2 templates | `cisco.dnac.template_workflow_manager` (state: merged) |
 | Sync composite templates | `cisco.dnac.template_workflow_manager` (state: merged, composite: true) |
 
@@ -598,13 +601,13 @@ Creates Switching Network Profiles in Catalyst Center and assigns them to one or
 
 **Playbook:** [`playbooks/08_provision_devices.yml`](playbooks/08_provision_devices.yml) | **Role:** [`roles/device_provisioning`](roles/device_provisioning/)
 **Full documentation:** [docs/08-provision-devices.md](docs/08-provision-devices.md)
-**Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.dnac 6.46.0`
+**Minimum CatC:** 2.3.7.6 | **Collection:** none (`ansible.builtin.uri` only)
 
 #### Function
 
 Provisions managed network devices to their designated sites in Catalyst Center using the SDA `provisionDevices` REST API (`POST /dna/intent/api/v1/sda/provisionDevices`). Provisioning is the step that pushes site-level network settings (DNS, NTP, SNMP, syslog, netflow, AAA) configured in playbook 02 onto the physical devices, and creates the CatC-internal provisioning record that links each `networkDeviceId` to its `siteId`. This record is required by the composite template deployment pipeline (playbook 09).
 
-The playbook reads `settings.json`, groups devices by site path, authenticates once to get a JWT, then for each site: resolves the site UUID, resolves device UUIDs per management IP, checks which devices are already provisioned at the site (idempotency), and submits a batched `POST` for the remaining devices. The async task returned by CatC is polled to completion per site, and a structured per-site summary is printed.
+The playbook authenticates once to get a JWT, reads `settings.json`, groups devices by site path, then for each site: resolves the site UUID, resolves device UUIDs per management IP, checks which devices are already provisioned at the site (idempotency), and submits a batched `POST` for the remaining devices (and a `PUT` re-provision for the others when `force_reprovision=true`). The async task returned by CatC is polled per site, and a structured per-site summary is printed; its status is `TIMEOUT` when a task did not finish before polling stopped. The play stops if any task failed or timed out.
 
 #### Outcome in Catalyst Center
 
@@ -620,7 +623,9 @@ The playbook reads `settings.json`, groups devices by site path, authenticates o
 | Resolve device UUID | `ansible.builtin.uri` → `GET /dna/intent/api/v1/network-device?managementIpAddress={ip}` |
 | Check provisioned state | `ansible.builtin.uri` → `GET /dna/intent/api/v1/sda/provisionDevices?siteId={uuid}&limit=500` |
 | Provision devices (batch) | `ansible.builtin.uri` → `POST /dna/intent/api/v1/sda/provisionDevices` |
-| Poll async task | `ansible.builtin.uri` → `GET /dna/intent/api/v1/task/{taskId}` (until `endTime` set) |
+| Re-provision devices (only with `force_reprovision=true`) | `ansible.builtin.uri` → `PUT /dna/intent/api/v1/sda/provisionDevices` |
+| Poll async task | `ansible.builtin.uri` → `GET /dna/intent/api/v1/task/{taskId}` (until `endTime` or `isError` is set) |
+| Stop on a failed or timed-out task | `ansible.builtin.fail` (`Fail play if any provisioning task failed or timed out`) |
 
 ---
 
@@ -628,18 +633,18 @@ The playbook reads `settings.json`, groups devices by site path, authenticates o
 
 **Playbook:** [`playbooks/09_deploy_composite_template.yml`](playbooks/09_deploy_composite_template.yml) | **Role:** [`roles/composite_deployment`](roles/composite_deployment/)
 **Full documentation:** [docs/09-composite-deployment.md](docs/09-composite-deployment.md)
-**Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.dnac 6.46.0`
+**Minimum CatC:** 2.3.7.6 | **Collection:** `cisco.dnac 6.46.0` (named in `module_defaults` only; every call is `ansible.builtin.uri`)
 
 #### Function
 
-Deploys composite Day-N templates to managed devices. A composite template bundles multiple member Jinja2 templates (VRF definitions, loopbacks, overlay, NVE, multicast, etc.) into a single atomic deployment unit. The playbook resolves all required UUIDs from Catalyst Center at runtime — template root UUID, latest committed version UUID, member template UUIDs, and device UUIDs from management IPs — constructs the full `memberTemplateDeploymentInfo` payload, and calls the v2 deploy API once per device. Each deploy call is tracked to completion by polling the async task endpoint.
+Deploys composite Day-N templates to managed devices. A composite template bundles multiple member Jinja2 templates (VRF definitions, loopbacks, overlay, NVE, multicast, etc.) into a single atomic deployment unit. The playbook resolves all required UUIDs from Catalyst Center at runtime — template root UUID, latest committed version UUID, member template UUIDs, and device UUIDs from management IPs — constructs the full `memberTemplateDeploymentInfo` payload, and calls the v2 deploy API (`POST /dna/intent/api/v2/template-programmer/template/deploy`) once per device. Each deploy call is tracked to completion by polling the async task endpoint, and the play stops if any device failed or its task did not finish before polling stopped.
 
 #### Outcome in Catalyst Center
 
 - Composite Day-N templates pushed to each targeted device
 - Device running configuration updated with all member template outputs (VRF, NVE, overlay, multicast, loopbacks, etc.)
 - Deployment task status and per-device results visible under **Provision → Templates → Template Deployment**
-- Any member-level or task-level failure surfaces with device IP, task ID, and error detail
+- A failed deploy call, a task that reports `isError` or a `failureReason`, or a task still running when polling stops is listed by device IP and stops the play (`Fail if any device deployment failed`)
 
 | Action | Module / Mechanism |
 |--------|-------------------|
@@ -647,8 +652,9 @@ Deploys composite Day-N templates to managed devices. A composite template bundl
 | Resolve template version UUIDs + member list | `ansible.builtin.uri` → `GET /dna/intent/api/v1/template-programmer/template?projectNames={name}` |
 | Fetch composite member template list | `ansible.builtin.uri` → `GET /dna/intent/api/v1/template-programmer/template/{templateId}` |
 | Resolve device UUID from management IP | `ansible.builtin.uri` → `GET /dna/intent/api/v1/network-device?managementIpAddress={ip}` |
-| Deploy composite template (per device) | `cisco.dnac.configuration_template_deploy_v2` |
-| Poll async deploy task | `ansible.builtin.uri` → `GET /dna/intent/api/v1/task/{taskId}` (until `endTime` set) |
+| Deploy composite template (per device) | `ansible.builtin.uri` → `POST /dna/intent/api/v2/template-programmer/template/deploy` |
+| Poll async deploy task | `ansible.builtin.uri` → `GET /dna/intent/api/v1/task/{taskId}` (until `endTime` or `isError` is set) |
+| Stop on a failed or timed-out device | `ansible.builtin.fail` (`Fail if any device deployment failed`) |
 
 ---
 
@@ -660,21 +666,21 @@ Deploys composite Day-N templates to managed devices. A composite template bundl
 
 #### Function
 
-Captures the running configuration of all managed network devices (IOS-XE and NX-OS) via SSH and writes each device's output to a timestamped file on the Ansible controller. A shared timestamp is generated once per run so every file in a single execution shares the same folder name. A configurable retention policy (`backup_retention_count`) automatically removes the oldest backup sets, keeping the `config-backups/` directory bounded in size.
+Captures the running configuration of all managed network devices (IOS-XE and NX-OS) via SSH and writes each device's output to a `<hostname>.cfg` file in a timestamped folder on the Ansible controller. A shared timestamp is generated once per run so every file in a single execution shares the same folder name. A configurable retention policy (`backup_retention_count`) automatically removes the oldest backup sets, keeping the `config-backups/` directory bounded in size.
 
 This playbook is **independent of the CatC provisioning workflow** — it can be run at any point and does not interact with Catalyst Center.
 
 #### Outcome
 
 - Running configurations saved to `config-backups/<YYYYMMDD-HHMMSS>/` on the Ansible controller
-- Separate sub-directories or file naming per device type (IOS-XE, NX-OS)
-- Oldest backup sets pruned automatically per `backup_retention_count` (default: 3)
+- One `<inventory_hostname>.cfg` file per device; IOS-XE and NX-OS files share the run's folder
+- Oldest backup sets pruned automatically per `backup_retention_count` (default: 3); pruning runs in the NX-OS play, so `--limit iosxe` skips it
 
 | Action | Module / Mechanism |
 |--------|-------------------|
 | Generate shared timestamp | `ansible.builtin.set_fact` + `lookup('pipe', 'date')` on `localhost` |
-| Collect IOS-XE running-config | `cisco.ios.ios_command` (delegated output saved to file) |
-| Collect NX-OS running-config | `cisco.nxos.nxos_command` (delegated output saved to file) |
+| Collect IOS-XE running-config | `cisco.ios.ios_command`; `ansible.builtin.copy` on `localhost` saves the file |
+| Collect NX-OS running-config | `cisco.nxos.nxos_command`; `ansible.builtin.copy` on `localhost` saves the file |
 | Prune old backup sets | `ansible.builtin.find` + `ansible.builtin.file` (state: absent) |
 
 ---
@@ -722,26 +728,24 @@ The following table lists every Ansible module used across the suite, the collec
 | `sites_info` | `cisco.catalystcenter` | 01 Site Hierarchy, 02 Settings | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/catalystcenter/content/module/sites_info/) |
 | `device_credential_workflow_manager` | `cisco.dnac` | 03 Credentials | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/device_credential_workflow_manager/) |
 | `global_credential_info` | `cisco.dnac` | 03 Credentials | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/global_credential_info/) |
-| `netconf_credential` | `cisco.dnac` | 03 Credentials | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/netconf_credential/) |
 | `global_credential_delete` | `cisco.dnac` | 03 Credentials, 11 Reset | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/global_credential_delete/) |
 | `discovery_workflow_manager` | `cisco.dnac` | 04 Device Discovery | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/discovery_workflow_manager/) |
 | `site_info` | `cisco.dnac` | 05 Assign to Site | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/site_info/) |
 | `assign_device_to_site` | `cisco.dnac` | 05 Assign to Site | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/assign_device_to_site/) |
 | `template_workflow_manager` | `cisco.dnac` | 06 Template GitOps | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/template_workflow_manager/) |
 | `network_profile_switching_workflow_manager` | `cisco.dnac` | 07 Network Profile | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/network_profile_switching_workflow_manager/) |
-| `configuration_template_deploy_v2` | `cisco.dnac` | 09 Composite Deployment | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/configuration_template_deploy_v2/) |
 | `ios_command` | `cisco.ios` | 10 Backup My Configs | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/ios/content/module/ios_command/) |
 | `nxos_command` | `cisco.nxos` | 10 Backup My Configs | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/nxos/content/module/nxos_command/) |
 | `inventory_workflow_manager` | `cisco.dnac` | 11 Reset | [docs](https://galaxy.ansible.com/ui/repo/published/cisco/dnac/content/module/inventory_workflow_manager/) |
-| `ansible.builtin.uri` | Ansible Core | 02, 06, 08, 09, 11 | [docs](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/uri_module.html) |
+| `ansible.builtin.uri` | Ansible Core | 02, 03, 06, 08, 09, 11 | [docs](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/uri_module.html) |
 
 ### Collection Installation
 
 ```bash
-# cisco.catalystcenter (used by playbooks 01 and 02)
+# cisco.catalystcenter (used by playbooks 01, 02 and 11)
 ansible-galaxy collection install cisco.catalystcenter:==2.1.3
 
-# cisco.dnac (used by playbooks 03–09)
+# cisco.dnac (used by playbooks 03–07 and 11)
 ansible-galaxy collection install cisco.dnac:==6.46.0
 ```
 
@@ -752,19 +756,19 @@ ansible-galaxy collection install -r requirements.yml
 pip install -r requirements.txt
 ```
 
-> **Note:** `cisco.catalystcenter` and `cisco.dnac` are maintained as separate collections on Ansible Galaxy. Playbooks 01 and 02 use `cisco.catalystcenter` (newer API structure, `catalyst_response` key, `nameHierarchy` attribute). Playbooks 03–08 use `cisco.dnac` (legacy key names but broader module coverage). Do not substitute one for the other — the response schemas differ.
+> **Note:** `cisco.catalystcenter` and `cisco.dnac` are maintained as separate collections on Ansible Galaxy. Playbooks 01, 02 and 11 use `cisco.catalystcenter` (newer API structure, `catalyst_response` key, `nameHierarchy` attribute). Playbooks 03–07 and 11 use `cisco.dnac` (legacy key names but broader module coverage); 08 and 09 call the REST API directly with `ansible.builtin.uri`. Do not substitute one for the other — the response schemas differ.
 
 ---
 
 ## Input Data Sources
 
-All playbooks are data-driven from two JSON files located in the target project's `Settings/` directory:
+Stages 01–05 and 07–09, and the reset (11), read one JSON file in the target project's `Settings/` directory, through the `catc_common` role. Stage 06 reads the GitHub repository instead:
 
 ### `settings.json`
 
-Used by: **01, 02, 03, 07**
+Used by: **01–05, 07–09, 11**
 
-Defines the site hierarchy shape and all site-scoped configuration: network settings (DNS, NTP, SNMP, etc.), device credentials, credential-to-site assignments, and network profile bindings. One `project[]` entry per site.
+Defines the site hierarchy shape and all site-scoped configuration: network settings (DNS, NTP, SNMP, etc.), device credentials, credential-to-site assignments, device management IPs (`device_list`), and network profile bindings, including the Day-N templates to deploy and their targets (`network_profile.DayNTemplateNames`). One `project[]` entry per site. `settings_json_path` in `inventory.yml` points at it.
 
 ```
 Projects/
@@ -775,16 +779,9 @@ Projects/
 
 ### `devices.json`
 
-Used by: **04, 05, 09**
+Used by: **none**
 
-Defines the device inventory: management IP lists per site, and Day-N template deployment targets. One `project[]` entry per site or grouping, with `DeviceList` (comma-separated IPs) and `DayNTemplateNames[]` (template + target config).
-
-```
-Projects/
-└── BGP_EVPN/
-    └── Settings/
-        └── devices.json
-```
+No playbook reads `devices.json`, and the BGP_EVPN project has none: device IPs come from `device_list`, and Day-N deployment targets from `network_profile.DayNTemplateNames`, in `settings.json`.
 
 ### GitHub Repository
 
@@ -817,11 +814,11 @@ All playbooks in this suite are verified against the following versions:
 
 ## Ordering and Dependencies
 
-The playbooks must be executed in the order shown. Each playbook depends on resources produced by the previous stage.
+The playbooks must be executed in the order shown. Each playbook depends on resources produced by earlier stages.
 
 ```
 01 Site Hierarchy
-      │  Creates the site tree — all other playbooks require sites to exist
+      │  Creates the site tree — most later playbooks require sites to exist
       ▼
 02 Network Settings           03 Device Credentials
       │  (can run in either order — both depend only on 01)
@@ -851,7 +848,7 @@ The playbooks must be executed in the order shown. Each playbook depends on reso
 
 10 Backup My Configs  ←  (independent; can run at any point against SSH-reachable devices)
 
-11 Reset  ←  (DESTRUCTIVE; undoes 09 → 01 in one run)
+11 Reset  ←  (DESTRUCTIVE; undoes 08 → 01 in one run; stage 09's pushes stay)
 ```
 
-**Deletion runs in reverse order** — 09 → 08 → 07 → 06 → 05 → 04 → 03 → 02 → 01 — to respect parent-child and dependency constraints. `playbooks/11_reset.yml` does this in one run; see [docs/11-reset.md](docs/11-reset.md).
+**Deletion runs in reverse order** — 08 → 07 → 06 → 05 → 04 → 03 → 02 → 01 — to respect parent-child and dependency constraints. Stage 09's template pushes are CLI on the devices and cannot be undone. `playbooks/11_reset.yml` does this in one run; see [docs/11-reset.md](docs/11-reset.md).

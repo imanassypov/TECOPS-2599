@@ -10,7 +10,8 @@
 > &nbsp;&nbsp;`GET  /dna/intent/api/v1/network-device?managementIpAddress={ip}` — resolve device UUID and hostname  
 > &nbsp;&nbsp;`GET  /dna/intent/api/v1/sda/provisionDevices?siteId={uuid}&limit=500` — check already-provisioned devices (idempotency)  
 > &nbsp;&nbsp;`POST /dna/intent/api/v1/sda/provisionDevices` — provision batch of devices to site  
-> &nbsp;&nbsp;`GET  /dna/intent/api/v1/task/{taskId}` — poll async provision task until `endTime` set or `isError=true`  
+> &nbsp;&nbsp;`PUT  /dna/intent/api/v1/sda/provisionDevices` — re-provision already-provisioned devices (only with `force_reprovision=true`)  
+> &nbsp;&nbsp;`GET  /dna/intent/api/v1/task/{taskId}` — poll async provision task until `endTime` set or `isError=true`; read each child task result  
 > **Minimum Catalyst Center version:** 2.3.7.6  
 > **Minimum Ansible version:** 2.15  
 > **Authors:** Igor Manassypov — Systems Engineer (imanassy@cisco.com)  
@@ -46,6 +47,7 @@
      - [Step E: Submit Provision Request](#step-e-submit-provision-request)
      - [Step F: Poll Async Task](#step-f-poll-async-task)
      - [Step G: Summary and Error Propagation](#step-g-summary-and-error-propagation)
+     - [Step H: Child Task Results](#step-h-child-task-results)
 8. [API Payload Reference](#api-payload-reference)
 9. [Why Direct REST API Calls?](#why-direct-rest-api-calls)
 10. [Running the Playbook](#running-the-playbook)
@@ -74,8 +76,10 @@ The playbook is data-driven: it reads the central `settings.json` file used acro
 | Checks already-provisioned state per site | `GET /v1/sda/provisionDevices?siteId=<uuid>&limit=500` |
 | Skips already-provisioned devices (idempotent) | Jinja2 set-difference in `_provision_payload` build |
 | Submits batch provision request per site | `ansible.builtin.uri` — `POST /v1/sda/provisionDevices` |
+| Re-provisions already-provisioned devices when `force_reprovision=true` | `ansible.builtin.uri` — `PUT /v1/sda/provisionDevices` |
 | Polls async task to completion | `ansible.builtin.uri` with `until` + `retries` |
-| Reports per-site provisioning result | `debug` with structured summary block |
+| Reports per-site provisioning result | `debug` with structured summary block; `fail` if a task failed or timed out |
+| Reports each device's provisioning result | `ansible.builtin.uri` — `GET /v1/task/<childTaskId>` per child task |
 
 ### Why this step matters
 
@@ -93,7 +97,7 @@ Device provisioning in Catalyst Center is more than just "putting a device on a 
 
 ### Idempotency
 
-The playbook is safe to run more than once. Before submitting a provision request, it queries CatC for all devices already provisioned at each target site. Devices found in that list are silently skipped and reported in the summary. Set `force_reprovision: true` (default `false` in [`roles/device_provisioning/defaults/main.yml`](../roles/device_provisioning/defaults/main.yml); override in `inventory.yml` or pass `-e force_reprovision=true` at runtime) to re-trigger provisioning for devices that are already provisioned.
+The playbook is safe to run more than once. Before submitting a provision request, it queries CatC for all devices already provisioned at each target site. Devices found in that list are skipped, listed by the `Report skipped (already provisioned) devices` task and counted in the summary. Set `force_reprovision: true` (default `false` in [`roles/device_provisioning/defaults/main.yml`](../roles/device_provisioning/defaults/main.yml); override in `inventory.yml` or pass `-e force_reprovision=true` at runtime) to re-trigger provisioning for devices that are already provisioned; they are sent with `PUT` instead of `POST`.
 
 ---
 
@@ -113,8 +117,9 @@ The playbook is safe to run more than once. Before submitting a provision reques
 | Site UUID lookup | GET | /dna/intent/api/v1/site?name={hierarchy_path} | Resolve site UUID for provisioning target | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
 | Device UUID lookup | GET | /dna/intent/api/v1/network-device?managementIpAddress={ip} | Resolve each target device ID and hostname | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
 | Existing provisioned state | GET | /dna/intent/api/v1/sda/provisionDevices?siteId={uuid}&limit=500 | Enforce idempotency by skipping already provisioned devices | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
-| Provision submit | POST | /dna/intent/api/v1/sda/provisionDevices | Submit batch provision request for unresolved devices | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
-| Task polling | GET | /dna/intent/api/v1/task/{taskId} | Wait for async job completion and capture final status | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
+| Provision submit | POST | /dna/intent/api/v1/sda/provisionDevices | Submit batch provision request for devices not yet provisioned | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
+| Re-provision submit | PUT | /dna/intent/api/v1/sda/provisionDevices | Re-provision already-provisioned devices, only when `force_reprovision=true` | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
+| Task polling | GET | /dna/intent/api/v1/task/{taskId} | Wait for async job completion and capture final status; then read each child task result | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
 
 ### Notes
 
@@ -144,7 +149,7 @@ The diagram below shows every decision point and state transition from startup t
 | Credentials | Must be assigned to the site (stage 03) |
 | Network settings | Must be configured for the site (stage 02) |
 | Network Profile | Must be created and assigned (stage 07) |
-| `settings.json` | Must have non-empty `device_list` per project entry |
+| `settings.json` | At least one project entry must have a non-empty `device_list` |
 | Vault password file | `~/.vault_pass` (set as `vault_password_file` in the shared `ansible.cfg`) |
 
 ---
@@ -268,7 +273,7 @@ The playbook reads from the shared `settings.json` file.  Each entry in the `pro
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `HierarchyParent` | Yes | Root of the site path (e.g. `Global/PODS`) |
+| `HierarchyParent` | No | Root of the site path (e.g. `Global/PODS`); `Global` if omitted |
 | `HierarchyArea` | Conditional | Area name; omit for flat hierarchies |
 | `HierarchyBldg` | Conditional | Building name |
 | `HierarchyFloor` | Conditional | Floor name (deepest level used if present) |
@@ -306,12 +311,13 @@ A `POST /dna/system/api/v1/auth/token` call with HTTP Basic credentials returns 
     name: catc_common
 ```
 
-After authentication, the `device_provisioning` role imports the shared `catc_common` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It resolves the path to `settings.json` to an absolute path (absolute paths pass through; relative paths, including ones passed via `-e`, are resolved from `Support/Resources/Ansible`). It then loads and validates the JSON, asserting that the `project` array is non-empty.
+After authentication, the `device_provisioning` role imports the shared `catc_common` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It stops the play if `settings_json_path` is not set, then resolves the path to `settings.json` to an absolute path (absolute paths pass through; relative paths, including ones passed via `-e`, are resolved from `Support/Resources/Ansible`). It then loads and validates the JSON, asserting that the `project` array is non-empty.
 
 #### Step 3: Build Per-Site Device Map
 
 ```yaml
 - name: Build per-site device map
+- name: Validate site device map is non-empty
 ```
 
 Iterates all project entries and groups device IPs by their reconstructed site path into `_site_device_map`:
@@ -325,7 +331,7 @@ Iterates all project entries and groups device IPs by their reconstructed site p
 }
 ```
 
-Multiple project entries that share the same site path are merged into a single site key.
+Multiple project entries that share the same site path are merged into a single site key. `Validate site device map is non-empty` then stops the play with `No entries with device_list found in input JSON.` if no entry has a `device_list`.
 
 #### Step 4: Process Each Site
 
@@ -333,6 +339,9 @@ Multiple project entries that share the same site path are merged into a single 
 - name: Process device provisioning for each site
   ansible.builtin.include_tasks: provision_site.yml
   loop: "{{ _site_device_map | dict2items }}"
+  loop_control:
+    loop_var: site_entry
+    label: "{{ site_entry.key }}"
 ```
 
 For each site in `_site_device_map`, `roles/device_provisioning/tasks/provision_site.yml` is called with `site_entry.key` (the site path) and `site_entry.value` (the device IP list).
@@ -347,7 +356,7 @@ For each site in `_site_device_map`, `roles/device_provisioning/tasks/provision_
 GET /dna/intent/api/v1/site?name=<url-encoded-site-path>
 ```
 
-The `name` query parameter accepts the full slash-delimited hierarchy path (URL-encoded by the `| urlencode` Jinja2 filter). CatC returns an array of matching site objects; the first element's `id` field is the site UUID stored in `_site_uuid`.
+The `name` query parameter accepts the full slash-delimited hierarchy path (URL-encoded by the `| urlencode` Jinja2 filter). CatC returns an array of matching site objects; the first element's `id` field is the site UUID stored in `_site_uuid`. If the array is empty, `Assert site found` stops the play: the site hierarchy must be created first (stage 01).
 
 **Example response excerpt:**
 ```json
@@ -386,7 +395,7 @@ An `assert` task validates that every IP resolved to a device UUID — a missing
 GET /dna/intent/api/v1/sda/provisionDevices?siteId=<uuid>&limit=500
 ```
 
-Fetches all currently provisioned devices at this site in a single call (up to 500).  The response's `networkDeviceId` values are collected into `_already_provisioned_ids`. This drives the idempotency filter in Step D.
+Fetches all currently provisioned devices at this site in a single call (up to 500).  The response's `networkDeviceId` values are collected into `_already_provisioned_ids`, and `_already_provisioned_record_map` maps each one to its provisioning record `id` (the PUT in Step E needs it). These drive the idempotency filter in Step D.
 
 **Example response excerpt:**
 ```json
@@ -401,13 +410,14 @@ Fetches all currently provisioned devices at this site in a single call (up to 5
 #### Step D: Build Provision Payload
 
 ```yaml
-- name: Build provision request payload
+- name: "Build provision and re-provision payloads | {{ site_entry.key }}"
 ```
 
-Two lists are built simultaneously:
+Three lists are built simultaneously:
 
-- **`_provision_payload`** — devices that need provisioning (UUID not found in `_already_provisioned_ids`, or `force_reprovision=true`).
-- **`_skipped_ips`** — devices that are already provisioned and will be skipped.
+- **`_provision_payload`** — devices that are not provisioned yet (UUID not found in `_already_provisioned_ids`); sent with `POST`.
+- **`_reprovision_payload`** — devices that are already provisioned, only when `force_reprovision=true`; sent with `PUT`, and each entry also carries the provisioning record `id`.
+- **`_skipped_ips`** — devices that are already provisioned when `force_reprovision=false`; the `Report skipped (already provisioned) devices` task lists them.
 
 ```python
 # _provision_payload (send to API)
@@ -417,15 +427,18 @@ Two lists are built simultaneously:
 ]
 ```
 
-If `_provision_payload` is empty (all devices already provisioned), Steps E–F are skipped and the summary reports `SKIPPED`.
+If both payloads are empty (all devices already provisioned and `force_reprovision=false`), Steps E, F and H are skipped and the summary reports `SKIPPED`.
 
 #### Step E: Submit Provision Request
 
 ```
 POST /dna/intent/api/v1/sda/provisionDevices
+PUT  /dna/intent/api/v1/sda/provisionDevices
 ```
 
-**Request body** — array of `{ networkDeviceId, siteId }` pairs for every device that needs provisioning:
+The POST is sent only if `_provision_payload` is not empty, and the PUT only if `_reprovision_payload` is not empty. CatC returns `NCHS20405` if POST is used on an already-provisioned device, which is why re-provisions use PUT.
+
+**Request body** — array of `{ networkDeviceId, siteId }` pairs for every device that needs provisioning (the PUT body adds the provisioning record `id` to each entry):
 
 ```json
 [
@@ -447,7 +460,7 @@ POST /dna/intent/api/v1/sda/provisionDevices
 }
 ```
 
-The `taskId` drives the polling loop in Step F.
+Each request that is sent must return a `taskId`: `Assert task ID received from POST provision` and `Assert task ID received from PUT re-provision` stop the play otherwise, showing the HTTP status and response body. Each `taskId` drives the polling loop in Step F.
 
 #### Step F: Poll Async Task
 
@@ -455,12 +468,12 @@ The `taskId` drives the polling loop in Step F.
 GET /dna/intent/api/v1/task/<taskId>
 ```
 
-Uses Ansible's `until/retries/delay` loop to poll the task endpoint.  The loop exits when:
+Uses Ansible's `until/retries/delay` loop to poll the task endpoint. The POST task and the PUT task are polled separately (`Poll POST provision task`, `Poll PUT re-provision task`).  The loop exits when:
 
 - `response.endTime` is defined (task completed — success or eventual failure), **or**
 - `response.isError = true` (task errored immediately)
 
-The maximum wait time is `task_poll_retries × task_poll_delay` seconds (default: 36 × 5 s = **3 minutes**).
+The maximum wait time is `task_poll_retries × task_poll_delay` seconds (default: 36 × 5 s = **3 minutes**). Both poll tasks have `ignore_errors: true`, so a task that is still running when polling stops does not end the play here; Step G reports it as `TIMEOUT` and fails.
 
 #### Step G: Summary and Error Propagation
 
@@ -468,17 +481,25 @@ A structured summary block is printed for every site:
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│ Site       : Global/PODS/POD 0/Building P0/Floor 1
-│ Status     : SUCCESS
-│ Submitted  : 4 device(s)
-│ Skipped    : 2 device(s) — already provisioned
-│ Task ID    : 0134bb41-7e01-4e26-b2f3-b5d8c9a7e101
-│ Progress   : Completed provision of 4 devices
-│ Error      : none
+│ Site          : Global/PODS/POD 0/Building P0/Floor 1
+│ Status        : SUCCESS
+│ New (POST)    : 4 device(s)
+│ Reprov (PUT)  : 0 device(s)
+│ Skipped       : 2 device(s) — already provisioned
+│ POST task ID  : 0134bb41-7e01-4e26-b2f3-b5d8c9a7e101
+│ PUT task ID   : N/A
+│ Progress      : Completed provision of 4 devices
+│ Error         : none
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-If `isError=true` is returned by the task poll, the `fail` module is called with the `failureReason` and `progress` fields from the task response, halting the play.
+`Status` is `SUCCESS`, `FAILURE` (a task reported `isError=true`), `TIMEOUT — task still running after polling stopped` (a submitted task reported neither `endTime` nor `isError`), or `SKIPPED — all devices already provisioned at this site`. For a timeout, `Error` reads `task did not finish within task_poll_retries x task_poll_delay seconds`.
+
+If either task reported `isError=true` or timed out, `Fail play if any provisioning task failed or timed out | <site>` halts the play. Its message gives the POST and PUT `failureReason` and, for a timeout, how many polls ran and how far apart, with a hint to check the task in Catalyst Center or raise `task_poll_retries`.
+
+#### Step H: Child Task Results
+
+When something was submitted, the child task IDs are read from the `progress` field of the POST and PUT tasks (`Extract child task IDs from POST and PUT parent tasks`). `Fetch child task results` then calls `GET /dna/intent/api/v1/task/<childId>` for each one, and `Per-device provisioning task results` prints one line per child task with its task ID, status (`SUCCESS` or `FAILURE`), detail and task URL.
 
 ---
 
@@ -542,9 +563,9 @@ If `isError=true` is returned by the task poll, the `fail` module is called with
 
 This playbook uses `ansible.builtin.uri` for all Catalyst Center interactions rather than `cisco.dnac` Ansible modules. The reasons:
 
-1. **The `cisco.dnac.sda_provision_devices` module** maps to a different (older) SDA provisioning endpoint than `/dna/intent/api/v1/sda/provisionDevices`. Using the wrong endpoint can silently succeed while producing incorrect provisioning state.
+1. **The `cisco.dnac.provision_wired_device` module** targets the legacy SDA-fabric "Provision Wired Device" endpoint, not the v1 `/dna/intent/api/v1/sda/provisionDevices` endpoint used here. Using the wrong endpoint can silently succeed while producing incorrect provisioning state.
 
-2. **Idempotency check** — the custom `GET /sda/provisionDevices?siteId=…` call before the POST is not possible through the module interface without additional workarounds.
+2. **Idempotency check** — the custom `GET /sda/provisionDevices?siteId=…` call before the POST (and the PUT for re-provisions) is not possible through the module interface without additional workarounds.
 
 3. **Full payload control** — direct REST calls expose every field in the request and response, making the playbook easier to debug and extend.
 
@@ -586,7 +607,9 @@ ansible-playbook playbooks/08_provision_devices.yml \
 ansible-playbook playbooks/08_provision_devices.yml --syntax-check
 ```
 
-### Dry-run with verbose output
+### Verbose run
+
+This is a normal run that calls the API; there is no dry-run mode.
 
 ```bash
 ansible-playbook playbooks/08_provision_devices.yml \
@@ -598,7 +621,7 @@ ansible-playbook playbooks/08_provision_devices.yml \
 
 ## Debug Mode
 
-Stage 08 has no debug tasks. It calls the Catalyst Center REST API with `ansible.builtin.uri`, so `catc_debug` does not change its output. When a call fails, the failure message shows the HTTP status and response body, or the task `failureReason`.
+Stage 08 has no debug tasks. It calls the Catalyst Center REST API with `ansible.builtin.uri`, so `catc_debug` does not change its output. When a call fails, the failure message shows the HTTP status and response body, or the task `failureReason`. When a task is still running after polling stops, the message says how many polls ran.
 
 ---
 
@@ -617,7 +640,7 @@ TASK [device_provisioning : Report skipped (already provisioned) devices | Globa
 ok: [catalyst_center] =>
   msg: Skipping 2 already-provisioned device(s) (set force_reprovision=true to override): 198.19.1.5, 198.19.1.6
 
-TASK [device_provisioning : Poll async provision task | Global/PODS/POD 0/Building P0/Floor 1]
+TASK [device_provisioning : Poll POST provision task | Global/PODS/POD 0/Building P0/Floor 1]
 FAILED - RETRYING: ... (34 retries left)
 FAILED - RETRYING: ... (33 retries left)
 ok: [catalyst_center]
@@ -626,17 +649,19 @@ TASK [device_provisioning : Provisioning result summary | Global/PODS/POD 0/Buil
 ok: [catalyst_center] =>
   msg:
     - ┌─────────────────────────────────────────────────────────────────┐
-    - │ Site       : Global/PODS/POD 0/Building P0/Floor 1
-    - │ Status     : SUCCESS
-    - │ Submitted  : 4 device(s)
-    - │ Skipped    : 2 device(s) — already provisioned
-    - │ Task ID    : 0134bb41-7e01-4e26-b2f3-b5d8c9a7e101
-    - │ Progress   : Completed provision of 4 devices
-    - │ Error      : none
+    - │ Site          : Global/PODS/POD 0/Building P0/Floor 1
+    - │ Status        : SUCCESS
+    - │ New (POST)    : 4 device(s)
+    - │ Reprov (PUT)  : 0 device(s)
+    - │ Skipped       : 2 device(s) — already provisioned
+    - │ POST task ID  : 0134bb41-7e01-4e26-b2f3-b5d8c9a7e101
+    - │ PUT task ID   : N/A
+    - │ Progress      : Completed provision of 4 devices
+    - │ Error         : none
     - └─────────────────────────────────────────────────────────────────┘
 
 PLAY RECAP *********************************************************************
-catalyst_center : ok=18   changed=0   unreachable=0   failed=0
+catalyst_center : ok=27   changed=0   unreachable=0   failed=0   skipped=4
 ```
 
 ---
@@ -680,8 +705,8 @@ This playbook sits at position **08** in the automation chain.  It must run **af
 |---------|-------------|------------|
 | `Site 'Global/…' was not found in Catalyst Center` | Site hierarchy path doesn't match exactly what's in CatC | Run stage 01 first; verify path with `GET /dna/intent/api/v1/site` |
 | `Device with management IP '…' was not found` | Device is not yet discovered or managed | Run stage 04 (Device Discovery) first; verify in CatC inventory |
-| `No taskId returned from provisionDevices POST` | API returned HTTP 4xx — bad payload or device state | Read the HTTP status and response body in the assert failure message |
-| Task polls time out (`retries exceeded`) | CatC provisioning is taking longer than 3 minutes | Increase `task_poll_retries` (role default `36`; override in `inventory.yml` or with `-e task_poll_retries=72` for 6 minutes) |
+| `No taskId returned from provisionDevices POST` (or `PUT`) | API returned HTTP 4xx — bad payload or device state | Read the HTTP status and response body in the assert failure message |
+| Summary shows `Status : TIMEOUT — task still running after polling stopped`; the play fails with `A task was still running after 36 polls every 5 s` | CatC provisioning is taking longer than 3 minutes | Check the task in Catalyst Center; increase `task_poll_retries` (role default `36`; override in `inventory.yml` or with `-e task_poll_retries=72` for 6 minutes) |
 | `isError: true` with `failureReason: Device is in error state` | Device lost connectivity during provisioning | Verify device reachability; check CatC device health; re-run with `force_reprovision=true` |
 | `isError: true` with `failureReason: Site not enabled for SDA` | Target site is not configured as a fabric site | Ensure the site was added to SDA fabric before running; stage 01 creates the hierarchy but SDA fabric enablement may be separate |
 | All devices show as SKIPPED even after config changes | `force_reprovision=false` and devices are already in provisioned state | Pass `-e force_reprovision=true` to re-trigger provisioning |

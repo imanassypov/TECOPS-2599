@@ -47,7 +47,7 @@
 
 ## Overview
 
-This playbook applies **network infrastructure settings** (DNS, DHCP, NTP, SNMP, Syslog, AAA, banner) to individual sites in Cisco Catalyst Center.
+This playbook applies **network infrastructure settings** (DNS, DHCP, NTP, time zone, SNMP, Syslog, NetFlow, AAA, banner) to individual sites in Cisco Catalyst Center.
 
 Device credentials (CLI, SNMPv2c, NETCONF) are managed by [03 — Cisco Catalyst Center: Credentials](03-credentials.md) — run that playbook after this one.
 
@@ -58,7 +58,7 @@ This operation is fully idempotent. If settings already match the desired state 
 | Action | Mechanism |
 |--------|-----------|
 | Resolves all site paths → UUID map | `cisco.catalystcenter.sites_info` (Phase A — same pattern as stage 01) |
-| Applies DNS, DHCP, NTP, SNMP, Syslog, Banner, AAA per site | `ansible.builtin.uri` → `PUT /dna/intent/api/v1/network/{siteId}` (NCND01243 bypass) |
+| Applies DNS, DHCP, NTP, time zone, SNMP, Syslog, NetFlow, Banner, AAA per site | `ansible.builtin.uri` → `PUT /dna/intent/api/v1/network/{siteId}` (NCND01243 bypass) |
 
 ## API Endpoints and Modules Summary
 
@@ -178,7 +178,7 @@ Support/Resources/Ansible/
 │   └── network_settings/
 │       └── tasks/
 │           ├── main.yml                    # Steps 2–6
-│           └── apply_network_settings.yml  # Per-site validate + PUT (NCND01243 bypass)
+│           └── apply_network_settings.yml  # Per-site validate, PUT, poll + assert (NCND01243 bypass)
 └── docs/
     ├── 02-network-settings.md  # This file
     └── diagrams/
@@ -292,7 +292,7 @@ catc_password: "your_catc_password_here"
 }
 ```
 
-The playbook derives the target **site path** from the four `Hierarchy*` fields and applies the three `*_settings`/`*_credentials` blocks to that site.
+The playbook derives the target **site path** from the four `Hierarchy*` fields and applies the entry's `network_settings` block to that site.
 
 ### Hierarchy Field → Site Path Resolution
 
@@ -367,12 +367,13 @@ All fields use **snake_case names** matching `settings.json`.
 | `ntp_server` | List of NTP server IPs |
 | `timezone` | IANA timezone string for the site |
 | `message_of_the_day` | Login banner + retain-existing flag |
-| `snmp_server` | SNMP trap/inform configuration (auto-configure CatC IP) |
-| `syslog_server` | Syslog destination (auto-configure CatC IP) |
+| `snmp_server` | SNMP trap/inform receivers: `ip_addresses` and/or `configure_dnac_ip` (use the CatC IP) |
+| `syslog_server` | Syslog destinations: `ip_addresses` and/or `configure_dnac_ip` (use the CatC IP) |
+| `netflow_server` | NetFlow collector: `ip_address`, `port` and/or `configure_dnac_ip` |
 | `network_aaa` | AAA for network device authentication |
 | `client_and_endpoint_aaa` | AAA for endpoint/802.1X |
 
-> Fields are mapped to camelCase before submission to `PUT /dna/intent/api/v1/network/{siteId}` (see [Step 4](#step-4-build-v1-network-settings-payload) for the full mapping). Any top-level key whose value is `null` is omitted from the payload so CatC leaves that setting untouched.
+> Fields are mapped to camelCase before submission to `PUT /dna/intent/api/v1/network/{siteId}` (see [Step 4](#step-4-build-v1-network-settings-payload) for the full mapping). Any top-level key whose value is `null`, and any `null` sub-key that the payload builder maps, is omitted from the payload so CatC leaves that setting untouched (the one exception is `ipAddresses` for SNMP and Syslog, which is always sent; see Step 4). Sub-keys that are not in the mapping (such as `secondary_server_address`) are never sent. An entry with nothing left to send is skipped.
 
 > **Note:** The `device_credentials` and `assign_credentials` keys that appear in `settings.json` are consumed by [03 — Credentials](03-credentials.md) — they are **not** read by this playbook.
 
@@ -427,13 +428,14 @@ All fields use **snake_case names** matching `settings.json`.
 
 ### Step 1: Load and Validate Input Data
 
-The shared `catc_common` role runs first (see [`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). It resolves the path to absolute (relative paths from `Support/Resources/Ansible`), then `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. An `assert` task validates the shape before any processing begins. Steps 2–6 run in the `network_settings` role.
+The shared `catc_common` role runs first (see [`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)). An `assert` first checks that `settings_json_path` is set; if it is not, the play stops with *Set settings_json_path in inventory.yml or with -e settings_json_path=...*. The role then resolves the path to absolute (relative paths from `Support/Resources/Ansible`, the inventory folder), and `lookup('ansible.builtin.file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. A second `assert` checks that `settings_data.project` exists and is not empty before any processing begins. Steps 2–6 run in the `network_settings` role.
 
 ### Step 2: Derive Site Names
 
 **Purpose:** Build a `site_names` list that maps each `project` entry to its target CatC site path. This list is index-aligned with `settings_data.project` so `site_names[i]` is always the path for `project[i]`.
 
 ```jinja2
+{%- set ns = namespace(result=[]) -%}
 {%- for entry in settings_data.project -%}
   {%- if entry.HierarchyFloor -%}
     {%- set s = entry.HierarchyParent + '/' + entry.HierarchyArea + '/' + entry.HierarchyBldg + '/' + entry.HierarchyFloor -%}
@@ -446,6 +448,7 @@ The shared `catc_common` role runs first (see [`roles/catc_common/tasks/load_set
   {%- endif -%}
   {%- set ns.result = ns.result + [s] -%}
 {%- endfor -%}
+{{ ns.result }}
 ```
 
 **Transformation example:**
@@ -463,7 +466,7 @@ Output site_names[0]: "Global/PODS/POD 0/Building P0"
 ### Step 3: Authenticate and Resolve Site IDs
 
 **Step 3a — Auth token (for raw URI PUT only):**
-`POST /dna/system/api/v1/auth/token` using the vault credentials (Basic Auth). The token is stored in `_catc_token` with `no_log: true`. It is used exclusively by the raw URI in `roles/network_settings/tasks/apply_network_settings.yml`. All `cisco.catalystcenter` module calls authenticate via the `module_defaults` block in the playbook instead.
+`POST /dna/system/api/v1/auth/token` using the vault credentials (Basic Auth). The token is stored in `_catc_token` with `no_log: true`. It is used only by the raw `ansible.builtin.uri` calls in `roles/network_settings/tasks/apply_network_settings.yml` (the settings PUT and the status poll), which send it in the `X-Auth-Token` header. All `cisco.catalystcenter` module calls authenticate via the `module_defaults` block in the playbook instead.
 
 **Step 3b — Site ID map via `cisco.catalystcenter.sites_info` (Phase A):**
 `cisco.catalystcenter.sites_info` is called without a name filter to return all sites — identical to the Phase A pattern used by stage 01. The response key is `catalyst_response.response[]` (note: `catalyst_response`, not `catalystcenter_response`) and the hierarchy attribute is `nameHierarchy` (not `siteNameHierarchy`). Sites without a `nameHierarchy` key (i.e. the Global root) are filtered out before building the map. A Jinja2 `dict()` + `zip()` expression builds the map:
@@ -514,11 +517,11 @@ This replaces the legacy `GET /dna/intent/api/v1/site?limit=500` raw URI call wi
 }
 ```
 
-This map is then used to resolve each `network_settings[].site` path to its UUID when constructing the API payload in the next step.
+This map (`_site_id_map`) is then used to look up each entry's site path (`site_names[i]`) when the payload is built in the next step. A path that is not in the map gets an empty `site_id`, which stops the play in Step 5.
 
 ### Step 4: Build v1 Network Settings Payload
 
-**Purpose:** Walk each `network_settings` block and produce a **camelCase** payload matching the `PUT /dna/intent/api/v1/network/{siteId}` schema. Each field is only added to the payload when it is non-null in the JSON, so absent/null keys are never transmitted. `network_aaa` can be set to `null` and will be excluded, allowing `clientAndEndpoint_aaa` to be configured standalone (see [Design Decision](#design-decision--why-not-network_settings_workflow_manager)).
+**Purpose:** Walk each `network_settings` block and produce a **camelCase** payload matching the `PUT /dna/intent/api/v1/network/{siteId}` schema. Each field is only added to the payload when it is non-null in the JSON, so absent/null keys are never transmitted. `network_aaa` can be set to `null` and will be excluded, allowing `clientAndEndpoint_aaa` to be configured standalone (see [Design Decision](#design-decision--why-not-network_settings_workflow_manager)). An entry whose payload ends up empty is left out of `network_settings_list`. If no entry is left, the `Validate network settings list is non-empty` assert stops the play with *No network settings found in input JSON — check that fields are non-null.*
 
 **Field mapping (settings.json → v1 API):**
 
@@ -533,11 +536,12 @@ This map is then used to resolve each `network_settings[].site` path to its UUID
 | `message_of_the_day.banner_message` | `messageOfTheday.bannerMessage` |
 | `message_of_the_day.retain_existing_banner` | `messageOfTheday.retainExistingBanner` |
 | `snmp_server.configure_dnac_ip` | `snmpServer.configureDnacIP` |
+| `snmp_server.ip_addresses` | `snmpServer.ipAddresses` |
 | `syslog_server.configure_dnac_ip` | `syslogServer.configureDnacIP` |
-
-> **CatC quirk — `retainExistingBanner`:** CatC's internal Rhino script calls `.toLowerCase()` on this value, so it must be serialized as the **string** `"true"` or `"false"`, not a JSON boolean. The playbook applies `| string | lower` to enforce this.
->
-> **CatC quirk — `snmpServer.ipAddresses` / `syslogServer.ipAddresses`:** CatC's internal script always reads `.ipAddresses.length`, even when only `configureDnacIP` is set. If `ipAddresses` is absent from the payload, the script throws `TypeError: Cannot read property "length" from undefined`. The playbook always includes `"ipAddresses": []` in both `snmpServer` and `syslogServer` sub-payloads to prevent this.
+| `syslog_server.ip_addresses` | `syslogServer.ipAddresses` |
+| `netflow_server.ip_address` | `netflowcollector.ipAddress` |
+| `netflow_server.port` | `netflowcollector.port` (sent as an integer) |
+| `netflow_server.configure_dnac_ip` | `netflowcollector.configureDnacIP` |
 | `network_aaa.server_type` | `network_aaa.servers` |
 | `network_aaa.primary_server_address` | `network_aaa.ipAddress` |
 | `network_aaa.pan_address` | `network_aaa.network` |
@@ -549,18 +553,24 @@ This map is then used to resolve each `network_settings[].site` path to its UUID
 | `client_and_endpoint_aaa.protocol` | `clientAndEndpoint_aaa.protocol` |
 | `client_and_endpoint_aaa.shared_secret` | `clientAndEndpoint_aaa.sharedSecret` |
 
-The site UUID resolved in Step 3 is embedded as `site_id` alongside the payload for use in the REST URL.
+> **CatC quirk — `retainExistingBanner`:** CatC's internal Rhino script calls `.toLowerCase()` on this value, so it must be serialized as the **string** `"true"` or `"false"`, not a JSON boolean. The playbook applies `| string | lower` to enforce this.
+>
+> **CatC quirk — `snmpServer.ipAddresses` / `syslogServer.ipAddresses`:** CatC's internal script always reads `.ipAddresses.length`, even when only `configureDnacIP` is set. If `ipAddresses` is absent from the payload, the script throws `TypeError: Cannot read property "length" from undefined`. The playbook always includes `"ipAddresses": []` in both `snmpServer` and `syslogServer` sub-payloads to prevent this.
+
+The site UUID resolved in Step 3 is embedded as `site_id` alongside the payload for use in the REST URL (an empty string if the site path was not found).
 
 ### Step 5: Apply Network Settings via include_tasks
 
 `include_tasks: apply_network_settings.yml` (in [`roles/network_settings/tasks/`](../roles/network_settings/tasks/)) is used with a loop over `network_settings_list` instead of a plain `loop:` on an inline task file. This mirrors the stage 01 pattern in `roles/site_hierarchy/tasks/create_or_update_site.yml` — `set_fact` inside `include_tasks` takes effect between iterations, unlike `set_fact` inside a plain `loop:`.
 
 Each call to `apply_network_settings.yml`:
-1. Asserts the site UUID is non-empty (fast-fail if site path not found in Phase A)
-2. Issues `PUT /dna/intent/api/v1/network/{siteId}` via `ansible.builtin.uri` with the `_catc_token` from Step 3a
-3. Extracts `executionStatusUrl` from the 202 response body
-4. Polls `GET {executionStatusUrl}` (up to 12 × 5 s = 60 s) until CatC reports `SUCCESS` or `FAILURE`
-5. Asserts `status == SUCCESS` — fails the play with the full CatC `bapiError` detail if not
+1. Asserts the site UUID is non-empty (fast-fail if site path not found in Phase A; the message says to run the site hierarchy stage first)
+2. Issues `PUT /dna/intent/api/v1/network/{siteId}` via `ansible.builtin.uri` with the `_catc_token` from Step 3a and the body `{"settings": <payload>}`; both `200` and `202` are accepted
+3. Extracts `executionStatusUrl` from the response body (empty if the reply has none)
+4. Polls `GET {executionStatusUrl}` (up to 12 retries, 5 s apart: about 60 s) until CatC reports `SUCCESS` or `FAILURE`; if the task is still running after the last retry, the poll task fails and stops the play
+5. Asserts `status == SUCCESS` — fails the play if not, printing the full CatC execution status JSON, including the `bapiError` detail
+
+Items 4 and 5 run only when the reply carried an `executionStatusUrl`; otherwise they are skipped.
 
 > **Why polling is required:** `PUT /dna/intent/api/v1/network/{siteId}` responds `202 Accepted` immediately and schedules a background Rhino scripted task. Without polling `executionStatusUrl`, a playbook run always appears successful even when CatC's background task fails — resulting in no visible change in the UI and no Ansible error. The polling step transforms this silent failure into an explicit, actionable error.
 
@@ -597,7 +607,7 @@ settings.json
     │         ▼ Step 2 — deepest non-null path resolution
     │   site_names[i] = "Global/PODS/POD 0/Building P0/Floor 1"
     │
-    └── network_settings (null/absent top-level keys omitted)
+    └── network_settings (null/absent keys omitted; empty entries dropped)
               │
               ▼ Step 3 — auth token + sites_info → site UUID map
               ▼ Step 4 — snake_case→camelCase mapping, site_id injected
@@ -657,17 +667,41 @@ The settings `PUT` and the execution status poll use `ansible.builtin.uri`, whic
 ## Expected Output
 
 ```
+TASK [catc_common : Require settings_json_path] ********************************
+ok: [catalyst_center]
+
+TASK [catc_common : Resolve settings_json_path to absolute] ********************
+ok: [catalyst_center]
+
+TASK [catc_common : Load settings JSON] ****************************************
+ok: [catalyst_center]
+
 TASK [catc_common : Validate that project key exists in settings data] *********
 ok: [catalyst_center] => { "msg": "Settings data loaded — 1 entries found." }
 
-TASK [network_settings : Validate network settings list is non-empty] **********
-ok: [catalyst_center] => { "msg": "1 site(s) have settings to apply." }
+TASK [network_settings : Build site name list from entries] ********************
+ok: [catalyst_center]
 
 TASK [network_settings : Authenticate with Catalyst Center] ********************
 ok: [catalyst_center]
 
+TASK [network_settings : Store auth token] *************************************
+ok: [catalyst_center]
+
 TASK [network_settings : Phase A — Fetch all sites from Catalyst Center] *******
 ok: [catalyst_center]
+
+TASK [network_settings : Build site name-to-ID map] ****************************
+ok: [catalyst_center]
+
+TASK [network_settings : Build v1 network settings payload list] ***************
+ok: [catalyst_center]
+
+TASK [network_settings : Validate network settings list is non-empty] **********
+ok: [catalyst_center] => { "msg": "1 site(s) have settings to apply." }
+
+TASK [network_settings : Apply network settings per site] **********************
+included: .../roles/network_settings/tasks/apply_network_settings.yml for catalyst_center => (item=Global/PODS/POD 0/Building P0/Floor 1)
 
 TASK [network_settings : Validate site ID resolved  | Global/PODS/POD 0/Building P0/Floor 1] ***
 ok: [catalyst_center] => { "msg": "Site ID resolved: 5b689937-..." }
@@ -694,7 +728,7 @@ ok: [catalyst_center] => {
 }
 
 PLAY RECAP *********************************************************************
-catalyst_center : ok=27  changed=0  unreachable=0  failed=0  skipped=0
+catalyst_center : ok=18  changed=0  unreachable=0  failed=0  skipped=0
 ```
 
 `skipped=0` — stage 02 has no debug tasks, and the poll and assert steps run whenever Catalyst Center returns an `executionStatusUrl`.
@@ -706,10 +740,12 @@ catalyst_center : ok=27  changed=0  unreachable=0  failed=0  skipped=0
 | Symptom | Likely Cause | Resolution |
 |---------|-------------|------------|
 | Settings submitted but no change visible in CatC UI; playbook reports success | `PUT /dna/intent/api/v1/network/{siteId}` returned 202 but the background Rhino task failed silently — without polling `executionStatusUrl` there is no signal | Ensure the execution status polling + assert step is present in `roles/network_settings/tasks/apply_network_settings.yml`; the `Assert execution succeeded` failure message shows the `bapiError` detail |
+| `Poll execution status` fails after the last retry | The Catalyst Center task was still running after 12 retries, 5 s apart | Check the task in Catalyst Center, then re-run the playbook |
 | `Assert execution succeeded` fails with `bapiError: TypeError: inputData.value[i].retainExistingBanner.toLowerCase is not a function` | `retainExistingBanner` was sent as a JSON boolean instead of the string `"false"` | Ensure `\| string \| lower` is applied to `retain_existing_banner` in the payload builder |
 | `Assert execution succeeded` fails with `bapiError: TypeError: Cannot read property "length" from undefined` | `snmpServer` or `syslogServer` was sent without an `ipAddresses` key; CatC's script calls `.ipAddresses.length` unconditionally | Ensure the payload builder initialises both with `{'ipAddresses': []}` before adding optional fields |
-| `Site not found` | Site path does not exist in CatC | Run stage 01 ([`playbooks/01_site_hierarchy.yml`](../playbooks/01_site_hierarchy.yml)) first to create the hierarchy |
-| `null value for required field` | A settings sub-key has `null` where CatC expects a value | Remove the key entirely from the JSON (null filtering only removes top-level keys) |
+| `Validate site ID resolved` fails: `Site '…' was not found in the Catalyst Center site hierarchy` | Site path does not exist in CatC, so its `site_id` is empty | Run stage 01 ([`playbooks/01_site_hierarchy.yml`](../playbooks/01_site_hierarchy.yml)) first to create the hierarchy |
+| `Validate network settings list is non-empty` fails: `No network settings found in input JSON` | Every `network_settings` field in `settings.json` is `null` or empty, so no payload was built | Fill in at least one `network_settings` field for the target site |
+| `null value for required field` | A settings sub-key has `null` where CatC expects a value | Remove the key entirely from the JSON (the payload builder drops `null` keys it maps, but sends lists such as `dhcp_server` and `ntp_server` as they are) |
 | `AAA shared_secret missing` | `client_and_endpoint_aaa` block has no `shared_secret` | Add `shared_secret` to the `client_and_endpoint_aaa` block |
 | `NCND01243: sharedSecret cannot be different` | Using `network_settings_workflow_manager` which routes through `PUT /v1/sites/{id}/aaaSettings` — that endpoint cross-checks `clientAndEndpoint_aaa.sharedSecret` against the legacy `aaa.network.server.*` placeholder at Global | Switch to `PUT /dna/intent/api/v1/network/{siteId}` (this playbook already does this) and set `network_aaa: null` in `settings.json` |
 | `Timezone invalid` | Non-standard timezone string | Use an IANA string, e.g. `America/Toronto`, `UTC`, `America/Los_Angeles` |

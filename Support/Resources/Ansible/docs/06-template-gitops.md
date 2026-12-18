@@ -47,7 +47,7 @@
 
 This playbook implements a **general-purpose GitOps workflow** for Cisco Catalyst Center template management. It can synchronize **any collection of Jinja2 templates** stored in a GitHub repository — simple flat collections, modular libraries, or fully nested composite templates — directly to a Catalyst Center Template Project without requiring a local clone.
 
-Point the playbook at any GitHub repository subfolder containing `.j2` files and it will fetch the content, enrich each template with Git commit metadata, determine the correct processing order, and sync everything to CatC. No code changes are needed to switch between different template collections.
+Point the playbook at any GitHub repository subfolder containing `.j2` files and it will fetch the content, determine the correct processing order, and sync everything to CatC. No code changes are needed to switch between different template collections.
 
 > **About the BGP EVPN example used throughout this document:**  
 > The working example in this playbook is the BGP EVPN template collection in [Projects/BGP_EVPN/DayNTemplates](../../../../Projects/BGP_EVPN/DayNTemplates/) of the [TECOPS-2599 development fork](https://github.com/imanassypov/TECOPS-2599). It is used here because it exercises the full range of playbook capabilities — particularly **composite (nested) templates** where one top-level template wraps an ordered set of member templates, and **cross-template Jinja2 includes** where configuration templates pull in shared data-definition and macro-library files at render time. A simpler flat template collection (just `.j2` files, no `.yml` composite definitions) works identically with zero additional configuration.
@@ -61,8 +61,8 @@ Point the playbook at any GitHub repository subfolder containing `.j2` files and
 | **No local clone** | All content fetched at runtime via the GitHub REST API and raw content URLs |
 | **Idempotent sync** | `state: merged` — creates templates that don't exist yet; updates those that have changed |
 | **Automatic ordering** | Template processing order derived from composite definitions — no hard-coded lists to maintain |
-| **Composite templates** | Builds ordered multi-template composites with full `containingTemplates` resolution |
-| **Git metadata in CatC** | Commit timestamp, message, and author written to the template description field in CatC |
+| **Composite templates** | Builds ordered multi-template composites with full `containing_templates` resolution |
+| **Commit summary (unused)** | The last commit's timestamp, message and author are read into a per-template summary (`commit_message`), but it is not sent to CatC. The template description is the fixed text `Template synced from Git <git_repo> repository, branch <git_branch>` |
 | **Optional diff headers** | Git patch embedded as Jinja2 comments (`{## ... ##}`) at the top of each template |
 | **Private repo support** | Optional `git_token` for authenticated API calls (also raises rate limits from 60 to 5,000/hr) |
 
@@ -85,7 +85,7 @@ Point the playbook at any GitHub repository subfolder containing `.j2` files and
 | Branch validation | GET | https://api.github.com/repos/{owner}/{repo}/branches/{branch} | Confirm requested branch is available | GitHub REST: [Branches API](https://docs.github.com/en/rest/branches/branches) |
 | Tree discovery | GET | https://api.github.com/repos/{owner}/{repo}/git/trees/{branch}?recursive=1 | Enumerate candidate template and composite files | GitHub REST: [Git trees API](https://docs.github.com/en/rest/git/trees) |
 | Raw template/composite content | GET | https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path} | Pull source template text used for CatC sync | GitHub docs: [Raw file URLs](https://docs.github.com/en/repositories/working-with-files/using-files/viewing-and-understanding-files#viewing-or-copying-the-raw-file-content) |
-| Commit metadata and diff | GET | https://api.github.com/repos/{owner}/{repo}/commits?... | Build template summary metadata and optional diff header | GitHub REST: [Commits API](https://docs.github.com/en/rest/commits/commits) |
+| Commit metadata and diff | GET | https://api.github.com/repos/{owner}/{repo}/commits?... and .../commits/{sha} | Read each template's last commit (its summary is built but not sent to CatC) and, with `include_diff_header`, its diff for the optional diff header | GitHub REST: [Commits API](https://docs.github.com/en/rest/commits/commits) |
 | CatC template sync | module-managed | Template-programmer endpoints used by template_workflow_manager | Apply merged template/composite state in target CatC project | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
 
 ### Notes
@@ -100,8 +100,8 @@ Point the playbook at any GitHub repository subfolder containing `.j2` files and
 | Python | ≥ 3.9 | [python.org](https://www.python.org) |
 | Ansible | ≥ 2.15 | `pip install ansible` |
 | `cisco.dnac` Ansible collection | 6.46.0 (tested) | `ansible-galaxy collection install -r requirements.yml` (shared file in the Ansible root) |
-| `community.general` collection | ≥ 8.0 | Same `requirements.yml` |
-| `dnacentersdk` Python SDK | ≥ 2.8.6 | `pip install -r requirements.txt` (shared file in the Ansible root) |
+| `community.general` collection | not pinned | Same `requirements.yml` |
+| `dnacentersdk` Python SDK | ≥ 2.11.0 | `pip install -r requirements.txt` (shared file in the Ansible root) |
 | Cisco Catalyst Center | ≥ 2.3.7.6 | — |
 | GitHub repository | public or private | — |
 
@@ -209,7 +209,7 @@ Default in `roles/template_gitops/defaults/main.yml`:
 
 | Variable | Example | Description |
 |---|---|---|
-| `projectName` | `Building P0` | CatC project where templates are created or updated. If not set (comment it out in the role defaults), the playbook derives it from the subfolder name (`dirname` of the first template path). |
+| `projectName` | `Building P0` | CatC project where templates are created or updated. If not set (comment it out in the role defaults), the playbook uses the name of the folder that holds the first template (`dirname | basename` of its path). |
 
 #### Template Defaults
 
@@ -222,7 +222,7 @@ These values, defined in `roles/template_gitops/defaults/main.yml`, are applied 
 | `default_software_type` | `IOS` | Maps to `softwareType` in the CatC template API |
 | `default_software_variant` | `XE` | Maps to `softwareVariant` — `XE`, `XR`, or `NX` |
 | `default_template_version` | `1.0` | Version label written to CatC. Does not auto-increment. |
-| `catc_template_summary_maxchar` | `1024` | Maximum length (characters) of the template description field in CatC. Git commit messages are truncated to this length. |
+| `catc_template_summary_maxchar` | `1024` | Maximum length (characters) of the per-template commit summary (`date \| message [author]`). The summary is built but not sent to CatC, so this does not affect the template description. |
 | `default_device_types` | *(list — see below)* | List of device families and series that can use these templates. Must match what CatC knows about your devices. |
 
 **`default_device_types` structure:**
@@ -415,11 +415,12 @@ git_repo_slug = "imanassypov/TECOPS-2599"
 ```
 GET https://api.github.com/repos/{git_repo_slug}
     ← 200 OK: repo accessible
-    ← 404: fail — "Repository not found: verify git_repo in inventory"
+    ← 404: fail — "Repository not found: '{git_repo_slug}'. Verify git_repo in inventory (HTTP 404)."
+    ← any other status (for example 403 rate limit): the uri task itself fails
 
 GET https://api.github.com/repos/{git_repo_slug}/branches/{git_branch}
     ← 200 OK: branch exists
-    ← 404: fail — "Branch not found: verify git_branch in inventory"
+    ← 404: fail — "Branch '{git_branch}' not found in '{git_repo_slug}'. Verify git_branch in inventory (HTTP 404)."
 ```
 
 **Fetch recursive file tree:**
@@ -522,7 +523,7 @@ GET https://raw.githubusercontent.com/{slug}/{branch}/{path}
   content: "templates:\n  - name: \"FABRIC-VRF.j2\"\n  ..."
 ```
 
-> **`catc_template_summary_maxchar`** — the `commit_message` field is truncated to this length (default 1024 characters) before being written to the template description in CatC. The format is `<date> | <message> [<author>]`.
+> **`catc_template_summary_maxchar`** — the `commit_message` field is truncated to this length (default 1024 characters). The format is `<date> | <message> [<author>]`, or `Synced from Git` when the file has no commit. `process_template.yml` copies `commit_message` but does not send it to CatC: the template description is the fixed text `Template synced from Git <git_repo> repository, branch <git_branch>`.
 
 ---
 
@@ -535,7 +536,7 @@ This is the key intelligence of the playbook. Rather than maintaining a static l
 | Order | Why required |
 |---|---|
 | DEFN-* and FUNC-* processed first | FABRIC-* templates use `{% include "Project/DEFN-VRF.j2" %}` — the referenced template must exist in CatC before CatC can validate the FABRIC template |
-| FABRIC-* processed second | The composite template's `containingTemplates` references FABRIC-* templates by name — they must exist in CatC before the composite can be created |
+| FABRIC-* processed second | The composite template's `containing_templates` references FABRIC-* templates by name — they must exist in CatC before the composite can be created |
 | Composite processed last | Has a hard dependency on all its member FABRIC-* templates already existing in CatC |
 
 **How the ordering is determined:**
@@ -628,7 +629,7 @@ cisco.dnac.template_workflow_manager:
     ├── No  → CREATE template (POST to /template-programmer/project/{id}/template)
     └── Yes → UPDATE template (PUT with new content + new version)
 
-Call 2 — Composite template (1 entry, after Call 1 completes)
+Call 2 — Composite template (1 entry, after Call 1 completes; skipped when no .yml composites were found)
 ──────────────────────────────────────────────────────────────
 cisco.dnac.template_workflow_manager:
   state: merged
@@ -681,7 +682,8 @@ Step 3 — Assemble final template content
   (diff header at top, Jinja2 configuration content below)
 
 Step 4 — Build the config entry
-  Append to template_workflow_configs[]:
+  Append to template_workflow_configs[]
+  (template_description is fixed text; commit_message from Step 1 is not used)
 ```
 
 **Output — one entry appended to `template_workflow_configs[]`:**
@@ -695,12 +697,16 @@ configuration_templates:
     {% include "Building P0/DEFN-VRF.j2" %}
     {% include "Building P0/FUNC-VRF-LOOKUP.j2" %}
     ...
-  template_description: "2026-03-15T14:22:10Z | Add FABRIC-CLIENT-PORTS template [Igor Manassypov]"
+  template_description: "Template synced from Git https://github.com/imanassypov/TECOPS-2599.git repository, branch main"
   device_types:
     - product_family: "Switches and Hubs"
       product_series: "Cisco Catalyst 9500 Series Switches"
     - product_family: "Switches and Hubs"
+      product_series: "Cisco Catalyst 9000 Series Virtual Switches"
+    - product_family: "Switches and Hubs"
       product_series: "Cisco Catalyst 9300 Series Switches"
+    - product_family: "Switches and Hubs"
+      product_series: "Cisco Catalyst 9400 Series Switches"
   software_type: "IOS"
   software_variant: "XE"
   software_version: null
@@ -784,7 +790,11 @@ configuration_templates:
     - product_family: "Switches and Hubs"
       product_series: "Cisco Catalyst 9500 Series Switches"
     - product_family: "Switches and Hubs"
+      product_series: "Cisco Catalyst 9000 Series Virtual Switches"
+    - product_family: "Switches and Hubs"
       product_series: "Cisco Catalyst 9300 Series Switches"
+    - product_family: "Switches and Hubs"
+      product_series: "Cisco Catalyst 9400 Series Switches"
   software_type: "IOS"
   software_variant: "XE"
   software_version: null
@@ -834,13 +844,13 @@ Response (abbreviated):
 }
 ```
 
-> If `truncated: true`, the repository has more than 100,000 files. This playbook does not handle recursive tree pagination — use `git_repo_subfolder` to scope the scan to a subdirectory.
+> If `truncated: true`, the repository has more than 100,000 files. This playbook does not check `truncated` and does not page through the tree. `git_repo_subfolder` cannot work around this: the request always lists the whole branch, and the subfolder filter runs on the returned list.
 
 ### GitHub API — Last Commit per File
 
 ```http
 GET https://api.github.com/repos/{owner}/{repo}/commits
-    ?path=BGP%20EVPN/FABRIC-VRF.j2&per_page=1&sha=main
+    ?path=Projects/BGP_EVPN/DayNTemplates/FABRIC-VRF.j2&per_page=1&sha=main
 ```
 
 Response (abbreviated):
@@ -890,8 +900,9 @@ ansible-playbook playbooks/06_sync_templates.yml -e catc_debug=true
 # Syntax check (no connection required)
 ansible-playbook playbooks/06_sync_templates.yml --syntax-check
 
-# Dry run — shows what would change without actually connecting to CatC
-ansible-playbook playbooks/06_sync_templates.yml --check
+# --check is not a dry run for this stage: ansible.builtin.uri and template_workflow_manager
+# do not support check mode, so their tasks are skipped and the play stops at
+# "Fail if GitHub repository not found" (there is no HTTP status to test).
 ```
 
 ---
@@ -915,37 +926,113 @@ A successful run with 20 regular templates and 1 composite (all already up to da
 ```
 PLAY [Template Synchronization from Git using Template Workflow Manager] ******
 
+TASK [Gathering Facts] ********************************************************
+ok: [catalyst_center]
+
 TASK [template_gitops : Set execution timestamp] ******************************
 ok: [catalyst_center]
 
 TASK [template_gitops : Parse GitHub repository slug from git_repo URL] ******
 ok: [catalyst_center]
 
+TASK [template_gitops : Build GitHub auth header] *****************************
+ok: [catalyst_center]
+
 TASK [template_gitops : Verify GitHub repository is accessible] **************
 ok: [catalyst_center]
+
+TASK [template_gitops : Fail if GitHub repository not found] *****************
+skipping: [catalyst_center]
 
 TASK [template_gitops : Verify Git branch exists in repository] **************
 ok: [catalyst_center]
 
+TASK [template_gitops : Fail if Git branch not found in repository] **********
+skipping: [catalyst_center]
+
 TASK [template_gitops : Fetch repository file tree from GitHub API] **********
+ok: [catalyst_center]
+
+TASK [template_gitops : Build subfolder prefix filter] ***********************
 ok: [catalyst_center]
 
 TASK [template_gitops : Build template and composite file lists from repository tree] ***
 ok: [catalyst_center]
 
+TASK [template_gitops : Get Project name from template folder] ***************
+ok: [catalyst_center]
+
 TASK [template_gitops : Fetch template file contents from GitHub] ************
 ok: [catalyst_center] => (item=DEFN-CLIENT-PORTS.j2)
-ok: [catalyst_center] => (item=DEFN-VRF.j2)
+ok: [catalyst_center] => (item=DEFN-L3OUT.j2)
 ...
-ok: [catalyst_center] => (item=FABRIC-VRF.j2)
+ok: [catalyst_center] => (item=FUNC-VRF-LOOKUP.j2)
 
 TASK [template_gitops : Fetch last commit info for each template file] *******
 ok: [catalyst_center] => (item=DEFN-CLIENT-PORTS.j2)
 ...
 
+TASK [template_gitops : Fetch commit diff for each template file] ************
+skipping: [catalyst_center] => (item=DEFN-CLIENT-PORTS.j2)
+...
+skipping: [catalyst_center]    ← include_diff_header: false
+
 TASK [template_gitops : Build enriched template file objects] ****************
 ok: [catalyst_center] => (item=DEFN-CLIENT-PORTS.j2)
 ...
+
+TASK [template_gitops : Fetch composite definition file contents from GitHub] ***
+ok: [catalyst_center] => (item=BGP-EVPN-BUILD.yml)
+
+TASK [template_gitops : Build enriched composite file objects] ***************
+ok: [catalyst_center] => (item=BGP-EVPN-BUILD.yml)
+
+TASK [template_gitops : Extract templates referenced in composite definitions] ***
+ok: [catalyst_center] => (item=BGP-EVPN-BUILD.yml)
+
+TASK [template_gitops : Separate templates into priority and regular lists] ***
+ok: [catalyst_center]
+
+TASK [template_gitops : Build template lists based on composite references] ***
+ok: [catalyst_center] => (item={'name': 'DEFN-CLIENT-PORTS.j2', ...})
+...
+
+TASK [template_gitops : Set template processing order (regular first for dependencies, then priority)] ***
+ok: [catalyst_center]
+
+TASK [template_gitops : Process regular templates in correct order] **********
+included: .../roles/template_gitops/tasks/process_template.yml for catalyst_center => (item={'name': 'DEFN-CLIENT-PORTS.j2', ...})
+...
+
+TASK [template_gitops : Extract template metadata for DEFN-CLIENT-PORTS.j2] ***
+ok: [catalyst_center]
+
+TASK [template_gitops : Assemble final template content for DEFN-CLIENT-PORTS.j2] ***
+ok: [catalyst_center]
+
+TASK [template_gitops : Build template workflow configuration for DEFN-CLIENT-PORTS.j2] ***
+ok: [catalyst_center]
+...    ← the same three tasks for each of the 20 templates
+
+TASK [template_gitops : Process composite templates] *************************
+included: .../roles/template_gitops/tasks/process_composite.yml for catalyst_center => (item={'name': 'BGP-EVPN-BUILD.yml', ...})
+
+TASK [template_gitops : Load composite definition from BGP-EVPN-BUILD.yml] ***
+ok: [catalyst_center]
+
+TASK [template_gitops : Extract composite metadata] **************************
+ok: [catalyst_center]
+
+TASK [template_gitops : Build containing templates list] *********************
+ok: [catalyst_center] => (item=FABRIC-VRF.j2)
+...
+ok: [catalyst_center] => (item=FABRIC-NAC.j2)
+
+TASK [template_gitops : Build composite workflow configuration for BGP-EVPN-BUILD.j2] ***
+ok: [catalyst_center]
+
+TASK [template_gitops : Reset containing templates list] *********************
+ok: [catalyst_center]
 
 TASK [template_gitops : Synchronize all templates using template_workflow_manager] ***
 ok: [catalyst_center]    ← "ok" means templates already exist with matching content
@@ -963,13 +1050,13 @@ ok: [catalyst_center] =>
     - "Timestamp: 2026-03-26 13:21:01"
 
 PLAY RECAP ****************************
-catalyst_center : ok=108  changed=0  unreachable=0  failed=0  skipped=5  rescued=0  ignored=0
+catalyst_center : ok=108  changed=0  unreachable=0  failed=0  skipped=3  rescued=0  ignored=0
 ```
 
 > **`ok` vs `changed`:**  
 > - `ok` — CatC already has the template with matching content; no changes made.  
 > - `changed` — Template was created or updated.  
-> - The high `ok` count (~108) is normal — each template goes through ~5 Ansible tasks internally inside `template_workflow_manager`.
+> - The high `ok` count (108) is normal: each of the 20 templates adds one `included:` result and three `process_template.yml` tasks (80), the composite adds one `included:` result and five `process_composite.yml` tasks (6), and fact gathering plus the other `tasks/main.yml` tasks add 22. The three skipped tasks are the two `Fail if ...` checks and the diff fetch.
 
 ---
 
@@ -1006,9 +1093,10 @@ raw tree[] (all files in repo)
     ├─ filter: ends with .j2  → api_template_files[]
     └─ filter: ends with .yml → api_composite_files[]
     │
-    ▼ Stage 2 — per file: GET raw content + GET last commit metadata
+    ▼ Stage 2 — per template: GET raw content + GET last commit (+ diff if include_diff_header)
+    │           per composite: GET raw content
 enriched_template_files[]  = [{ name, path, content, commit_message, diff_content }]
-enriched_composite_files[] = [{ name, path, content (YAML parsed) }]
+enriched_composite_files[] = [{ name, path, content (raw YAML text) }]
     │
     ▼ Stage 3 — composite .yml parsed → composite_referenced_templates[]
     template NOT in composite_referenced → regular_template_list[]   ← DEFN-*, FUNC-*
@@ -1030,10 +1118,10 @@ composite_workflow_configs[] ← one entry per .yml composite file
 ```json
 {
   "tree": [
-    { "path": "BGP_EVPN/DayNTemplates/DEFN-LOOPBACKS.j2",  "type": "blob" },
-    { "path": "BGP_EVPN/DayNTemplates/FABRIC-NVE.j2",      "type": "blob" },
-    { "path": "BGP_EVPN/DayNTemplates/BGP-EVPN-BUILD.yml",  "type": "blob" },
-    { "path": "BGP_EVPN/DayNTemplates/README.md",           "type": "blob" }
+    { "path": "Projects/BGP_EVPN/DayNTemplates/DEFN-LOOPBACKS.j2",  "type": "blob" },
+    { "path": "Projects/BGP_EVPN/DayNTemplates/FABRIC-NVE.j2",      "type": "blob" },
+    { "path": "Projects/BGP_EVPN/DayNTemplates/BGP-EVPN-BUILD.yml",  "type": "blob" },
+    { "path": "Projects/BGP_EVPN/DayNTemplates/README.md",           "type": "blob" }
   ]
 }
 ```
@@ -1044,15 +1132,15 @@ composite_workflow_configs[] ← one entry per .yml composite file
 
 ```json
 {
-  "api_template_files":  ["BGP_EVPN/DayNTemplates/DEFN-LOOPBACKS.j2", "BGP_EVPN/DayNTemplates/FABRIC-NVE.j2"],
-  "api_composite_files": ["BGP_EVPN/DayNTemplates/BGP-EVPN-BUILD.yml"]
+  "api_template_files":  ["Projects/BGP_EVPN/DayNTemplates/DEFN-LOOPBACKS.j2", "Projects/BGP_EVPN/DayNTemplates/FABRIC-NVE.j2"],
+  "api_composite_files": ["Projects/BGP_EVPN/DayNTemplates/BGP-EVPN-BUILD.yml"]
 }
 ```
 
 **After — template ordering decision (Stage 3):**
 
 ```
-BGP-EVPN-BUILD.yml defines containing_templates: [FABRIC-NVE.j2, ...]
+BGP-EVPN-BUILD.yml lists templates: [FABRIC-NVE.j2, ...]
 
 regular_template_list  → [DEFN-LOOPBACKS.j2]   ← not referenced by any composite
 priority_template_list → [FABRIC-NVE.j2]        ← referenced in BGP-EVPN-BUILD.yml
@@ -1069,11 +1157,10 @@ sorted_template_files  = [DEFN-LOOPBACKS.j2, FABRIC-NVE.j2]
     "project_name":         "Building P0",
     "language":             "JINJA",
     "template_content":     "...",
-    "template_description": "Template synced from Git Building P0 | add loopback definitions",
-    "device_types":         [{ "product_family": "Switches and Hubs", "product_series": "Cisco Catalyst 9000 Series" }],
+    "template_description": "Template synced from Git https://github.com/imanassypov/TECOPS-2599.git repository, branch main",
+    "device_types":         [{ "product_family": "Switches and Hubs", "product_series": "Cisco Catalyst 9500 Series Switches" }, ...],
     "software_type":        "IOS",
     "software_variant":     "XE",
-    "composite":            false,
     "failure_policy":       "ABORT_TARGET_ON_ERROR",
     "version":              "1.0"
   }
@@ -1091,7 +1178,6 @@ sorted_template_files  = [DEFN-LOOPBACKS.j2, FABRIC-NVE.j2]
     "composite":            true,
     "template_content":     "",
     "containing_templates": [
-      { "name": "DEFN-LOOPBACKS.j2", "composite": false, "project_name": "Building P0" },
       { "name": "FABRIC-NVE.j2",     "composite": false, "project_name": "Building P0" }
     ]
   }

@@ -2,7 +2,7 @@
 
 > Playbook: [playbooks/10_backup_configs.yml](../playbooks/10_backup_configs.yml)  
 > Role: [roles/config_backup/](../roles/config_backup/) (tasks/timestamp.yml, tasks/iosxe.yml, tasks/nxos.yml, tasks/prune.yml, defaults/main.yml)  
-> Hosts: group `lab_devices` (`iosxe`, `nxos`) in the shared [inventory.yml](../inventory.yml)
+> Hosts: `localhost`, then groups `iosxe` and `nxos` (under `lab_devices`) in the shared [inventory.yml](../inventory.yml)
 
 ## Overview
 This workflow backs up `show running-config` from the lab network devices and stores the output on the Ansible controller. It is not part of [playbooks/00_site_deploy.yml](../playbooks/00_site_deploy.yml); run it on its own.
@@ -46,7 +46,7 @@ What it does:
 | Requirement | Version |
 |---|---|
 | Python | 3.9+ (tested on 3.13) |
-| Ansible Core | 2.14+ |
+| Ansible | 2.15+ |
 | `cisco.ios` collection | `>=4.0.0` |
 | `cisco.nxos` collection | `>=5.0.0` |
 | `paramiko` pip package | `>=2.11` |
@@ -93,7 +93,7 @@ Support/Resources/Ansible/
 ├── roles/
 │   └── config_backup/
 │       ├── defaults/
-│       │   └── main.yml        # backup_root_dir, backup_retention_count
+│       │   └── main.yml        # backup_root_dir, backup_retention_count, backup_output_dir
 │       └── tasks/
 │           ├── timestamp.yml   # shared run timestamp (localhost)
 │           ├── iosxe.yml       # IOS-XE backup
@@ -141,6 +141,7 @@ Device connection settings live in the shared `inventory.yml` under `lab_devices
 | `ansible_become_password` | `inventory.yml` (`lab_devices`) | `{{ vault_device_enable_password }}` | Enable password from vault |
 | `backup_root_dir` | role defaults | `{{ inventory_dir }}/config-backups` (`Support/Resources/Ansible/config-backups`) | Parent directory for backup artifacts |
 | `backup_retention_count` | role defaults | `3` | Number of newest timestamped backup folders to keep |
+| `backup_output_dir` | role defaults | `{{ backup_root_dir }}/{{ hostvars['localhost']['backup_timestamp'] }}` | Per-run folder for the `.cfg` files; derived from the timestamp, normally left as is |
 
 ## Input Data Structure
 
@@ -158,13 +159,13 @@ vault_device_enable_password: "<enable-password>"
 
 > Source: [`diagrams/10-backup-configs-logical-flow.drawio`](diagrams/10-backup-configs-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/10-backup-configs-logical-flow.png diagrams/10-backup-configs-logical-flow.drawio`
 
-1. Loads encrypted credentials from the shared `group_vars/all/vault.yml` (Ansible loads it automatically).
-2. Builds a run timestamp using controller time (`roles/config_backup/tasks/timestamp.yml`, run once on localhost).
-3. Creates `config-backups/<timestamp>/` on localhost (under `backup_root_dir`).
-4. Runs `show running-config` on IOS-XE and NX-OS hosts (`iosxe.yml`, `nxos.yml`).
-5. Writes one output file per host:
+1. Builds one run timestamp using controller time (`roles/config_backup/tasks/timestamp.yml`, play 1 on localhost). Both device plays read it through `hostvars['localhost']['backup_timestamp']`, so all files of a run share one folder.
+2. Creates `config-backups/<timestamp>/` (`backup_output_dir`, under `backup_root_dir`) on localhost, once per device play (`run_once`); the NX-OS play finds it already there.
+3. Runs `show running-config` over SSH on each IOS-XE host (play 2, `iosxe.yml`), then on each NX-OS host (play 3, `nxos.yml`). The login comes from the shared `group_vars/all/vault.yml` (Ansible loads it automatically).
+4. In the same play, writes one output file per host, with two header lines (`! Host:`, `! Collected:`) and mode `0600`:
    `config-backups/<timestamp>/<inventory_hostname>.cfg`
-6. Prunes old backup folders and keeps only the latest `backup_retention_count` (`prune.yml`, at the end of the NX-OS play).
+5. Lists the folders in `backup_root_dir`, newest first by modification time, and marks all but the newest `backup_retention_count` for pruning (`prune.yml`, at the end of the NX-OS play).
+6. Deletes the marked folders, if there are any. Pruning runs only when the NX-OS play has hosts, so a `--limit` without NX-OS hosts skips it.
 
 Notes:
 
@@ -186,22 +187,24 @@ Back up all hosts:
 ansible-playbook playbooks/10_backup_configs.yml
 ```
 
-Back up only IOS-XE hosts:
+Keep `localhost` in any `--limit`: play 1 sets the backup timestamp on localhost, and without it the device plays fail.
+
+Back up only IOS-XE hosts (pruning runs in the NX-OS play, so it is skipped):
 
 ```bash
-ansible-playbook playbooks/10_backup_configs.yml --limit iosxe
+ansible-playbook playbooks/10_backup_configs.yml --limit localhost,iosxe
 ```
 
 Back up only NX-OS hosts:
 
 ```bash
-ansible-playbook playbooks/10_backup_configs.yml --limit nxos
+ansible-playbook playbooks/10_backup_configs.yml --limit localhost,nxos
 ```
 
-Back up a single host:
+Back up a single host (Spine01 is an IOS-XE host, so pruning is skipped):
 
 ```bash
-ansible-playbook playbooks/10_backup_configs.yml --limit Spine01
+ansible-playbook playbooks/10_backup_configs.yml --limit localhost,Spine01
 ```
 
 Syntax check:
@@ -221,7 +224,13 @@ ansible-playbook playbooks/10_backup_configs.yml -vvv
 ## Expected Output
 
 ```text
+PLAY [Initialize shared backup timestamp] **************************************
+TASK [config_backup : Set shared backup timestamp] *****************************
+ok: [localhost]
+
 PLAY [Backup running-config from IOS-XE devices] *******************************
+TASK [config_backup : Ensure timestamped backup directory exists on controller] ***
+changed: [Spine01 -> localhost]
 TASK [config_backup : Collect running configuration from IOS-XE] ***************
 ok: [Spine01]
 ...
@@ -230,9 +239,16 @@ changed: [Spine01 -> localhost]
 
 PLAY [Backup running-config from NX-OS devices] ********************************
 ...
+TASK [config_backup : Find timestamped backup directories on controller] *******
+...
+TASK [config_backup : Build list of old backup directories to prune] ***********
+...
+TASK [config_backup : Remove pruned backup directories from controller] ********
+...
 PLAY RECAP *********************************************************************
-Spine01 : ok=3 changed=1 failed=0
-Core-02 : ok=3 changed=1 failed=0
+localhost : ok=1 changed=0 failed=0
+Spine01 : ok=3 changed=2 failed=0
+Core-02 : ok=2 changed=1 failed=0
 ```
 
 ## Troubleshooting
@@ -243,6 +259,7 @@ Core-02 : ok=3 changed=1 failed=0
 | `Collection not found` | Missing Galaxy collections | Install with `ansible-galaxy collection install -r requirements.yml` |
 | `transport shut down or saw EOF` | `ansible-pylibssh` not installed — `network_cli` fell back to paramiko, which cannot open interactive PTY shells to Cisco devices on Python 3.13 | Install `ansible-pylibssh` with Homebrew headers: `brew install libssh && CFLAGS="-I/opt/homebrew/include" LDFLAGS="-L/opt/homebrew/lib" pip install ansible-pylibssh` |
 | `libssh/libssh.h file not found` during `pip install ansible-pylibssh` | Compiler cannot find Homebrew libssh headers at the non-standard `/opt/homebrew` path | Pass the include/lib paths explicitly: `CFLAGS="-I/opt/homebrew/include" LDFLAGS="-L/opt/homebrew/lib" pip install ansible-pylibssh` |
+| Play 1 shows `skipping: no hosts matched`, then the first device task fails on `backup_timestamp` | `--limit` without `localhost`, so the timestamp is never set | Add `localhost` to the limit, for example `--limit localhost,iosxe` |
 | Timeout to device | Management IP unreachable | Test connectivity to `ansible_host` and credentials |
 | Empty or missing `.cfg` file | Command failed on device | Re-run with `-vvv`, validate SSH and privilege mode |
 | Permission error writing backup | Local filesystem permissions | Ensure write access to `backup_root_dir` |

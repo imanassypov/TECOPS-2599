@@ -28,12 +28,14 @@
 **DESTRUCTIVE.** Stage 11 returns Catalyst Center to the state it was in
 before stages 01–09 ran: it deletes the sites, devices, discovery jobs,
 credentials, templates, network profile and provisioning records the pipeline
-created from `settings.json`, and resets the site settings it set. It refuses
-to run without `-e reset_confirm=RESET_OK`.
+created from `settings.json`, and resets the site settings it set. Its first
+task stops the run, before anything is read, unless you pass
+`-e reset_confirm=RESET_OK` or `-e reset_plan_only=true`.
 
-The `catc_cleanup` role first reads Catalyst Center (GETs only) and builds a
-plan of the objects that **both exist and match `settings.json`**; then it
-deletes that plan in reverse dependency order. A plan-only run
+The `catc_cleanup` role checks its inputs, gets an API token, then reads
+Catalyst Center (GETs only) and builds a plan of the objects that **both exist
+and match `settings.json`**; then it deletes that plan in reverse dependency
+order. A plan-only run
 (`-e reset_plan_only=true`) prints the plan and stops — no confirmation
 needed. Because the plan only lists objects that still exist, a re-run after a
 complete reset reports no changes, and a half-finished run can simply be re-run.
@@ -47,7 +49,7 @@ The playbook derives every name the same way stages 01–09 do:
 | Discovery jobs | The site path of each entry with a `device_list` (stage 04's `discovery_name`) |
 | Credentials | `device_credentials` type, description and CLI username |
 | Network profile | `network_profile.profile_name` |
-| Templates | Stage 06's `projectName` with the files in `git_repo_subfolder` (this repository's copy), plus `DayNTemplateNames` |
+| Templates | Stage 06's `projectName` with the files in `git_repo_subfolder` (this repository's copy), both read from `roles/template_gitops/defaults/main.yml` unless the inventory or `-e` overrides them, plus `DayNTemplateNames` |
 | Site settings | `network_settings` keys with a value |
 | Deployments (reported only) | `DayNTemplateNames` with `DeployTemplate: true` |
 
@@ -65,7 +67,7 @@ The playbook derives every name the same way stages 01–09 do:
 |---|---|---|---|
 | 1 | 09 Composite deployment | Nothing to delete: a template push is device CLI, Catalyst Center has no undeploy. Targets are reported | — |
 | 2 | 08 Provision devices | Un-provision the pipeline's devices (`cleanUpConfig` follows `reset_device_config`, default `true`) | `uri` → `DELETE /dna/intent/api/v1/sda/provisionDevices/{id}` |
-| 3 | 07 Network profile | Unassign the profile from the pipeline's sites, then delete it | `uri` → `DELETE /dna/intent/api/v1/networkProfilesForSites/{id}/siteAssignments/{siteId}`, `DELETE …/networkProfilesForSites/{id}` |
+| 3 | 07 Network profile | Unassign the profile from the pipeline's sites, then delete it unless another site still uses it | `uri` → `DELETE /dna/intent/api/v1/networkProfilesForSites/{id}/siteAssignments/{siteId}`, `DELETE …/networkProfilesForSites/{id}` |
 | 4 | 06 Template GitOps | Delete the synced templates (composites first), then the project once empty | `uri` → `DELETE /dna/intent/api/v1/template-programmer/template/{id}`, `…/project/{id}` |
 | 5 | 05 / 04 Assign + discover | Remove the devices from inventory (the site assignment goes with them) | `cisco.dnac.inventory_workflow_manager` `state: deleted` |
 | 6 | 04 Discovery | Delete the discovery job | `uri` → `DELETE /dna/intent/api/v1/discovery/{id}` |
@@ -73,8 +75,9 @@ The playbook derives every name the same way stages 01–09 do:
 | 8 | 02 Network settings | Reset overrides to inherit — only on sites that are kept; a deleted site takes its settings with it | `uri` → `PUT /dna/intent/api/v1/sites/{id}/{…}Settings` with the attribute `null` |
 | 9 | 01 Site hierarchy | Delete floors → buildings → areas, keeping `Global` | `roles/site_hierarchy/tasks/delete_site.yml` (`cisco.catalystcenter.floors/buildings/areas` `state: absent`) |
 
-Every `uri` change polls `GET /dna/intent/api/v1/task/{taskId}` and fails on a
-task error. The [role README](../roles/catc_cleanup/README.md#why-this-order)
+Every `uri` change that returns a task ID polls `GET /dna/intent/api/v1/task/{taskId}`
+(up to 36 × 5 s) and fails on a task error, or when the task has not ended by
+then. The [role README](../roles/catc_cleanup/README.md#why-this-order)
 explains each module/API choice.
 
 ## Scoping — What Is Never Deleted
@@ -88,7 +91,8 @@ explains each module/API choice.
   `device_credentials`; a credential assigned at `Global` is kept.
 - Network profile: only `network_profile.profile_name`; if it is also assigned
   to a site outside `settings.json` it is only unassigned from ours.
-- Templates: only in stage 06's project, named by the template folder or
+- Templates: only in stage 06's project or a project named in
+  `DayNTemplateNames`, named by the template folder or
   `DayNTemplateNames`, or carrying stage 06's description
   (`Template synced from Git …` / `Composite template synced from Git repository`).
   The project is deleted only if nothing else is left in it. System projects
@@ -152,7 +156,7 @@ Rebuild afterwards with `ansible-playbook playbooks/00_site_deploy.yml`.
 | `reset_confirm` | — | Must be `RESET_OK` to change anything |
 | `reset_plan_only` | `false` | Read and report only |
 | `reset_skip` | none | Comma list of steps to leave alone: `provisioning`, `profiles`, `templates`, `devices`, `discovery`, `credentials`, `network_settings`, `sites`. Sites holding devices that stay are kept, and their setting overrides are reset instead |
-| `reset_keep_sites` | none | Site paths (JSON list, or comma list) never deleted |
+| `reset_keep_sites` | none | Site paths (JSON list, or comma list) never deleted, with their parent sites |
 | `reset_device_config` | `true` | Let Catalyst Center also remove the configuration it put on the devices (un-provision `cleanUpConfig`, inventory delete `clean_config`); `false` removes only Catalyst Center objects |
 
 Task polling (`catc_cleanup_task_retries` / `catc_cleanup_task_delay`, 36 × 5 s)
@@ -191,9 +195,10 @@ After a complete reset every line reads `none` and an apply run reports
   whatever its configuration cleanup does not cover stays on the switches.
 - Objects `settings.json` no longer names (an old discovery job under a
   different name, a renamed credential) are not found; delete them by hand.
-- Stage 03 matches an existing NETCONF credential by port; if one existed
-  before the pipeline with the same description, the reset deletes it as the
-  pipeline's.
+- Stage 03 matches an existing NETCONF credential by port and renames it to the
+  `settings.json` description; if one existed on that port before the
+  pipeline, the reset deletes it as the pipeline's (unless it is assigned at
+  `Global`).
 
 ## Troubleshooting
 
@@ -202,7 +207,7 @@ After a complete reset every line reads `none` and an apply run reports
 | `11_reset.yml deletes the sites ...` assertion | Add `-e reset_confirm=RESET_OK`, or use `-e reset_plan_only=true` |
 | `the role 'catc_common' was not found`, `No inventory was parsed` | Run from `Support/Resources/Ansible`, not from `playbooks/` or the repository root |
 | `un-provision <ip> ... failed: NCIM10000: Error while deleting device` | Usually the switch is wiped, stopped or unreachable, so Catalyst Center cannot remove its configuration. Re-run with `-e reset_device_config=false`. If it still fails, read the task in Catalyst Center (Activities → Tasks) |
-| `catc_cleanup_skip may only contain ...` | Typo in `reset_skip` |
-| A site is listed under **Sites kept** | It has a child site or devices outside `settings.json` (shown in the same message), or a step was skipped; remove them or accept the site stays |
+| `catc_cleanup_sites must list at least one site path, and catc_cleanup_skip may only contain ...` | A typo in `reset_skip` (listed after `got`), or no `settings.json` entry names a site below `Global` |
+| A site is listed under **Sites kept** | It has a child site or devices outside `settings.json` (the devices are listed in the same message), or a step was skipped; remove them or accept the site stays |
 | A task fails with a Catalyst Center `failureReason` | Read the reason (for example a template still in use); fix it and re-run — finished steps are skipped |
 | HTTP 502 on the first GETs | Catalyst Center services are still starting; wait and re-run |

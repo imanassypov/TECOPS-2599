@@ -46,7 +46,7 @@
 
 This playbook automates the creation, update, deletion, and site assignment of **device credentials** in Cisco Catalyst Center. Credentials are the authentication material (CLI username/password, SNMP community strings, NETCONF port) that CatC uses when connecting to managed network devices.
 
-The playbook is data-driven and reads `settings.json` (the single source of truth). Each project entry may declare `device_credentials` (what credentials to create) and `assign_credentials` (which credentials to assign and to which sites). Credential definitions are de-duplicated across entries so multiple pods sharing the same credential set result in a single API call.
+The playbook is data-driven and reads `settings.json` (the single source of truth). Each project entry may declare `device_credentials` (what credentials to create) and `assign_credentials` (which credentials to assign and to which sites). The CLI and SNMP credentials of every entry are sent in a single `device_credential_workflow_manager` call, which matches existing credentials by `description`; NETCONF credentials are de-duplicated by `description` before they are processed.
 
 > **Why `device_credential_workflow_manager`?**  
 > `cisco.dnac.device_credential_workflow_manager` (introduced in collection 6.7.0) is the recommended high-level module for managing CLI and SNMP v2c credentials. It handles idempotency internally — querying existing credentials, creating missing ones, updating changed ones, and assigning them to sites in a single call — eliminating the need for external UUID maps, create-vs-update splits, and separate site-resolution steps. NETCONF credential create/update is handled separately via direct REST (`ansible.builtin.uri`) plus `global_credential_info` and `global_credential_delete` in the same include_tasks pattern used in stage 01.
@@ -65,6 +65,7 @@ The playbook is data-driven and reads `settings.json` (the single source of trut
 | Deletes SNMP v2c credentials | `device_credential_workflow_manager` state=deleted |
 | Assigns credentials to sites | `device_credential_workflow_manager` `assign_credentials_to_site` |
 | Queries existing NETCONF credentials | `global_credential_info` (credentialSubType: NETCONF) |
+| Gets a token for the NETCONF REST calls | `ansible.builtin.uri` → `POST /dna/system/api/v1/auth/token` (`no_log`) |
 | Creates NETCONF credentials | `ansible.builtin.uri` → `POST /dna/intent/api/v1/global-credential/netconf` |
 | Updates NETCONF credentials | `ansible.builtin.uri` → `PUT /dna/intent/api/v1/global-credential/netconf` |
 | Deletes NETCONF credentials | `global_credential_delete` (globalCredentialId) |
@@ -84,10 +85,11 @@ The playbook is data-driven and reads `settings.json` (the single source of trut
 
 | Phase | HTTP | Endpoint | Why it is used | API Docs |
 |---|---|---|---|---|
-| Module auth | POST | /dna/system/api/v1/auth/token | Session token flow handled by cisco.dnac modules | CatC 2.3.7.9: [Authentication](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/authentication) |
+| Module auth | POST | /dna/system/api/v1/auth/token | Session token flow handled by cisco.dnac modules; Phase B also calls it with `ansible.builtin.uri` to get the `X-Auth-Token` for the NETCONF REST calls | CatC 2.3.7.9: [Authentication](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/authentication) |
 | CLI/SNMP workflow manager | module-managed | /dna/intent/api/v2/global-credential and related workflow endpoints | High-level idempotent credential operations and site assignment | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
 | NETCONF lookup | GET | /dna/intent/api/v1/global-credential?credentialSubType=NETCONF | Build name/port to UUID map for update/delete decisions | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
 | NETCONF create/update | POST, PUT | /dna/intent/api/v1/global-credential/netconf | Manage NETCONF credential lifecycle | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
+| NETCONF task poll | GET | /api/v1/task/{taskId} | Wait for the create/update task to finish and read `isError` / `failureReason` | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
 | NETCONF delete | DELETE | /dna/intent/api/v1/global-credential/{globalCredentialId} | Remove NETCONF credentials selected for deletion | CatC 2.3.7.9: [API Reference](https://developer.cisco.com/docs/catalyst-center/2-3-7-9/cisco-catalyst-center-2-3-7-9-api-overview) |
 
 ### Notes
@@ -240,7 +242,7 @@ all:
 | `catc_port` | API port (default 443) |
 | `catc_version` | SDK version string — must be ≤ appliance version |
 | `catc_verify` | SSL certificate verification (`false` for self-signed certs) |
-| `catc_debug` | Enable verbose `catalystcentersdk` tracing and `config_verify` (see [Debug Mode](#debug-mode)) |
+| `catc_debug` | Enable verbose `dnacentersdk` tracing and `config_verify` (see [Debug Mode](#debug-mode)) |
 | `settings_json_path` | Path to `settings.json` (single source of truth) — absolute, or relative to `Support/Resources/Ansible`; resolved by the `catc_common` role |
 
 [`playbooks/03_credentials.yml`](../playbooks/03_credentials.yml) maps these `catc_*` values (and `catc_username` / `catc_password` from the vault) onto the `dnac_*` module parameters in its `module_defaults` block.
@@ -286,26 +288,28 @@ catc_password: "your_catc_password_here"
 
 The `project` array contains one entry per site pod. Each entry may optionally carry `device_credentials` and/or `assign_credentials`. All other keys (`network_settings`, `network_profile`, template arrays) are ignored by this playbook.
 
-Multiple entries may declare the same credential set (same `description`). The playbook de-duplicates by a `type:description` key — only the first occurrence is included in the create/update payload. Assignment entries (`assign_credentials`) are kept separately because each targets a distinct site.
+Multiple entries may declare the same credential set (same `description`). Step 2 does not de-duplicate them: each entry becomes its own `wfm_config` item, and `device_credential_workflow_manager` matches existing credentials by `description`. Only NETCONF credentials are de-duplicated (Step 3, first occurrence of a `description` wins). Assignment entries (`assign_credentials`) stay with their own entry because each targets a distinct site.
 
 ### Field Reference — `device_credentials`
 
+Each credential type holds **one object** per project entry, not a list. Step 2 wraps each CLI and SNMP object in a one-item list for the module, and Step 3 reads the single `netconf_credential` object.
+
 | Field | Type | Description |
 |-------|------|-------------|
-| `cli_credential` | array | List of CLI credential objects to create. May contain multiple entries. |
-| `cli_credential[].description` | string | Human-readable label for the credential. Used to match existing credentials. |
-| `cli_credential[].username` | string | SSH/Telnet username. Combined with `description` for idempotency matching. |
-| `cli_credential[].password` | string | SSH/Telnet password. |
-| `cli_credential[].enable_password` | string | Enable / privileged EXEC password. Defaults to `""` if omitted. |
-| `snmp_v2c_read` | array | List of SNMP v2c read-only community string objects. |
-| `snmp_v2c_read[].description` | string | Human-readable label. Used for idempotency matching. |
-| `snmp_v2c_read[].read_community` | string | SNMP read community string. |
-| `snmp_v2c_write` | array | List of SNMP v2c read-write community string objects. |
-| `snmp_v2c_write[].description` | string | Human-readable label. Used for idempotency matching. |
-| `snmp_v2c_write[].write_community` | string | SNMP write community string. |
-| `netconf_credential` | array | List of NETCONF credential objects. Handled separately from other types. |
-| `netconf_credential[].description` | string | Human-readable label. Used as the idempotency key for NETCONF. |
-| `netconf_credential[].netconf_port` | string | NETCONF TCP port (typically `"830"`). |
+| `cli_credential` | object | The CLI credential to create. |
+| `cli_credential.description` | string | Human-readable label for the credential. Used to match existing credentials. |
+| `cli_credential.username` | string | SSH/Telnet username. Combined with `description` for idempotency matching. |
+| `cli_credential.password` | string | SSH/Telnet password. |
+| `cli_credential.enable_password` | string | Enable / privileged EXEC password. Defaults to `""` if omitted. |
+| `snmp_v2c_read` | object | The SNMP v2c read-only community. |
+| `snmp_v2c_read.description` | string | Human-readable label. Used for idempotency matching. |
+| `snmp_v2c_read.read_community` | string | SNMP read community string. |
+| `snmp_v2c_write` | object | The SNMP v2c read-write community. |
+| `snmp_v2c_write.description` | string | Human-readable label. Used for idempotency matching. |
+| `snmp_v2c_write.write_community` | string | SNMP write community string. |
+| `netconf_credential` | object | The NETCONF credential. Handled separately from other types. |
+| `netconf_credential.description` | string | Human-readable label. De-duplicates `netconf_list`; Phase B renames the credential on its port to this value, and Phase C finds the UUID to delete by it. |
+| `netconf_credential.netconf_port` | string | NETCONF TCP port (typically `"830"`). Phase B's idempotency key: Catalyst Center allows one NETCONF credential per port. |
 
 ### Field Reference — `assign_credentials`
 
@@ -333,32 +337,24 @@ Multiple entries may declare the same credential set (same `description`). The p
       "HierarchyFloor": "Floor 1",
       "HierarchyParent": "Global/PODS",
       "device_credentials": {
-        "cli_credential": [
-          {
-            "description": "CLI-net-admin",
-            "username": "net-admin",
-            "password": "cisco",
-            "enable_password": "cisco"
-          }
-        ],
-        "snmp_v2c_read": [
-          {
-            "description": "RO",
-            "read_community": "RO"
-          }
-        ],
-        "snmp_v2c_write": [
-          {
-            "description": "RW",
-            "write_community": "RO"
-          }
-        ],
-        "netconf_credential": [
-          {
-            "description": "NETCONF-netadmin",
-            "netconf_port": "830"
-          }
-        ]
+        "cli_credential": {
+          "description": "CLI-net-admin",
+          "username": "net-admin",
+          "password": "cisco",
+          "enable_password": "cisco"
+        },
+        "snmp_v2c_read": {
+          "description": "RO",
+          "read_community": "RO"
+        },
+        "snmp_v2c_write": {
+          "description": "RW",
+          "write_community": "RO"
+        },
+        "netconf_credential": {
+          "description": "NETCONF-netadmin",
+          "netconf_port": "830"
+        }
       },
       "assign_credentials": {
         "site_name": ["Global/PODS/POD 0/Building P0"],
@@ -380,7 +376,7 @@ Multiple entries may declare the same credential set (same `description`). The p
 
 ### Step 1: Load and Validate Input Data
 
-The shared `catc_common` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)) runs before the `device_credentials` role. It resolves the `settings_json_path` inventory variable to an absolute path (relative paths are expanded from the inventory folder, `Support/Resources/Ansible`). `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. An `assert` task validates that the `project` key is present and non-empty before any processing begins.
+The shared `catc_common` role ([`roles/catc_common/tasks/load_settings.yml`](../roles/catc_common/tasks/load_settings.yml)) runs before the `device_credentials` role. An `assert` task first checks that `settings_json_path` is set to a non-empty string. The role then resolves it to an absolute path (relative paths are expanded from the inventory folder, `Support/Resources/Ansible`). `lookup('file', catc_common_settings_path) | from_json` reads and parses the JSON in one step. A second `assert` task validates that the `project` key is present and non-empty before any processing begins.
 
 ### Step 2: Build Workflow Manager Config
 
@@ -390,14 +386,16 @@ Each entry may contain:
 
 | Key | When present | Contents |
 |-----|-------------|----------|
-| `global_credential_details` | Always (if any credentials defined) | `cli_credential`, `snmp_v2c_read`, `snmp_v2c_write` arrays |
+| `global_credential_details` | Always (if any credentials defined) | `cli_credential`, `snmp_v2c_read`, `snmp_v2c_write`, each the `settings.json` object wrapped in a one-item list |
 | `assign_credentials_to_site` | state=merged only, if `assign_credentials.site_name` non-empty | `site_name` list + credential identity refs |
+
+An entry with neither key is left out of `wfm_config`.
 
 Field names in `settings.json` are already snake_case and match the module parameter names directly — no camelCase translation required (unlike the old `global_credential_v2` stack).
 
 For `state=deleted`, `assign_credentials_to_site` is omitted so the module receives only credential identifiers (description) and performs deletion without attempting site writes.
 
-**Example — resulting `wfm_config` (BGP_EVPN with one pod):**
+**Example — resulting `wfm_config` (the one-entry [Full Example](#full-example) above):**
 
 ```yaml
 wfm_config:
@@ -427,11 +425,11 @@ wfm_config:
 
 ### Step 3: Build NETCONF List
 
-**Purpose:** Extract all `netconf_credential` entries across `project[]` into a flat de-duplicated list.
+**Purpose:** Extract the `netconf_credential` object of every `project[]` entry into a flat de-duplicated list.
 
-`device_credential_workflow_manager` does not support the NETCONF credential type. A separate `netconf_list` is therefore built so Phases B and C can handle NETCONF through the dedicated `netconf_credential` and `global_credential_delete` modules.
+`device_credential_workflow_manager` does not support the NETCONF credential type. A separate `netconf_list` is therefore built so Phase B can create and update NETCONF credentials through direct REST calls (`ansible.builtin.uri`) and Phase C can delete them with `global_credential_delete`. When `netconf_list` is empty, Phases B and C are skipped.
 
-De-duplication uses a `namespace(seen=[])` accumulator on `description` — first-seen wins.
+De-duplication uses a `namespace(seen=[])` accumulator on `description` — first-seen wins. `netconf_port` is converted to a string.
 
 **Example — `netconf_list`:**
 
@@ -447,7 +445,7 @@ netconf_list:
 
 The module is idempotent: it internally queries existing credentials, creates missing ones, updates changed ones, and assigns them to the specified sites. No external UUID mapping or create-vs-update splitting is needed.
 
-`config_verify: true` is passed when `catc_debug=true`, causing the module to re-query CatC after applying changes and emit a diff.
+`config_verify: true` is passed when `catc_debug=true`, causing the module to re-query CatC after applying changes and emit a diff. The task is skipped when `wfm_config` is empty.
 
 **State = merged:**
 - `wfm_config` contains both `global_credential_details` and `assign_credentials_to_site`
@@ -461,54 +459,60 @@ The module is idempotent: it internally queries existing credentials, creates mi
 
 ### Phase B: Create / Update NETCONF Credentials
 
-**Purpose:** Create or update each NETCONF credential from `netconf_list`. Only executes when `state == merged`.
+**Purpose:** Create or update each NETCONF credential from `netconf_list`. Only executes when `state == merged` and `netconf_list` is not empty.
 
 **Step-by-step:**
 
 1. **Query existing NETCONF credentials** — `cisco.dnac.global_credential_info` with `credentialSubType: NETCONF`. Response key is `dnac_response`.
-2. **Build `netconf_id_map`** — a dict of `{description: UUID}` from the response. Used for O(1) existence checks and UUID lookup.
-3. **Loop via `include_tasks`** — `roles/device_credentials/tasks/netconf_create_or_update.yml` is called once per entry in `netconf_list` using `include_tasks` instead of a plain `loop`.
+2. **Build `netconf_port_map`** — a dict of `{port: {id, description}}` from the response, printed by `Phase B — netconf_port_map | existing N`. It is keyed by port, not description, because Catalyst Center allows only one NETCONF credential per port (the port may already be in use under another name, such as the factory `defaultNetConfPort`).
+3. **Get an API token** — `ansible.builtin.uri` `POST /dna/system/api/v1/auth/token`; the token is stored in `_catc_token` for the REST calls in the next step. Both tasks use `no_log: true`.
+4. **Loop via `include_tasks`** — `roles/device_credentials/tasks/netconf_create_or_update.yml` is called once per entry in `netconf_list` using `include_tasks` instead of a plain `loop`.
 
-> **Why `include_tasks` instead of `loop`?** `set_fact` inside `include_tasks` takes effect **immediately** (before the next iteration starts). Inside a plain `loop`, `set_fact` only takes effect after the **entire loop** completes. Using `include_tasks` means that after a new NETCONF credential is created and its UUID is added to `netconf_id_map`, the very next iteration has an up-to-date map. This mirrors the `include_tasks` rationale in stage 01's `roles/site_hierarchy/tasks/create_or_update_site.yml`.
+> **Why `include_tasks` instead of `loop`?** `set_fact` inside `include_tasks` takes effect **immediately** (before the next iteration starts). Inside a plain `loop`, `set_fact` only takes effect after the **entire loop** completes. Using `include_tasks` means that after a new NETCONF credential is created and added to `netconf_port_map` under its port, the very next iteration has an up-to-date map. This mirrors the `include_tasks` rationale in stage 01's `roles/site_hierarchy/tasks/create_or_update_site.yml`.
 
 **Per-item logic inside `roles/device_credentials/tasks/netconf_create_or_update.yml`:**
 
 ```
-description = "NETCONF-netadmin"
+netconf_config = {description: "NETCONF-netadmin", netconf_port: "830"}
 
-1. _nc_exists = description in netconf_id_map   → False (first run)
-   _nc_id     = netconf_id_map.get(description) → ""
+1. _nc_exists     = "830" in netconf_port_map                    → False (first run)
+   _nc_id         = netconf_port_map["830"].id           (or "")
+   _nc_desc_match = netconf_port_map["830"].description == "NETCONF-netadmin"
 
-   if NOT exists:
-     POST /dna/intent/api/v1/global-credential/netconf
-       body: [{description: "NETCONF-netadmin", netconfPort: "830"}]   ← netconf_credential (payload list form)
-     ignore_errors: true  ← CatC returns HTTP 201 with empty body; SDK raises deserialization
-                             error even though the credential is created successfully
+   if NOT exists (CREATE):
+     POST /dna/intent/api/v1/global-credential/netconf          ← ansible.builtin.uri, X-Auth-Token
+       body: [{description: "NETCONF-netadmin", netconfPort: "830"}]   → HTTP 202 + task URL
+     Poll GET /api/v1/task/{taskId} every 5 s, up to 12 times, until isError is present
+     assert: isError is false   (otherwise the play stops with the failureReason)
      Re-query credentialSubType: NETCONF
      Scan response by description → find UUID
-     netconf_id_map["NETCONF-netadmin"] = new_uuid   ← visible to next iteration
+     netconf_port_map["830"] = {id: new_uuid, description: "NETCONF-netadmin"}  ← visible to next iteration
 
-   if EXISTS:
-     PUT /dna/intent/api/v1/global-credential/netconf
-       id + description + netconfPort                ← netconf_credential (scalar field form)
+   if EXISTS and the description differs (UPDATE = rename):
+     PUT /dna/intent/api/v1/global-credential/netconf           ← ansible.builtin.uri, X-Auth-Token
+       body: {id, description, netconfPort}                     → HTTP 202 + task URL
+     Poll the task and assert, as for CREATE
+
+   if EXISTS and the description matches:
+     skip — "NETCONF | Already up-to-date"
 ```
 
-**Note on `netconf_credential` CREATE vs UPDATE forms:**
+**Note on CREATE vs UPDATE request bodies:**
 
-| Operation | Module form | Required params |
-|-----------|-------------|----------------|
-| CREATE | `state: present`, `payload: [list]` | `payload[].description`, `payload[].netconfPort` |
-| UPDATE | `state: present`, scalar fields | `id`, `description`, `netconfPort` |
+| Operation | Method | Body |
+|-----------|--------|------|
+| CREATE | `POST` | list: `[{description, netconfPort}]` |
+| UPDATE | `PUT` | object: `{id, description, netconfPort}` |
 
-Supplying `id:` at the top level switches the module from POST to PUT. The `ignore_errors: true` on CREATE absorbs the empty-body 201 deserialization bug — the re-query step confirms actual creation by description.
+Both calls return HTTP 202 with an async task. The role uses `ansible.builtin.uri` instead of the `cisco.dnac.netconf_credential` module, which mishandles the 202 response; the poll and `assert` tasks confirm the result, so no errors are ignored.
 
 ### Phase C: Delete NETCONF Credentials
 
-**Purpose:** Delete each NETCONF credential listed in `netconf_list`. Only executes when `state == deleted`.
+**Purpose:** Delete each NETCONF credential listed in `netconf_list`. Only executes when `state == deleted` and `netconf_list` is not empty.
 
 Phase A's `device_credential_workflow_manager state=deleted` handles CLI and SNMP v2c deletion, but not NETCONF. Phase C covers that gap using `cisco.dnac.global_credential_delete`.
 
-1. Re-query NETCONF credentials and rebuild `netconf_id_map` (identical to Phase B step 1–2).
+1. Re-query NETCONF credentials (`global_credential_info`) and build `netconf_id_map`, a dict of `{description: UUID}`. Unlike Phase B's `netconf_port_map`, it is keyed by description.
 2. Loop via `include_tasks: netconf_delete.yml` (`roles/device_credentials/tasks/`) — per entry in `netconf_list`.
 3. Inside `roles/device_credentials/tasks/netconf_delete.yml`: if the description is found in `netconf_id_map`, issue `DELETE /dna/intent/api/v1/global-credential/{globalCredentialId}`. If not found, skip silently.
 
@@ -558,13 +562,16 @@ settings.json
 
     Phase B (merged):
       GET  /dna/intent/api/v1/global-credential?credentialSubType=NETCONF
-      → netconf_id_map = { "NETCONF-netadmin": "uuid-...", ... }
+      → netconf_port_map = { "830": {id: "uuid-...", description: "..."}, ... }
+      POST /dna/system/api/v1/auth/token  → _catc_token (no_log)
       per entry via include_tasks:
-        NOT exists → POST /dna/intent/api/v1/global-credential/netconf  (payload list)
-                      ignore_errors: true  (empty-body 201 SDK quirk)
-                  → re-GET to resolve UUID
-                  → netconf_id_map[description] = new UUID   ← visible to next iter
-        EXISTS     → PUT  /dna/intent/api/v1/global-credential/netconf  (id + fields)
+        port NOT in map → POST /dna/intent/api/v1/global-credential/netconf  (body: list)
+                        → poll GET /api/v1/task/{taskId} until isError is set; assert no error
+                        → re-GET to resolve UUID
+                        → netconf_port_map[port] = {id, description}   ← visible to next iter
+        port in map, other description → PUT /dna/intent/api/v1/global-credential/netconf  (id + fields)
+                                       → poll and assert, as for POST
+        port in map, same description  → skip
 
     Phase C (deleted):
       GET  /dna/intent/api/v1/global-credential?credentialSubType=NETCONF
@@ -579,10 +586,10 @@ settings.json
 ```json
 {
   "device_credentials": {
-    "cli_credential":     [{ "description": "CLI-net-admin", "username": "net-admin", "password": "cisco", "enable_password": "cisco" }],
-    "snmp_v2c_read":      [{ "description": "RO", "read_community": "RO" }],
-    "snmp_v2c_write":     [{ "description": "RW", "write_community": "RO" }],
-    "netconf_credential": [{ "description": "NETCONF-netadmin", "netconf_port": "830" }]
+    "cli_credential":     { "description": "CLI-net-admin", "username": "net-admin", "password": "cisco", "enable_password": "cisco" },
+    "snmp_v2c_read":      { "description": "RO", "read_community": "RO" },
+    "snmp_v2c_write":     { "description": "RW", "write_community": "RO" },
+    "netconf_credential": { "description": "NETCONF-netadmin", "netconf_port": "830" }
   },
   "assign_credentials": {
     "site_name":      ["Global/PODS/POD 0/Building P0"],
@@ -593,7 +600,7 @@ settings.json
 }
 ```
 
-> `netconf_credential` is extracted separately — `device_credential_workflow_manager` does **not** support NETCONF. It is processed in a dedicated Phase B/C loop using raw URI calls instead.
+> `netconf_credential` is extracted separately — `device_credential_workflow_manager` does **not** support NETCONF. It is processed in dedicated loops instead: Phase B with raw `uri` calls, Phase C with `global_credential_delete`.
 
 **After — `wfm_config[0]`** (submitted to `device_credential_workflow_manager`):
 
@@ -619,7 +626,7 @@ settings.json
 [{ "description": "NETCONF-netadmin", "netconf_port": "830" }]
 ```
 
-Duplicate credential blocks across multiple `project[]` entries are de-duplicated by their `type:description` composite key before submission — only the first occurrence of `"cli:CLI-net-admin"`, `"snmp_v2c_read:RO"`, etc. is kept.
+`wfm_config` is not de-duplicated: each `project[]` entry with credentials or an assignment becomes one item, and `device_credential_workflow_manager` matches existing credentials by `description`. Only `netconf_list` is de-duplicated, by `description` (first occurrence wins).
 
 ---
 
@@ -703,13 +710,16 @@ TASK [device_credentials : Phase B — netconf_port_map | existing 0] **********
 ok: [catalyst_center] => { "msg": {} }
 
 TASK [device_credentials : Phase B — Create/update NETCONF credentials | total 1] ***
-included: .../Support/Resources/Ansible/roles/device_credentials/tasks/netconf_create_or_update.yml for catalyst_center
+included: .../Support/Resources/Ansible/roles/device_credentials/tasks/netconf_create_or_update.yml for catalyst_center => (item=NETCONF-netadmin)
 
 TASK [device_credentials : NETCONF | CREATE | NETCONF-netadmin (port 830)] ***************
-fatal: [catalyst_center]: FAILED! => {
-    "msg": "Module result deserialization failed..."
-}
-...ignoring
+ok: [catalyst_center]
+
+TASK [device_credentials : NETCONF | Poll CREATE task  | NETCONF-netadmin] *****
+ok: [catalyst_center]
+
+TASK [device_credentials : NETCONF | Assert CREATE succeeded  | NETCONF-netadmin] ***
+ok: [catalyst_center] => { "msg": "NETCONF credential 'NETCONF-netadmin' created." }
 
 TASK [device_credentials : NETCONF | Resolve new UUID  | NETCONF-netadmin] *****
 ok: [catalyst_center]
@@ -720,10 +730,10 @@ ok: [catalyst_center] => {
 }
 
 PLAY RECAP *********************************************************************
-catalyst_center : ok=26  changed=1  unreachable=0  failed=0  skipped=6
+catalyst_center : ok=22  changed=1  unreachable=0  failed=0  skipped=7
 ```
 
-On subsequent runs, `device_credential_workflow_manager` detects existing credentials and returns `changed=false`. The NETCONF path finds the UUID in `netconf_id_map` and issues a PUT (UPDATE) instead of a POST.
+On subsequent runs, `device_credential_workflow_manager` detects existing credentials and returns `changed=false`. The NETCONF path finds the port in `netconf_port_map` with the same description and skips it (`NETCONF | Already up-to-date`); it sends a PUT (rename) only when the stored description differs.
 
 ---
 
@@ -749,7 +759,7 @@ This playbook (stage 03) depends on the site hierarchy being in place before cre
 
 [`playbooks/00_site_deploy.yml`](../playbooks/00_site_deploy.yml) runs stages 01–09 in this order (`ansible-playbook playbooks/00_site_deploy.yml`).
 
-> **01 must run first.** The `assign_credentials_to_site` step in Phase B will fail with an HTTP 400 / site-not-found error if the site hierarchy paths listed in `site_name` do not exist in CatC. Run stage 01 to create the hierarchy, or remove `assign_credentials` from `settings.json` if you want to define credentials only (without assignment).
+> **01 must run first.** The `assign_credentials_to_site` step in Phase A will fail with an HTTP 400 / site-not-found error if the site hierarchy paths listed in `site_name` do not exist in CatC. Run stage 01 to create the hierarchy, or remove `assign_credentials` from `settings.json` if you want to define credentials only (without assignment).
 >
 > When running with `state=deleted`: reverse the order above. Decommission devices (04 / 05 deleted), then delete credentials (03 deleted), then delete settings (02 deleted), then delete hierarchy (01 deleted).
 
@@ -764,9 +774,9 @@ This playbook (stage 03) depends on the site hierarchy being in place before cre
 | `dnac_host is required` | Wrong parameter names | Verify `module_defaults` uses `dnac_host`/`dnac_port`/`dnac_username`/`dnac_password` NOT `host`/`api_port` |
 | `dnac_response` not found | Using old response key | `cisco.dnac` returns `dnac_response` not `catalyst_response` |
 | `device_credential_workflow_manager` not found | `cisco.dnac` collection older than 6.7.0 | Run `ansible-galaxy collection install -r requirements.yml` to upgrade to >= 6.7.0 |
-| NETCONF CREATE shows `fatal: Module result deserialization failed` | CatC returns HTTP 201 with empty body; SDK cannot parse it | Already handled — `ignore_errors: true` is applied. The credential is created; the subsequent re-query resolves the UUID. No action needed. |
+| `NETCONF credential create failed for '<description>': ...` (or `update failed`) | The Catalyst Center task finished with `isError: true`; the `NETCONF \| Assert CREATE succeeded` (or `UPDATE`) task stops the play | Read the `failureReason` after the colon, fix the `netconf_credential` entry in `settings.json` and run again |
 | `globalCredentialId is required` | Wrong delete param name | `global_credential_delete` uses `globalCredentialId`, not `id` |
-| NETCONF UUID not resolved after CREATE | CatC slow to commit new credential | Increase `retries`/`delay` in the UUID resolution task in `roles/device_credentials/tasks/netconf_create_or_update.yml` |
+| `NETCONF \| Poll CREATE task` (or `Poll UPDATE task`) fails after its retries | The Catalyst Center task did not finish within 12 polls × 5 s | Increase `retries`/`delay` on the poll tasks in `roles/device_credentials/tasks/netconf_create_or_update.yml` |
 | `dnacentersdk not installed` | Missing Python SDK | Run `pip install -r requirements.txt` |
 | `Collection not found` | `cisco.dnac` not installed | Run `ansible-galaxy collection install -r requirements.yml` |
 | `ansible.utils` import error | Missing `ansible.utils` collection | Run `ansible-galaxy collection install ansible.utils` |

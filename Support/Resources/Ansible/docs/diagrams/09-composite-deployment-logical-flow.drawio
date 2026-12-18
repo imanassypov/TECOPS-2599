@@ -82,10 +82,10 @@
         <mxCell id="loop-task" value="Loop · once per deploy task" style="rounded=1;arcSize=4;dashed=1;dashPattern=6 3;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=6;spacingTop=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F9FAFB;strokeColor=#6B7280;fontColor=#374151;fontStyle=1;" parent="loop-entry" vertex="1">
           <mxGeometry x="38" y="392" width="352" height="82" as="geometry" />
         </mxCell>
-        <mxCell id="f" value="&lt;b&gt;F · Poll the deploy tasks&lt;/b&gt;&lt;br&gt;until endTime or isError, or retries run out;&lt;br&gt;read deploymentId, failureReason from progress&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:8px&quot;&gt;GET /dna/intent/api/v1/task/&amp;lt;taskId&amp;gt;&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-task" vertex="1">
+        <mxCell id="f" value="&lt;b&gt;F · Poll the deploy tasks&lt;/b&gt;&lt;br&gt;until endTime or isError, or retries run out;&lt;br&gt;deploymentId + failureReason (timeout if still running)&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:8px&quot;&gt;GET /dna/intent/api/v1/task/&amp;lt;taskId&amp;gt;&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-task" vertex="1">
           <mxGeometry x="24" y="22" width="304" height="52" as="geometry" />
         </mxCell>
-        <mxCell id="g" value="&lt;b&gt;G · Show the deployment summary&lt;/b&gt;&lt;br&gt;table: template, project, site, targets, API errors,&lt;br&gt;SUCCESS or FAILURE per device (reported, not raised)" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="loop-entry" vertex="1">
+        <mxCell id="g" value="&lt;b&gt;G · Show the summary, then check&lt;/b&gt;&lt;br&gt;table: template, project, site, targets, API errors;&lt;br&gt;stop if any device failed or timed out" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="loop-entry" vertex="1">
           <mxGeometry x="62" y="488" width="304" height="42" as="geometry" />
         </mxCell>
         <mxCell id="done" value="&lt;b&gt;Composite templates deployed&lt;/b&gt;&lt;br&gt;config pushed to the target devices;&lt;br&gt;one summary table per deploy entry" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#DCFCE7;strokeColor=#15803D;" parent="1" vertex="1">
@@ -102,6 +102,9 @@
         </mxCell>
         <mxCell id="fail-device" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;target IP not managed&lt;br&gt;by Catalyst Center" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
           <mxGeometry x="658" y="601.0" width="144" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="fail-deploy" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;a device failed&lt;br&gt;or timed out" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="658" y="923.4" width="144" height="48" as="geometry" />
         </mxCell>
         <mxCell id="note-uri" value="&lt;b&gt;Why uri, not a module?&lt;/b&gt;&lt;br&gt;cisco.dnac.configuration_&lt;br&gt;template_deploy_v2 cannot&lt;br&gt;send copyingConfig: true.&lt;br&gt;Without it, Catalyst Center&lt;br&gt;pushes no config." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
           <mxGeometry x="658" y="739.0" width="144" height="80" as="geometry" />
@@ -166,10 +169,10 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="l-entry" value="next entry" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#6B7280;fontColor=#374151;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.75;entryDx=0;entryDy=0;" parent="1" edge="1" source="g" target="a">
+        <mxCell id="l-entry" value="next entry" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#6B7280;fontColor=#374151;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=1;entryY=0.75;entryDx=0;entryDy=0;" parent="1" edge="1" source="g" target="a">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="610" y="939.0" />
+              <mxPoint x="610" y="930.6" />
               <mxPoint x="610" y="491.0" />
             </Array>
           </mxGeometry>
@@ -198,6 +201,9 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="f-c" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="loop-ip" target="fail-device">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f-g" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.7;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="g" target="fail-deploy">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="d-inv-path" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-inv-path" target="find">

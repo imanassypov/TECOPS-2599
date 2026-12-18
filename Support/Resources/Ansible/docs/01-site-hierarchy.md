@@ -12,7 +12,7 @@ This playbook builds or deletes Catalyst Center site hierarchy objects (areas, b
 Important behavior:
 
 1. The catc_common role reads settings.json from settings_json_path (inventory.yml default `../../../Projects/BGP_EVPN/Settings/settings.json`, resolved from Support/Resources/Ansible).
-2. It synthesizes hierarchy paths from these fields in each project entry:
+2. The site_hierarchy role synthesizes hierarchy paths from these fields in each project entry:
    - HierarchyParent
    - HierarchyArea
    - HierarchyBldg
@@ -175,7 +175,7 @@ Synthesis behavior:
 
 ### Logical Flow Diagram
 
-The execution flow below matches the current task orchestration in playbooks/01_site_hierarchy.yml and roles/site_hierarchy/tasks/*.yml (settings.json is loaded by roles/catc_common before Step 1b).
+The execution flow below matches the current task orchestration in playbooks/01_site_hierarchy.yml and roles/site_hierarchy/tasks/*.yml (its step numbers follow the Main Playbook Flow list below: roles/catc_common finds and loads settings.json in step 1, with the step 2 check inside the Load box, before site_hierarchy starts at step 3).
 
 ![Logical flow for site hierarchy automation](diagrams/01-site-hierarchy-logical-flow.png)
 
@@ -185,7 +185,7 @@ Re-export the PNG (from docs/): `drawio --export --format png --scale 2 --border
 
 ### Main Playbook Flow (playbooks/01_site_hierarchy.yml)
 
-1. catc_common: resolve and load settings JSON.
+1. catc_common: check that settings_json_path is set, resolve it and load settings JSON.
 2. catc_common: validate project key is present and non-empty.
 3. site_hierarchy (tasks/main.yml): synthesize normalized site_data.project records.
 4. Build lookup maps:
@@ -210,7 +210,7 @@ Per-site responsibilities:
    - floor -> cisco.catalystcenter.floors
 4. Create path if missing (state: present without id).
 5. Update path if existing (state: present with id).
-6. After create, query UUID with sites_info nameHierarchy.
+6. After create, query UUID with sites_info nameHierarchy (up to 10 retries, 3 seconds apart).
 7. Update site_id_map immediately so child iterations can use parent IDs.
 
 ### Delete Task File (roles/site_hierarchy/tasks/delete_site.yml)
@@ -218,8 +218,8 @@ Per-site responsibilities:
 Per-site responsibilities:
 
 1. Extract _type, _name, _parent.
-2. Derive _path and _site_id.
-3. If site exists, delete with matching module and id.
+2. Derive _path, _exists and _site_id from site_id_map.
+3. If the site exists (_exists), delete it with the matching module (state: absent) and id; otherwise skip it.
 
 Deletion order is controlled by the caller (roles/site_hierarchy/tasks/main.yml) using reverse list traversal, so children are deleted before parents.
 
@@ -271,10 +271,11 @@ ansible-playbook playbooks/00_site_deploy.yml
 - cisco.catalystcenter modules used here do not support Ansible check mode.
 - Top-level root Global is not created by this playbook (depth 1 is skipped).
 - For floors, units_of_measure defaults from default_floor_units_of_measure in roles/site_hierarchy/defaults/main.yml and maps to unitsOfMeasure in module calls.
-- If state type is missing for an intermediate path, roles/site_hierarchy/tasks/main.yml applies fallback name-pattern inference:
-  - FLOOR / FL* -> floor
-  - BUILDING / BLDG* -> building
+- If a path has no entry in site_type_map (for example an intermediate path such as Global/PODS), roles/site_hierarchy/tasks/main.yml infers the site type from the upper-cased site name:
+  - starts with FLOOR, FL followed by -, _, a space or a digit, or F followed by a digit (for example FL-2, FL3, F1) -> floor
+  - starts with BUILDING or BLDG -> building
   - otherwise -> area
+- state accepts merged (the default) or deleted. Any other value runs neither Phase B nor Phase C, but the final message still reports "Successfully provisioned".
 
 ## Troubleshooting
 
@@ -282,6 +283,6 @@ ansible-playbook playbooks/00_site_deploy.yml
 |---|---|---|
 | Authentication failed | Invalid credentials | Correct catc_username/catc_password with `ansible-vault edit group_vars/all/vault.yml` |
 | Parent site not found / parentId missing | Parent path has no UUID in site_id_map yet | Verify hierarchy names and order in source data |
-| country should not be None | Building metadata missing | Set default_building_* in roles/site_hierarchy/defaults/main.yml (or override in inventory.yml) or include building fields |
-| Floor API validation errors | Missing floor metadata | Verify defaults and floor fields, especially units_of_measure and floor_number |
+| country should not be None | Building metadata missing | Set default_building_* in roles/site_hierarchy/defaults/main.yml (or override in inventory.yml); settings.json supplies only the building address (HierarchyBldgAddress) |
+| Floor API validation errors | Missing floor metadata | Verify the default_floor_* values, especially default_floor_units_of_measure and default_floor_number; settings.json supplies only the floor name |
 | Collection/SDK import errors | Missing dependencies | Re-run pip and ansible-galaxy installs |
