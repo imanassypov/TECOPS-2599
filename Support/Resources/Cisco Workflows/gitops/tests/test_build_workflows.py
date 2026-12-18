@@ -280,6 +280,33 @@ class PrepareImportTests(unittest.TestCase):
         with self.assertRaises(pi.SetupError):  # anywhere in the repository, not just under Support/
             pi.render({}, {}, FOLDER.parents[3] / "Projects" / "out")
 
+    def test_diagnose_reports_missing_ids_and_saves_an_export(self):
+        import prepare_import as pi
+        export = {"workflow": {"name": "GitHub sample"}, "categories": {}}
+        replies = {
+            "categories": [{"unique_name": bw.CATEGORY_GITHUB, "id": "x", "name": "GITHUB UTILITIES"}],
+            f"variable_types/{bw.ARRAY_SCHEMA}": {"id": "y", "unique_name": bw.ARRAY_SCHEMA, "name": "array"},
+            "targets": [], "runtime_users": [],
+            "workflows": [{"id": "w1", "unique_name": "definition_workflow_" + "W" * 35, "name": "GitHub sample"}],
+            "/exchange/v1/workflows/export?workflow_id=w1": export,
+        }
+
+        class Fake:
+            @staticmethod
+            def get(resource, root=False):
+                if resource not in replies:
+                    raise pi.SetupError(f"GET {resource} failed (HTTP 404)")
+                return replies[resource]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            lines = pi.diagnose(Fake(), Path(tmp))
+            text = "\n".join(lines)
+            self.assertIn(f"category {bw.CATEGORY_GITHUB}: found", text)
+            self.assertIn(f"category {bw.CATEGORY_SUITE}: NOT in the tenant", text)
+            self.assertIn(f"variable type {bw.ARRAY_SCHEMA}: found", text)
+            self.assertEqual(json.loads((Path(tmp) / "tenant-export-sample.json").read_text()), export)
+            self.assertIn("workflows", json.loads((Path(tmp) / "tenant-report.json").read_text()))
+
     def test_import_folder_is_ignored_by_git(self):
         import prepare_import as pi
         probe = pi.IMPORT_FOLDER / bw.EDITOR_FILE

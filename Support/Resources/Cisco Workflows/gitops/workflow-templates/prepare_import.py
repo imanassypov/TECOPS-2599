@@ -28,6 +28,7 @@ import json
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import warnings
 from pathlib import Path
@@ -63,12 +64,16 @@ class Client:
             raise SetupError("the organization ID must contain only digits")
         if not api_key or any(c.isspace() for c in api_key):
             raise SetupError("the API key must not be empty or contain spaces")
-        self.base = f"https://api.meraki.com/api/automate/organizations/{organization}/v1"
+        # Paths in the Workflows API spec start after this root, for example /v1/targets.
+        self.root = f"https://api.meraki.com/api/automate/organizations/{organization}"
+        self.base = f"{self.root}/v1"
         self.api_key = api_key
         self.opener = urllib.request.build_opener(NoRedirect())
 
-    def get(self, resource):
-        request = urllib.request.Request(f"{self.base}/{resource}", method="GET", headers={
+    def get(self, resource, root=False):
+        """GET /v1/<resource>, or GET <resource> under the API root when root is true."""
+        url = f"{self.root}{resource}" if root else f"{self.base}/{resource}"
+        request = urllib.request.Request(url, method="GET", headers={
             "Authorization": f"Bearer {self.api_key}", "Accept": "application/json"})
         try:
             with self.opener.open(request, timeout=30) as response:
@@ -84,6 +89,64 @@ class Client:
             return json.loads(body)
         except ValueError:
             raise SetupError(f"GET {resource}: the reply is not JSON") from None
+
+
+def diagnose(client, output, templates=(EDITOR_FILE, DISPATCHER_FILE)):
+    """Read-only checks for a failed import. Writes tenant-report.json and an export of
+    one existing workflow (a reference for the import format) to output; returns lines
+    to print. Nothing in the tenant changes."""
+    output = check_output(output)
+    output.mkdir(mode=0o700, parents=True, exist_ok=True)
+    report, lines = {}, []
+
+    def get(resource, root=False):
+        try:
+            return client.get(resource, root=True) if root else client.get(resource), ""
+        except SetupError as error:
+            return None, str(error)
+
+    wanted = {}
+    for name in templates:
+        data = json.loads((TEMPLATES / name).read_text(encoding="utf-8"))
+        for flow in [data["workflow"]] + [s["workflow"] for s in data.get("subworkflows") or []]:
+            for category in flow.get("categories") or []:
+                wanted.setdefault("categories", set()).add(category)
+            for variable in flow.get("variables") or []:
+                if variable["schema_id"].startswith("variable_type_"):
+                    wanted.setdefault("variable_types", set()).add(variable["schema_id"])
+    categories, error = get("categories")
+    report["categories"] = [{k: c.get(k) for k in ("id", "unique_name", "name", "category_type")}
+                            for c in categories or []] or error
+    for unique_name in sorted(wanted.get("categories", ())):
+        found = [c for c in categories or [] if unique_name in (c.get("unique_name"), c.get("id"))]
+        lines.append(f"category {unique_name}: {'found, ' + str(found[0].get('name')) if found else 'NOT in the tenant'}")
+    for type_id in sorted(wanted.get("variable_types", ())):
+        found, error = get(f"variable_types/{type_id}")
+        report[type_id] = {k: found.get(k) for k in ("id", "unique_name", "name")} if isinstance(found, dict) else error
+        lines.append(f"variable type {type_id}: {'found' if isinstance(found, dict) else 'NOT found (' + error + ')'}")
+    for resource in ("targets", "runtime_users"):
+        items, error = get(resource)
+        report[resource] = [{k: i.get(k) for k in ("id", "unique_name", "name", "type")} for i in items or []] or error
+    workflows, error = get("workflows")
+    report["workflows"] = [{k: w.get(k) for k in ("id", "unique_name", "name")} for w in workflows or []] or error
+    lines.append(f"{len(workflows or [])} workflows in the tenant")
+    sample = next((w for w in workflows or [] if "github" in str(w.get("name")).lower()), None) \
+        or next(iter(workflows or []), None)
+    if sample:
+        for key in ("id", "unique_name"):
+            query = urllib.parse.urlencode({"workflow_id": sample.get(key) or ""})
+            exported, error = get(f"/exchange/v1/workflows/export?{query}", root=True)
+            if exported is not None:
+                path = output / "tenant-export-sample.json"
+                path.write_text(json.dumps(exported, indent=2) + "\n", encoding="utf-8")
+                lines.append(f"exported workflow {sample.get('name')!r} to {path}")
+                break
+        else:
+            lines.append(f"could not export workflow {sample.get('name')!r}: {error}")
+    path = output / "tenant-report.json"
+    path.write_text(json.dumps(report, indent=2, default=sorted) + "\n", encoding="utf-8")
+    lines.append(f"wrote {path}")
+    return lines
 
 
 def _norm(value, prefix):
@@ -223,12 +286,20 @@ def main(argv=None):
                         help="name of the Script Server target (default 'TECOPS Script Server')")
     parser.add_argument("--editor-only", action="store_true",
                         help="prepare only GitOps-ModelEditor.json (no Script Server target needed)")
+    parser.add_argument("--diagnose", action="store_true",
+                        help="after a failed import: check the IDs the templates use against the tenant and "
+                             "save an export of one existing workflow (read only)")
     args = parser.parse_args(argv)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
             api_key = getpass.getpass("Meraki Dashboard API key (not saved): ")
         client = Client(args.organization_id, api_key)
+        if args.diagnose:
+            for line in diagnose(client, args.output):
+                print(line)
+            print("Nothing in the tenant was changed.")
+            return 0
         ids, names = discover(client, args.github_target, None if args.editor_only else args.server_target)
         files = (EDITOR_FILE,) if args.editor_only else (EDITOR_FILE, DISPATCHER_FILE)
         output = render(ids, names, args.output, files)

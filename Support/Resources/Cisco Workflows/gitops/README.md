@@ -370,6 +370,20 @@ Do not change the workflows in the Workflow Editor: the next build overwrites th
   one script argument. That is why the Dispatcher asks GitHub GraphQL for only the fields
   it needs. An editing session for client ports is about 13 KB.
 
+## If an import fails
+
+Run, from this folder:
+
+```bash
+python3 workflow-templates/prepare_import.py --organization-id <your organization ID> --diagnose
+```
+
+It only reads from the tenant. It checks that the categories and variable types the
+templates refer to exist in your tenant, lists your targets, account keys and workflows
+(names and IDs) in `workflow-import/tenant-report.json`, and saves an export of one of your
+existing workflows as `workflow-import/tenant-export-sample.json`, to compare with the
+templates. Both files stay in `workflow-import/`, which Git ignores.
+
 ## Not yet tested
 
 These need a Cisco Workflows tenant and are the next tests:
