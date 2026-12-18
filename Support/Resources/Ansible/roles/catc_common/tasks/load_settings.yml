@@ -8,6 +8,8 @@
 # inventory folder (Support/Resources/Ansible), so the same value works for
 # every playbook in playbooks/ and for -e settings_json_path=... overrides.
 
+# assert fails the play with fail_msg if any condition is false; quiet: true hides the
+# per-condition output when it passes.
 - name: Require settings_json_path
   ansible.builtin.assert:
     that:
@@ -17,6 +19,7 @@
     fail_msg: "Set settings_json_path in inventory.yml or with -e settings_json_path=..."
     quiet: true
 
+# set_fact creates a variable (a fact) that later tasks and roles can read.
 - name: Resolve settings_json_path to absolute
   ansible.builtin.set_fact:
     catc_common_settings_path: >-
@@ -24,6 +27,7 @@
          else (inventory_dir + '/' + settings_json_path) | ansible.builtin.normpath }}
 
 # settings_data keeps its pre-refactor name: every stage role reads it.
+# lookup('file') reads the file on this machine; from_json turns the text into data.
 - name: Load settings JSON
   ansible.builtin.set_fact:  # noqa: var-naming[no-role-prefix]
     settings_data: "{{ lookup('ansible.builtin.file', catc_common_settings_path) | from_json }}"

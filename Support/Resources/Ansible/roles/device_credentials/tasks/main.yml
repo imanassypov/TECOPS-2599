@@ -22,6 +22,8 @@
 # NETCONF credentials are extracted separately in Step 3 because
 # device_credential_workflow_manager does not support the NETCONF type.
 #
+# set_fact stores wfm_config for later tasks. namespace() lets the Jinja loop keep
+# appending to ns.result across loop passes.
 - name: Build wfm_config from settings.json
   ansible.builtin.set_fact:
     wfm_config: >-
@@ -63,6 +65,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# Prints how many credential groups will be sent and the state (merged or deleted).
 - name: Display CLI/SNMP credentials to be processed
   ansible.builtin.debug:
     msg: >-
@@ -99,6 +102,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# Prints the NETCONF credential descriptions taken from settings.json.
 - name: Display NETCONF credentials to be processed ({{ netconf_list | length }} total)
   ansible.builtin.debug:
     msg: "{{ netconf_list | map(attribute='description') | list }}"
@@ -117,6 +121,7 @@
 # state=merged (built by Step 2); delete runs carry only
 # global_credential_details so the module targets the right credentials.
 #
+# when: skips the call if wfm_config is empty (nothing to create, assign or delete).
 - name: "Phase A — Manage CLI+SNMP credentials (state={{ state | default('merged') }})"
   cisco.dnac.device_credential_workflow_manager:
     state:         "{{ state | default('merged') }}"
@@ -150,6 +155,8 @@
 #   PUT  /dna/intent/api/v1/global-credential/netconf   ← update (202)
 #   GET  /api/v1/task/{taskId}                          ← poll
 #
+# register keeps the reply in _netconf_info. when: runs the task only for
+# state=merged and only if settings.json has NETCONF credentials.
 - name: Phase B — Query existing NETCONF credentials
   cisco.dnac.global_credential_info:
     credentialSubType: NETCONF
@@ -172,6 +179,7 @@
     - (state | default('merged')) == 'merged'
     - netconf_list | length > 0
 
+# Prints the NETCONF credentials that already exist in Catalyst Center, keyed by port.
 - name: "Phase B — netconf_port_map ({{ netconf_port_map | default({}) | length }} existing)"
   ansible.builtin.debug:
     msg: "{{ netconf_port_map | default({}) }}"
@@ -179,6 +187,7 @@
     - (state | default('merged')) == 'merged'
     - netconf_list | length > 0
 
+# no_log hides the task output, so the password and the token never appear on screen.
 - name: Phase B — Authenticate for NETCONF raw API calls
   # ansible.builtin.uri is used for CREATE/UPDATE because the
   # cisco.dnac.netconf_credential module mishandles the 202 async
@@ -197,6 +206,7 @@
     - (state | default('merged')) == 'merged'
     - netconf_list | length > 0
 
+# netconf_create_or_update.yml sends this token in the X-Auth-Token header.
 - name: Phase B — Store auth token for NETCONF raw calls
   ansible.builtin.set_fact:
     _catc_token: "{{ _netconf_auth.json.Token }}"
@@ -205,6 +215,8 @@
     - (state | default('merged')) == 'merged'
     - netconf_list | length > 0
 
+# include_tasks runs netconf_create_or_update.yml once per NETCONF entry; loop_var
+# names the entry netconf_config and label is what Ansible prints for it.
 - name: "Phase B — Create/update NETCONF credentials ({{ netconf_list | length }} total)"
   ansible.builtin.include_tasks: netconf_create_or_update.yml
   loop: "{{ netconf_list }}"
@@ -237,6 +249,7 @@
     - (state | default('merged')) == 'deleted'
     - netconf_list | length > 0
 
+# Maps each existing NETCONF description to its UUID; netconf_delete.yml looks it up.
 - name: Phase C — Build netconf_id_map (description → UUID)
   ansible.builtin.set_fact:
     netconf_id_map: >-
@@ -249,6 +262,7 @@
     - (state | default('merged')) == 'deleted'
     - netconf_list | length > 0
 
+# Runs netconf_delete.yml once per NETCONF entry from settings.json (netconf_config).
 - name: "Phase C — Delete NETCONF credentials ({{ netconf_list | length }} total)"
   ansible.builtin.include_tasks: netconf_delete.yml
   loop: "{{ netconf_list }}"

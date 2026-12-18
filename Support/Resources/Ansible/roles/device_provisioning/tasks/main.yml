@@ -10,6 +10,8 @@
 # immediately and no data loading or device operations are attempted.
 # The token is stored as _catc_token.
 #
+# register keeps the reply (with the token) in _auth_result. no_log hides the task
+# output, so the password and the token never appear on screen.
 - name: Authenticate to Catalyst Center
   ansible.builtin.uri:
     url: "https://{{ dnac_host }}:{{ dnac_port }}/dna/system/api/v1/auth/token"
@@ -22,6 +24,7 @@
   register: _auth_result
   no_log: true
 
+# Keeps the token; provision_site.yml sends it in the X-Auth-Token header.
 - name: Store auth token
   ansible.builtin.set_fact:
     _catc_token: "{{ _auth_result.json.Token }}"
@@ -30,6 +33,7 @@
 # ── Step 2: Load input data ───────────────────────────────────────────────
 # Loaded after authentication on purpose (see Step 1), so this role imports
 # catc_common here instead of the playbook listing it first.
+# import_role runs another role's tasks at this point in the play.
 - name: Load and validate settings.json
   ansible.builtin.import_role:
     name: catc_common
@@ -43,6 +47,8 @@
 #
 # Result: { "<site_path>": ["ip1", "ip2", ...], ... }
 #
+# set_fact stores the map for later tasks. namespace() lets the Jinja loop keep
+# adding to ns.result across loop passes.
 - name: Build per-site device map
   ansible.builtin.set_fact:
     _site_device_map: >-
@@ -72,6 +78,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# assert stops the play if no settings.json entry has a device_list.
 - name: Validate site device map is non-empty
   ansible.builtin.assert:
     that: _site_device_map | length > 0
@@ -89,6 +96,8 @@
 #   d. Submit POST /dna/intent/api/v1/sda/provisionDevices for any that are not.
 #   e. Poll the returned async task until completion and report status.
 #
+# include_tasks runs provision_site.yml once per site. dict2items turns the map into
+# key/value items, and loop_var names each one site_entry.
 - name: Process device provisioning for each site
   ansible.builtin.include_tasks: provision_site.yml
   loop: "{{ _site_device_map | dict2items }}"

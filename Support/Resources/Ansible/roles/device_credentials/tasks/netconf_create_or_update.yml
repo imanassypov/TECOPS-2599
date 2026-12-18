@@ -23,7 +23,7 @@
 # Play-scope vars required (set by tasks/main.yml Phase B):
 #   netconf_port_map — {port_str: {id, description}}
 #   _catc_token      — bearer token for Authorization header
-#   catc_host / catc_port / catc_verify / catc_debug
+#   catc_host / catc_port / catc_verify
 #
 # API paths:
 #   CREATE → POST /dna/intent/api/v1/global-credential/netconf
@@ -44,6 +44,8 @@
 # CREATE — no credential with this port exists in CatC
 # =============================================================================
 
+# POST the new credential; when: runs it only if no credential uses this port.
+# register keeps the 202 reply, which holds the task URL.
 - name: "NETCONF | CREATE  | {{ netconf_config.description }} (port {{ netconf_config.netconf_port }})"
   ansible.builtin.uri:
     url: "https://{{ catc_host }}:{{ catc_port }}/dna/intent/api/v1/global-credential/netconf"
@@ -60,6 +62,8 @@
   register: _nc_create
   when: not _nc_exists
 
+# until/retries/delay: GET the task every 5 s, up to 12 times, until isError is
+# present, which means the task has finished.
 - name: "NETCONF | Poll CREATE task  | {{ netconf_config.description }}"
   ansible.builtin.uri:
     url: "https://{{ catc_host }}:{{ catc_port }}{{ _nc_create.json.response.url }}"
@@ -74,6 +78,7 @@
   delay: 5
   when: not _nc_exists
 
+# Fails with Catalyst Center's failureReason if the task reported an error.
 - name: "NETCONF | Assert CREATE succeeded  | {{ netconf_config.description }}"
   ansible.builtin.assert:
     that: not _nc_create_task.json.response.isError
@@ -83,12 +88,15 @@
     success_msg: "NETCONF credential '{{ netconf_config.description }}' created."
   when: not _nc_exists
 
+# Reads the NETCONF credentials again to find the UUID of the one just created.
 - name: "NETCONF | Resolve new UUID  | {{ netconf_config.description }}"
   cisco.dnac.global_credential_info:
     credentialSubType: NETCONF
   register: _nc_resolve
   when: not _nc_exists
 
+# Records the new credential under its port, so the next pass sees that the port is
+# now taken.
 - name: "NETCONF | Update netconf_port_map after CREATE  | {{ netconf_config.description }}"
   ansible.builtin.set_fact:
     netconf_port_map: >-
@@ -105,6 +113,7 @@
 # UPDATE — port already exists; description differs → rename
 # =============================================================================
 
+# PUT the new description onto the existing credential (same id and port).
 - name: "NETCONF | UPDATE (rename)  | {{ netconf_config.description }}"
   ansible.builtin.uri:
     url: "https://{{ catc_host }}:{{ catc_port }}/dna/intent/api/v1/global-credential/netconf"
@@ -124,6 +133,7 @@
     - _nc_exists
     - not _nc_desc_match
 
+# Same polling as for CREATE.
 - name: "NETCONF | Poll UPDATE task  | {{ netconf_config.description }}"
   ansible.builtin.uri:
     url: "https://{{ catc_host }}:{{ catc_port }}{{ _nc_update.json.response.url }}"
@@ -140,6 +150,7 @@
     - _nc_exists
     - not _nc_desc_match
 
+# Fails with Catalyst Center's failureReason if the rename task reported an error.
 - name: "NETCONF | Assert UPDATE succeeded  | {{ netconf_config.description }}"
   ansible.builtin.assert:
     that: not _nc_update_task.json.response.isError

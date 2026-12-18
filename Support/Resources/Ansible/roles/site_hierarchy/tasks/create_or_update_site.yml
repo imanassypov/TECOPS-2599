@@ -56,6 +56,7 @@
 # POST /dna/intent/api/v1/areas
 # parentId  = UUID of the parent site (must already be in site_id_map).
 # No id: supplied → the action plugin's exists() returns False → POST fires.
+# when: with a list runs the task only if every condition is true.
 - name: "Area     | CREATE | {{ _path }}"
   cisco.catalystcenter.areas:
     state:    present

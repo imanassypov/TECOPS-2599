@@ -23,6 +23,7 @@
 # (e.g. "Global/PODS/POD 0/Building P0/Floor 1").  The response array's first
 # element carries `id` — the site UUID required by provisionDevices.
 #
+# register keeps the HTTP reply in _site_result for the next tasks.
 - name: "[{{ site_entry.key }}] Resolve site UUID"
   ansible.builtin.uri:
     url: "https://{{ dnac_host }}:{{ dnac_port }}/dna/intent/api/v1/site?name={{ site_entry.key | urlencode }}"
@@ -33,6 +34,7 @@
     status_code: 200
   register: _site_result
 
+# Stops with a clear message if the site does not exist (run stage 01 first).
 - name: "[{{ site_entry.key }}] Assert site found"
   ansible.builtin.assert:
     that:
@@ -42,6 +44,7 @@
       Site '{{ site_entry.key }}' was not found in Catalyst Center.
       Ensure the site hierarchy was created before running this playbook.
 
+# Keeps the site UUID for the provision payloads below.
 - name: "[{{ site_entry.key }}] Extract site UUID"
   ansible.builtin.set_fact:
     _site_uuid: "{{ _site_result.json.response[0].id }}"
@@ -53,6 +56,7 @@
 # Returns a `response` array; first element carries `id` (device UUID) and
 # `hostname`, both used in the provision payload and summary output.
 #
+# loop: one GET per IP; register collects them all in _device_results.results.
 - name: "[{{ site_entry.key }}] Resolve device UUIDs for all management IPs"
   ansible.builtin.uri:
     url: "https://{{ dnac_host }}:{{ dnac_port }}/dna/intent/api/v1/network-device?managementIpAddress={{ item }}"
@@ -64,6 +68,8 @@
   loop: "{{ site_entry.value }}"
   register: _device_results
 
+# Turns the lookup results into ip -> {uuid, hostname}; IPs not found are left out.
+# namespace() lets the Jinja loop keep adding to ns.result across loop passes.
 - name: "[{{ site_entry.key }}] Build IP → { uuid, hostname } map"
   ansible.builtin.set_fact:
     _device_uuid_map: >-
@@ -81,6 +87,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# Fails for any IP that Catalyst Center does not manage yet (see stage 04).
 - name: "[{{ site_entry.key }}] Assert all target IPs resolved to device UUIDs"
   ansible.builtin.assert:
     that: item in _device_uuid_map
@@ -107,6 +114,8 @@
     status_code: 200
   register: _provisioned_result
 
+# Lists the device UUIDs already provisioned here, and maps each one to its
+# provisioning record ID (the PUT re-provision request needs that ID).
 - name: "[{{ site_entry.key }}] Build set of already-provisioned device UUIDs"
   ansible.builtin.set_fact:
     _already_provisioned_ids: >-
@@ -165,6 +174,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# Lists the devices skipped because they are already provisioned, if there are any.
 - name: "[{{ site_entry.key }}] Report skipped (already provisioned) devices"
   when: _skipped_ips | length > 0
   ansible.builtin.debug:
@@ -184,6 +194,8 @@
 # Each call returns one async taskId.  Both task IDs are collected and polled
 # independently in Step F; their child task IDs are merged for Step H.
 #
+# ignore_errors: true lets the play continue if the call fails; the asserts below then
+# report the HTTP status and reply.
 - name: "[{{ site_entry.key }}] Submit POST provision request (new devices)"
   when: _provision_payload | length > 0
   ansible.builtin.uri:
@@ -199,6 +211,7 @@
   register: _provision_result
   ignore_errors: true
 
+# Same request with PUT, for devices re-provisioned with force_reprovision=true.
 - name: "[{{ site_entry.key }}] Submit PUT re-provision request (already provisioned, force)"
   when: _reprovision_payload | length > 0
   ansible.builtin.uri:
@@ -214,12 +227,14 @@
   register: _reprovision_result
   ignore_errors: true
 
+# Reads the taskId of each reply; empty when that request was not sent or failed.
 - name: "[{{ site_entry.key }}] Collect task IDs from both provision calls"
   ansible.builtin.set_fact:
     _provision_task_id: "{{ (_provision_result.json.response | default({})).taskId | default('') }}"
     _reprovision_task_id: "{{ (_reprovision_result.json.response | default({})).taskId | default('') }}"
     _any_submitted: "{{ (_provision_payload | length > 0) or (_reprovision_payload | length > 0) }}"
 
+# Fails with the HTTP status and reply if the POST returned no taskId.
 - name: "[{{ site_entry.key }}] Assert task ID received from POST provision"
   when: _provision_payload | length > 0
   ansible.builtin.assert:
@@ -229,6 +244,7 @@
       HTTP status: {{ _provision_result.status | default('unknown') }}
       Response: {{ _provision_result.json | default({}) | to_json }}
 
+# Same check for the PUT.
 - name: "[{{ site_entry.key }}] Assert task ID received from PUT re-provision"
   when: _reprovision_payload | length > 0
   ansible.builtin.assert:
@@ -243,6 +259,8 @@
 # Poll the POST task (new devices) and PUT task (re-provisions) independently.
 # Each task tracks its own batch of child operations.
 #
+# until/retries/delay: GET the task every task_poll_delay s, up to task_poll_retries
+# times, until it ends. ignore_errors lets the summary run even after a timeout.
 - name: "[{{ site_entry.key }}] Poll POST provision task"
   when: _provision_task_id | length > 0
   ansible.builtin.uri:
@@ -260,6 +278,7 @@
   delay:   "{{ task_poll_delay   | int }}"
   ignore_errors: true
 
+# Same polling for the re-provision task.
 - name: "[{{ site_entry.key }}] Poll PUT re-provision task"
   when: _reprovision_task_id | length > 0
   ansible.builtin.uri:
@@ -278,6 +297,7 @@
   ignore_errors: true
 
 # ── Step G: Summary ───────────────────────────────────────────────────────
+# Prints one box per site. The task-level vars: are helpers for this message only.
 - name: "[{{ site_entry.key }}] Provisioning result summary"
   vars:
     _task_resp:        "{{ (_task_poll_result.json.response | default({})) if _provision_task_id | length > 0 else {} }}"
@@ -317,6 +337,7 @@
       - "│ Error         : {{ _failure_reason if _is_error | bool else 'none' }}"
       - "└─────────────────────────────────────────────────────────────────┘"
 
+# fail stops the play with msg when either task reported isError.
 - name: "[{{ site_entry.key }}] Fail play if any provisioning task reported an error"
   when:
     - _any_submitted | bool
@@ -364,6 +385,7 @@
       {%- endfor -%}
       {{ ns.ids }}
 
+# One GET per child task ID; the replies go to _child_task_results.
 - name: "[{{ site_entry.key }}] Fetch child task results"
   when: _any_submitted | bool and _child_task_ids | length > 0
   ansible.builtin.uri:
@@ -376,6 +398,7 @@
   loop: "{{ _child_task_ids }}"
   register: _child_task_results
 
+# Prints one line per child task with its status and detail.
 - name: "[{{ site_entry.key }}] Per-device provisioning task results"
   when: _any_submitted | bool and _child_task_ids | length > 0
   ansible.builtin.debug:

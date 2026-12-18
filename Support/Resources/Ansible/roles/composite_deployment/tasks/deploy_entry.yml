@@ -44,6 +44,7 @@
 # memberTemplateDeploymentInfo, forcePushTemplate, copyingConfig, responseMsg).
 # Sending versionedTemplateId results in HTTP 400 BAD_REQUEST.
 #
+# register keeps the HTTP reply in _template_list_result for the next task.
 - name: "[{{ deploy_entry.template_name }}] Fetch all project templates with versionsInfo"
   ansible.builtin.uri:
     url: "https://{{ dnac_host }}:{{ dnac_port }}/dna/intent/api/v1/template-programmer/template?projectNames={{ deploy_entry.project_name | urlencode }}"
@@ -54,6 +55,8 @@
     status_code: 200
   register: _template_list_result
 
+# set_fact stores the map as a fact; namespace() lets the Jinja loop keep adding to
+# ns.result across loop passes.
 - name: "[{{ deploy_entry.template_name }}] Build template name → version/root ID map"
   # Builds a dict keyed by template name:
   #   { 'TEMPLATE-NAME': { 'rootId': '<uuid>', 'versionId': '<uuid>' }, ... }
@@ -70,6 +73,8 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# Stops with the list of templates in the project if the composite is missing
+# (stage 06 creates it).
 - name: "[{{ deploy_entry.template_name }}] Assert composite template found"
   ansible.builtin.assert:
     that: deploy_entry.template_name in _template_version_map
@@ -78,6 +83,8 @@
       '{{ deploy_entry.project_name }}'.
       Templates available: {{ _template_version_map.keys() | list | join(', ') }}.
 
+# Root ID: for the detail call and mainTemplateId. Version ID (latest committed
+# version): for templateId in the deploy request.
 - name: "[{{ deploy_entry.template_name }}] Extract composite template root and version IDs"
   ansible.builtin.set_fact:
     _composite_raw_id:        "{{ _template_version_map[deploy_entry.template_name].rootId }}"
@@ -101,10 +108,12 @@
     status_code: 200
   register: _template_detail_result
 
+# containingTemplates lists the member templates of the composite.
 - name: "[{{ deploy_entry.template_name }}] Extract member templates list"
   ansible.builtin.set_fact:
     _member_templates: "{{ _template_detail_result.json.containingTemplates | default([]) }}"
 
+# Stops if the composite has no member templates.
 - name: "[{{ deploy_entry.template_name }}] Assert member templates are defined"
   ansible.builtin.assert:
     that: _member_templates | length > 0
@@ -119,6 +128,7 @@
 # Returns a `response` array; first element carries `id` (device UUID)
 # and `hostname` used to populate targetInfo entries.
 #
+# loop: one GET per target IP; register collects them all in _device_results.results.
 - name: "[{{ deploy_entry.template_name }}] Resolve device UUIDs for target IPs"
   ansible.builtin.uri:
     url: "https://{{ dnac_host }}:{{ dnac_port }}/dna/intent/api/v1/network-device?managementIpAddress={{ item }}"
@@ -130,6 +140,7 @@
   loop: "{{ deploy_entry.template_target }}"
   register: _device_results
 
+# Turns the lookup results into ip -> {uuid, hostname}; IPs not found are left out.
 - name: "[{{ deploy_entry.template_name }}] Build IP → { uuid, hostname } map"
   ansible.builtin.set_fact:
     _device_uuid_map: >-
@@ -147,6 +158,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# Fails for any target IP that Catalyst Center does not manage yet.
 - name: "[{{ deploy_entry.template_name }}] Validate all target IPs resolved to device UUIDs"
   ansible.builtin.assert:
     that: item in _device_uuid_map
@@ -243,6 +255,9 @@
 #   - isComposite: false (each member)
 #   - One API call per device (single-element targetInfo)
 #
+# loop: one deploy request per device (item.key = IP, item.value = uuid and hostname);
+# vars: cut the payload down to that device. ignore_errors: a failed request does not
+# stop the play; the summary shows it.
 - name: "[{{ deploy_entry.template_name }}] Deploy composite template"
   vars:
     _single_target:
@@ -307,6 +322,8 @@
 # registered the deployment, allowing Step F2 to poll actual push success/failure.
 # Note: CatC's own field name has a typo — "Template Deployemnt Id" (not "Deployment").
 #
+# until/retries/delay: GET each task every task_poll_delay s until it ends or
+# task_poll_retries runs out. ignore_errors lets the results below still be shown.
 - name: "[{{ deploy_entry.template_name }}] Poll async task status"
   ansible.builtin.uri:
     url: "https://{{ dnac_host }}:{{ dnac_port }}/dna/intent/api/v1/task/{{ item.taskId }}"
@@ -357,6 +374,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# Prints one line per device with its deployment ID, result and failure reason.
 - name: "[{{ deploy_entry.template_name }}] Template Deployment IDs and push results"
   ansible.builtin.debug:
     msg: >-
@@ -373,6 +391,7 @@
       {{ ns.out }}
 
 # ── Step G: Summary and error propagation ───────────────────────────────────
+# Builds a two-column text table of this deployment for the next task to print.
 - name: "[{{ deploy_entry.template_name }}] Deployment summary - build table"
   ansible.builtin.set_fact:
     _summary_lines: >-
@@ -403,6 +422,8 @@
       {%- set _ = ns.lines.append(bot) -%}
       {{ ns.lines }}
 
+# Failures are reported here, not raised: the deploy and poll tasks use ignore_errors
+# and no task in this file fails the play.
 - name: "[{{ deploy_entry.template_name }}] Deployment summary"
   ansible.builtin.debug:
     msg: "{{ _summary_lines }}"

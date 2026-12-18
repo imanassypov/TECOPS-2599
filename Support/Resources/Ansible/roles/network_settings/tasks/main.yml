@@ -19,6 +19,8 @@
 #   Entry 2: HierarchyParent=Global/PODS,  Area=POD 0,
 #            Bldg=Building P0, Floor=Floor 1           → "Global/PODS/POD 0/Building P0/Floor 1"
 #
+# set_fact stores site_names for later tasks. namespace() lets the Jinja loop keep
+# appending to ns.result across loop passes.
 - name: Build site name list from entries
   ansible.builtin.set_fact:
     site_names: >-
@@ -46,6 +48,8 @@
 # The token obtained here is used exclusively in tasks/apply_network_settings.yml.
 # All cisco.catalystcenter module calls authenticate via module_defaults above.
 #
+# register keeps the reply (with the token) in _auth_response. no_log hides the task
+# output, so the password and the token never appear on screen.
 - name: Authenticate with Catalyst Center
   ansible.builtin.uri:
     url: "https://{{ catc_host }}:{{ catc_port }}/dna/system/api/v1/auth/token"
@@ -58,6 +62,7 @@
   register: _auth_response
   no_log: true
 
+# Saves the token; apply_network_settings.yml sends it in the X-Auth-Token header.
 - name: Store auth token
   ansible.builtin.set_fact:
     _catc_token: "{{ _auth_response.json.Token }}"
@@ -257,6 +262,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# assert stops the play if no settings.json entry has network settings to send.
 - name: Validate network settings list is non-empty
   ansible.builtin.assert:
     that: network_settings_list | length > 0
@@ -274,6 +280,8 @@
 #   - Issues PUT /dna/intent/api/v1/network/{siteId} via ansible.builtin.uri
 #     using _catc_token obtained in Step 3 (NCND01243 bypass — see README)
 #
+# loop_var names the loop item site_config inside the included file; label is what
+# Ansible prints for each item.
 - name: Apply network settings per site
   ansible.builtin.include_tasks: apply_network_settings.yml
   loop: "{{ network_settings_list }}"

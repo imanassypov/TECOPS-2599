@@ -1,4 +1,9 @@
 ---
+# Stage 10, NX-OS play: runs once per device in the nxos group and saves its
+# running configuration to <backup_output_dir>/<hostname>.cfg on this machine.
+
+# delegate_to: localhost runs the task on this machine instead of the device; run_once
+# runs it for the first device only, as all devices share one folder.
 - name: Ensure timestamped backup directory exists on controller
   ansible.builtin.file:
     path: "{{ backup_output_dir }}"
@@ -7,6 +12,8 @@
   delegate_to: localhost
   run_once: true
 
+# Sends the show command over SSH; register keeps the output in run_cfg.
+# changed_when: false, because a show command never changes the device.
 - name: Collect running configuration from NX-OS
   cisco.nxos.nxos_command:
     commands:
@@ -14,6 +21,8 @@
   register: run_cfg
   changed_when: false
 
+# Writes the output with a two-line header to a file on this machine.
+# Mode 0600 (owner only), because a configuration can contain secrets.
 - name: Save NX-OS config to local backup file
   ansible.builtin.copy:
     content: |

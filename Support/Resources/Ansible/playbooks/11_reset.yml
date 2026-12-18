@@ -22,9 +22,15 @@
 # docs/11-reset.md. 00_site_deploy.yml never runs this playbook.
 ---
 - name: "11 - Reset Catalyst Center (undo stages 01-09)"
+  # hosts: the inventory host or group to run on. catalyst_center has a local connection:
+  # tasks run on this machine and call the Catalyst Center REST API.
   hosts: catalyst_center
+  # No fact gathering: the tasks only call the API, so facts about the host are not needed.
   gather_facts: false
 
+  # module_defaults: connection settings for every call of the listed modules. &catc_auth
+  # and &dnac_auth name a block (YAML anchor) and *name reuses it; '<<: *dnac_auth' copies
+  # that block and adds the log settings.
   module_defaults:
     # Site deletion reuses roles/site_hierarchy/tasks/delete_site.yml (stage 01).
     cisco.catalystcenter.areas: &catc_auth
@@ -51,6 +57,8 @@
       dnac_log: "{{ dnac_log }}"
 
   tasks:
+    # assert stops the play with fail_msg unless the condition is true. Nothing has been read
+    # or changed yet, so a run without the confirmation string ends here.
     - name: Require the confirmation string unless this is a plan-only run
       ansible.builtin.assert:
         that: >-
@@ -62,6 +70,7 @@
           then re-run with -e reset_confirm=RESET_OK if that is what you want.
         quiet: true
 
+    # Loads settings.json into settings_data, as stages 01-09 do.
     - name: Load and validate settings.json
       ansible.builtin.import_role:
         name: catc_common
@@ -69,6 +78,8 @@
     # Stage 06 names templates after the files in git_repo_subfolder and puts
     # them in projectName. Read its role defaults so an inventory or -e override
     # of either value still wins.
+    # set_fact stores values as variables for later tasks; the task-level vars: is a helper
+    # that exists only while this task runs.
     - name: Resolve the stage 06 template project and source folder
       ansible.builtin.set_fact:
         _reset_tpl_project: "{{ projectName | default(_tg_defaults.projectName) }}"
@@ -80,6 +91,7 @@
 
     # The folder is this repository's copy of the templates stage 06 syncs from
     # GitHub. If it is missing, ownership falls back to stage 06's description.
+    # register saves the result (the list of files found) in _reset_tpl_files.
     - name: Find the template and composite files stage 06 syncs
       ansible.builtin.find:
         paths: "{{ _reset_tpl_dir }}"
@@ -184,10 +196,13 @@
           {%- endfor -%}
           {{ out }}
 
+    # Prints the mapped inputs before the cleanup role runs.
     - name: Show what settings.json says stages 01-09 created
       ansible.builtin.debug:
         msg: "{{ _reset_inputs }}"
 
+    # include_role runs catc_cleanup with the vars below as its inputs. reset_skip and
+    # reset_keep_sites accept a comma-separated string or a list.
     - name: Reset Catalyst Center
       ansible.builtin.include_role:
         name: catc_cleanup

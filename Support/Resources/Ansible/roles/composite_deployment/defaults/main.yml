@@ -5,6 +5,8 @@
 # ── Composite Deploy Behaviour ────────────────────────────────────────────
 # Set true to push the template to devices even when they appear in-sync
 # with the current template version and parameter values.
+# Applies to each member template; the deploy request itself always sends
+# forcePushTemplate: true (see tasks/deploy_entry.yml, Step E).
 force_push_template: true
 
 # ── Per-Member Template Parameters ─────────────────────────────────────────
@@ -22,6 +24,7 @@ member_template_params: {}
 
 # ── Async Task Polling ────────────────────────────────────────────────────
 # Maximum number of status polls after submitting a deploy task.
+# 36 polls x 5 s = 3 minutes. Raise the retries if a push takes longer.
 task_poll_retries: 36
 # Seconds between each status poll.
 task_poll_delay: 5

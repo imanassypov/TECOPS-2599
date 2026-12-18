@@ -22,6 +22,8 @@
 # Intermediate parent areas (e.g. Global/PODS from HierarchyParent) are
 # expanded automatically in Step 3 — no explicit entry required here.
 #
+# set_fact stores the result as a fact for later tasks. namespace() gives the Jinja
+# loop an object (ns) whose lists keep growing across loop passes.
 - name: Synthesise site_data from settings.json hierarchy fields
   # Iterates every settings.json entry and emits up to three normalised
   # project entries (area / building / floor) keyed by full HierarchyName.
@@ -345,6 +347,7 @@
 #
 # site_id_map  { "Global/PODS/POD 0/Building P0": "abc123-...", ... }
 #
+# register saves the module's result in catc_all_sites for the next task.
 - name: "Phase A — Fetch all existing sites from Catalyst Center"
   # GET /dna/intent/api/v1/sites (no filter → all existing sites)
   # Response key on the registered variable: catalyst_response.response
@@ -372,6 +375,7 @@
   ansible.builtin.set_fact:
     site_id_map: "{{ _named_map | combine({'Global': _global_id}) }}"
 
+# Prints the map, so you can see which sites already exist before any change.
 - name: "Phase A — site_id_map ({{ site_id_map | length }} existing sites)"
   ansible.builtin.debug:
     msg: "{{ site_id_map }}"
@@ -401,6 +405,8 @@
 #     PUT  /dna/intent/api/v2/buildings/{id}    (building)
 #     PUT  /dna/intent/api/v2/floors/{id}       (floor)
 #
+# loop_var names the loop item site_config inside the included file; label sets what
+# Ansible prints per item; when runs Phase B only for state=merged (the default).
 - name: "Phase B — Create/update sites ({{ site_configs_list | length }} total)"
   ansible.builtin.include_tasks: create_or_update_site.yml
   loop: "{{ site_configs_list }}"

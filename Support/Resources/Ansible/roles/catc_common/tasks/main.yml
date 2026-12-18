@@ -1,3 +1,6 @@
 ---
+# Role catc_common: loads settings.json (path in settings_json_path) into the
+# settings_data fact that the stage roles read. Used by stages 01-05, 07-09 and 11.
+# import_tasks copies the tasks of load_settings.yml in here when the play is parsed.
 - name: Load and validate settings.json
   ansible.builtin.import_tasks: load_settings.yml

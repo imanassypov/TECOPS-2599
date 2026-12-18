@@ -10,21 +10,29 @@
 ---
 # process-composite.yml
 # Processes composite template definition files
+# One pass per composite definition file; loop variable composite_file (name,
+# content). Adds one entry to composite_workflow_configs.
 
+# Parses the .yml definition into data.
 - name: Load composite definition from {{ composite_file.name }}
   ansible.builtin.set_fact:
     composite_def: "{{ composite_file.content | from_yaml }}"
 
+# composite_name defaults to the file name with .yml replaced by .j2; the member
+# names come from its templates list.
 - name: Extract composite metadata
   ansible.builtin.set_fact:
     composite_name: "{{ composite_def.composite_name | default((composite_file.name | regex_replace('\\.yml$', '.j2'))) }}"
     composite_template_names: "{{ composite_def.templates | map(attribute='name') | list }}"
 
+# with_items (older form of loop) adds one member entry per template name.
 - name: Build containing templates list
   ansible.builtin.set_fact:
     containing_templates_list: "{{ containing_templates_list | default([]) + [{'name': item, 'composite': false, 'project_name': projectName, 'description': 'description','language': 'JINJA', 'device_types': default_device_types,'software_type': default_software_type, 'software_variant': default_software_variant, 'templateParams': [], 'tags': []}] }}"
   with_items: "{{ composite_template_names }}"
 
+# Appends this composite (composite: true, with its member list) to
+# composite_workflow_configs.
 - name: Build composite workflow configuration for {{ composite_name }}
   ansible.builtin.set_fact:
     composite_workflow_configs: "{{ composite_workflow_configs | default([]) + [composite_config] }}"
@@ -47,6 +55,7 @@
         containing_templates: "{{ containing_templates_list }}"
         tags: []
 
+# Empties the member list so the next composite file starts clean.
 - name: Reset containing templates list
   ansible.builtin.set_fact:
     containing_templates_list: []

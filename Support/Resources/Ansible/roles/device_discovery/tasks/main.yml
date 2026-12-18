@@ -16,6 +16,10 @@
 # discovery_type MULTI RANGE is used so that non-contiguous individual
 # IPs are each treated as a separate target.
 #
+# set_fact stores discovery_list for later tasks. namespace() lets the Jinja loop keep
+# appending to ns.result across loop passes.
+# global_credentials names credentials by description; they must already exist in
+# Catalyst Center (stage 03 creates them).
 - name: Build discovery config list
   ansible.builtin.set_fact:
     discovery_list: >-
@@ -59,6 +63,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# assert stops the play if no settings.json entry has a device_list.
 - name: Validate discovery list is non-empty
   ansible.builtin.assert:
     that: discovery_list | length > 0
@@ -66,6 +71,7 @@
     success_msg: "{{ discovery_list | length }} discovery task(s) to run."
 
 # ── Step 3: Run device discovery ─────────────────────────────────────────
+# loop runs the module once per discovery entry; item is the current entry.
 - name: "Discover devices"
   cisco.dnac.discovery_workflow_manager:
     state: merged

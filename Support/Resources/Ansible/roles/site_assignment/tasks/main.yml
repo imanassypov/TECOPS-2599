@@ -8,6 +8,8 @@
 # fields) so we can look up the site UUID once per unique site and call
 # assign_device_to_site once per site.
 #
+# set_fact stores site_device_map for later tasks. namespace() lets the Jinja loop keep
+# adding to ns.result across loop passes.
 - name: Build per-site assignment map
   ansible.builtin.set_fact:
     site_device_map: >-
@@ -37,6 +39,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# assert stops the play if no settings.json entry has a device_list.
 - name: Validate assignment map is non-empty
   ansible.builtin.assert:
     that: site_device_map | length > 0
@@ -44,6 +47,8 @@
     success_msg: "{{ site_device_map | length }} site(s) to assign devices to."
 
 # ── Step 3: Look up site UUID for each target site ────────────────────────
+# dict2items turns the map into key/value items for loop; register collects one result
+# per site in site_info_results.results.
 - name: "Look up site UUIDs"
   cisco.dnac.site_info:
     name: "{{ item.key }}"
@@ -51,6 +56,7 @@
   register: site_info_results
 
 # ── Step 4: Assign devices to their site ─────────────────────────────────
+# Loops over the lookup results; item.item.key is the site path that result is for.
 - name: Assign devices to site
   cisco.dnac.assign_device_to_site:
     siteId: "{{ item.dnac_response.response[0].id }}"

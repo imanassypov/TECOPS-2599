@@ -2,6 +2,8 @@
 # One mutating REST call plus its async task. Input: catc_cleanup_call
 # {label, method, path, body (optional)}.
 
+# Sends the DELETE or PUT. changed_when: true reports the task as changed, because
+# the call modifies Catalyst Center.
 - name: "Call the API | {{ catc_cleanup_call.label }}"
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}{{ catc_cleanup_call.path }}"
@@ -16,6 +18,8 @@
   register: _catc_cleanup_call_result
   changed_when: true
 
+# until/retries/delay: poll the task every catc_cleanup_task_delay s until it ends;
+# skipped when the reply has no taskId.
 - name: "Wait for the task | {{ catc_cleanup_call.label }}"
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/task/{{ _task_id }}"
@@ -33,6 +37,7 @@
     _body: "{{ _catc_cleanup_call_result.json | default({}) }}"
     _task_id: "{{ (_body.response | default({})).taskId | default(_body.taskId | default('')) if _body is mapping else '' }}"
 
+# Fails with the reason if the task reported an error; skipped if nothing was polled.
 - name: "Check the task | {{ catc_cleanup_call.label }}"
   ansible.builtin.assert:
     that: not _catc_cleanup_task.json.response.isError | default(false) | bool

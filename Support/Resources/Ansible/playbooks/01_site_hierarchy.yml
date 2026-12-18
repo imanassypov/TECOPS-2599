@@ -8,8 +8,15 @@
 # ============================================================================
 
 ---
+# Stage 01 — Creates the site hierarchy (areas, buildings, floors) in Catalyst Center
+# from settings.json. catc_common loads settings.json; site_hierarchy does the work.
+# Run from Support/Resources/Ansible: ansible-playbook playbooks/01_site_hierarchy.yml
+# Add -e state=deleted to delete those sites instead (children first).
 - name: Build Catalyst Center Site Hierarchy from settings.json
+  # hosts: the inventory host or group to run on. catalyst_center has a local connection:
+  # tasks run on this machine and call the Catalyst Center REST API.
   hosts: catalyst_center
+  # No fact gathering: the tasks only call the API, so facts about the host are not needed.
   gather_facts: false
 
   module_defaults:
@@ -36,6 +43,8 @@
     cisco.catalystcenter.buildings: *catc_auth
     cisco.catalystcenter.floors:    *catc_auth
 
+  # Roles run in order: catc_common loads settings.json into settings_data, then
+  # site_hierarchy builds the sites from it.
   roles:
     - role: catc_common
     - role: site_hierarchy

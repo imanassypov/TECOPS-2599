@@ -10,7 +10,11 @@
 ---
 # process-template.yml
 # Processes individual template files and builds workflow manager configuration
+# One pass per template file; loop variable template_file (name, content,
+# commit_message, diff_content). Adds one entry to template_workflow_configs.
 
+# Replaces the TEMPLATE_PROJECT_NAME placeholder with projectName; with
+# include_diff_header, turns each diff line into a Jinja comment.
 - name: Extract template metadata for {{ template_file.name }}
   ansible.builtin.set_fact:
     template_name: "{{ template_file.name }}"
@@ -18,10 +22,13 @@
     commit_message: "{{ template_file.commit_message }}"
     diff_content_raw: "{{ template_file.diff_content | regex_replace('([^\\n]+)', '{## \\1 ##}') + '\\n' if (include_diff_header and template_file.diff_content) else '' }}"
 
+# Diff header (if any) first, then the template body.
 - name: Assemble final template content for {{ template_name }}
   ansible.builtin.set_fact:
     template_content: "{{ diff_content_raw }}{{ template_content_raw }}"
 
+# Appends this template's settings to template_workflow_configs; tasks/main.yml
+# sends the whole list to template_workflow_manager.
 - name: Build template workflow configuration for {{ template_name }}
   ansible.builtin.set_fact:
     template_workflow_configs: "{{ template_workflow_configs | default([]) + [template_config] }}"

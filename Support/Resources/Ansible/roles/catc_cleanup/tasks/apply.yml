@@ -3,6 +3,8 @@
 # 09 leaves nothing in Catalyst Center to remove (see the role README).
 # Every step acts only on catc_cleanup_plan, so an empty plan changes nothing.
 
+# include_tasks runs api_call.yml once per record; vars passes the request details as
+# catc_cleanup_call. cleanUpConfig follows catc_cleanup_device_config.
 - name: "08 | Un-provision the pipeline's devices"
   ansible.builtin.include_tasks: api_call.yml
   loop: "{{ catc_cleanup_plan.unprovision }}"
@@ -14,6 +16,7 @@
       method: DELETE
       path: "/dna/intent/api/v1/sda/provisionDevices/{{ item.id }}?cleanUpConfig={{ catc_cleanup_device_config | bool | lower }}"
 
+# Removes each profile-to-site assignment that discover.yml found.
 - name: "07 | Unassign the network profiles from the pipeline's sites"
   ansible.builtin.include_tasks: api_call.yml
   loop: "{{ catc_cleanup_plan.profile_unassign }}"
@@ -25,6 +28,7 @@
       method: DELETE
       path: "/dna/intent/api/v1/networkProfilesForSites/{{ item.profile_id }}/siteAssignments/{{ item.site_id }}"
 
+# Deletes only profiles that are not assigned to any other site.
 - name: "07 | Delete the network profiles"
   ansible.builtin.include_tasks: api_call.yml
   loop: "{{ catc_cleanup_plan.profile_delete }}"
@@ -36,6 +40,7 @@
       method: DELETE
       path: "/dna/intent/api/v1/networkProfilesForSites/{{ item.id }}"
 
+# Deletes the templates that discover.yml matched to stage 06.
 - name: "06 | Delete the synced templates (composites first)"
   ansible.builtin.include_tasks: api_call.yml
   loop: "{{ catc_cleanup_plan.templates }}"
@@ -47,6 +52,8 @@
       method: DELETE
       path: "/dna/intent/api/v1/template-programmer/template/{{ item.id }}"
 
+# Deletes a project only if it holds no kept templates and Catalyst Center marks it
+# deletable.
 - name: "06 | Delete the now-empty template projects"
   ansible.builtin.include_tasks: api_call.yml
   loop: "{{ catc_cleanup_plan.projects }}"
@@ -68,6 +75,7 @@
         clean_config: "{{ catc_cleanup_device_config | bool }}"
   when: catc_cleanup_plan.devices | length > 0
 
+# Deletes the discovery jobs that stage 04 named after the site path.
 - name: "04 | Delete the discovery jobs"
   ansible.builtin.include_tasks: api_call.yml
   loop: "{{ catc_cleanup_plan.discovery }}"
@@ -116,6 +124,7 @@
   vars:
     site_id_map: "{{ _catc_cleanup_site_ids }}"  # noqa: var-naming[no-role-prefix]
 
+# Prints how many objects of each kind were removed.
 - name: Cleanup complete
   ansible.builtin.debug:
     msg: >-

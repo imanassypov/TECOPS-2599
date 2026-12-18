@@ -1,6 +1,7 @@
 ---
 # Runs on localhost once per playbook run. Every device play reads the value
 # through hostvars['localhost']['backup_timestamp'] so all devices share one folder.
+# lookup('pipe') runs the date command on this machine; set_fact stores the result.
 - name: Set shared backup timestamp
   ansible.builtin.set_fact:
     backup_timestamp: "{{ lookup('pipe', 'date +%Y%m%d-%H%M%S') }}"

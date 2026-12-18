@@ -4,6 +4,8 @@
 # Reads the repository through the GitHub REST API; settings.json is not used.
 # Repository, project and template defaults are in ../defaults/main.yml.
 
+# set_fact stores a variable for later tasks. ansible_date_time is a fact gathered by
+# gather_facts: true in playbooks/06_sync_templates.yml.
 - name: Set execution timestamp
   ansible.builtin.set_fact:
     start_timestamp: "{{ ansible_date_time }}"
@@ -23,6 +25,8 @@
   ansible.builtin.set_fact:
     git_auth_header: "{{ {'Authorization': 'Bearer ' + git_token} if (git_token is defined and git_token | length > 0) else {} }}"
 
+# GET the repository from the GitHub REST API. status_code accepts 404 too, so the next
+# task can fail with a clear message. register keeps the reply in git_repo_check.
 - name: Verify GitHub repository is accessible
   ansible.builtin.uri:
     url: "{{ git_api_base }}/repos/{{ git_repo_slug }}"
@@ -31,11 +35,13 @@
     status_code: [200, 404]
   register: git_repo_check
 
+# fail stops the play with msg; when: makes it run only if the repository is missing.
 - name: Fail if GitHub repository not found
   ansible.builtin.fail:
     msg: "Repository not found: '{{ git_repo_slug }}'. Verify git_repo in inventory (HTTP {{ git_repo_check.status }})."
   when: git_repo_check.status != 200
 
+# Same check for git_branch.
 - name: Verify Git branch exists in repository
   ansible.builtin.uri:
     url: "{{ git_api_base }}/repos/{{ git_repo_slug }}/branches/{{ git_branch | default('HEAD') }}"
@@ -44,11 +50,13 @@
     status_code: [200, 404]
   register: git_branch_check
 
+# Stops the play if the branch does not exist.
 - name: Fail if Git branch not found in repository
   ansible.builtin.fail:
     msg: "Branch '{{ git_branch | default('HEAD') }}' not found in '{{ git_repo_slug }}'. Verify git_branch in inventory (HTTP {{ git_branch_check.status }})."
   when: git_branch_check.status != 200
 
+# Lists every file of the branch (recursive tree) in one GitHub API call.
 - name: Fetch repository file tree from GitHub API
   ansible.builtin.uri:
     url: "{{ git_api_base }}/repos/{{ git_repo_slug }}/git/trees/{{ git_branch | default('HEAD') }}?recursive=1"
@@ -57,19 +65,25 @@
     status_code: 200
   register: repo_tree_response
 
+# Only files under git_repo_subfolder are synced; an empty prefix means the whole repo.
 - name: Build subfolder prefix filter
   ansible.builtin.set_fact:
     git_tree_prefix: "{{ (git_repo_subfolder + '/') if (git_repo_subfolder is defined and git_repo_subfolder | length > 0) else '' }}"
 
+# Templates end in .<template_extension> (j2); composite definitions end in .yml.
 - name: Build template and composite file lists from repository tree
   ansible.builtin.set_fact:
     api_template_files: "{{ repo_tree_response.json.tree | selectattr('type', 'eq', 'blob') | selectattr('path', 'search', '^' + git_tree_prefix) | selectattr('path', 'search', '\\.' + template_extension + '$') | list }}"
     api_composite_files: "{{ repo_tree_response.json.tree | selectattr('type', 'eq', 'blob') | selectattr('path', 'search', '^' + git_tree_prefix) | selectattr('path', 'search', '\\.yml$') | list }}"
 
+# Keeps projectName from defaults or inventory; only when it is undefined does the
+# folder name of the first template become the project name.
 - name: Get Project name from template folder
   ansible.builtin.set_fact:
     projectName: "{{ projectName | default(api_template_files[0].path | dirname | basename) }}"
 
+# loop: one download per template file; label prints just the file name for each item.
+# register collects the contents in template_content_results.results.
 - name: Fetch template file contents from GitHub
   ansible.builtin.uri:
     url: "https://raw.githubusercontent.com/{{ git_repo_slug }}/{{ git_branch | default('HEAD') }}/{{ item.path | replace(' ', '%20') }}"
@@ -82,6 +96,7 @@
     label: "{{ item.path | basename }}"
   register: template_content_results
 
+# Gets the latest commit of each template file, for the commit summary and the diff.
 - name: Fetch last commit info for each template file
   ansible.builtin.uri:
     url: "{{ git_api_base }}/repos/{{ git_repo_slug }}/commits?path={{ item.path | replace(' ', '%20') }}&per_page=1&sha={{ git_branch | default('HEAD') }}"
@@ -93,6 +108,8 @@
     label: "{{ item.path | basename }}"
   register: template_commit_results
 
+# Only when include_diff_header is true. index_var diff_idx is the loop position,
+# used to pick the matching commit from the previous task.
 - name: Fetch commit diff for each template file
   when: include_diff_header and template_commit_results.results[diff_idx].json | length > 0
   ansible.builtin.uri:
@@ -106,6 +123,8 @@
     label: "{{ item.path | basename }}"
   register: template_diff_results
 
+# One object per template file with its content, commit summary and diff, matched to
+# the earlier results by loop position (tmpl_idx).
 - name: Build enriched template file objects
   ansible.builtin.set_fact:
     enriched_template_files: "{{ enriched_template_files | default([]) + [enriched] }}"
@@ -126,6 +145,7 @@
     index_var: tmpl_idx
     label: "{{ item.path | basename }}"
 
+# Downloads each composite definition (.yml) file.
 - name: Fetch composite definition file contents from GitHub
   when: api_composite_files | length > 0
   ansible.builtin.uri:
@@ -139,6 +159,7 @@
     label: "{{ item.path | basename }}"
   register: composite_content_results
 
+# One object per composite file: name, path and content.
 - name: Build enriched composite file objects
   when: api_composite_files | length > 0
   ansible.builtin.set_fact:
@@ -159,13 +180,15 @@
 # 
 # 1. Find all composite definition YAML files (.yml) in the repository
 # 2. Extract templates referenced in those composites (these are dependencies)
-# 3. Process priority templates first (templates referenced in composites)
-# 4. Process regular templates second (templates not referenced in composites)
+# 3. Process regular templates first (not referenced in composites, for example the
+#    DEFN- and FUNC- templates that the FABRIC- templates include)
+# 4. Process the templates referenced in composites second
 # 5. Process composite templates last (after all dependencies exist in Catalyst Center)
 #
 # This approach ensures templates are created in the correct dependency order without
 # maintaining a hard-coded list, making the playbook more flexible and maintainable.
 
+# Collects the member template names listed in every composite definition.
 - name: Extract templates referenced in composite definitions
   ansible.builtin.set_fact:
     composite_referenced_templates: "{{ composite_referenced_templates | default([]) + (item.content | from_yaml).templates | map(attribute='name') | list }}"
@@ -174,21 +197,27 @@
   loop_control:
     label: "{{ item.name }}"
 
+# Starts both lists empty.
 - name: Separate templates into priority and regular lists
   ansible.builtin.set_fact:
     priority_template_list: []
     regular_template_list: []
 
+# Each template goes to priority_template_list if a composite uses it, otherwise to
+# regular_template_list.
 - name: Build template lists based on composite references
   ansible.builtin.set_fact:
     priority_template_list: "{{ priority_template_list + [item] if (composite_referenced_templates is defined and item.name in composite_referenced_templates) else priority_template_list }}"
     regular_template_list: "{{ regular_template_list + [item] if (composite_referenced_templates is not defined or item.name not in composite_referenced_templates) else regular_template_list }}"
   loop: "{{ enriched_template_files }}"
 
+# The resulting order is: regular templates, then the templates used by composites.
 - name: Set template processing order (regular first for dependencies, then priority)
   ansible.builtin.set_fact:
     sorted_template_files: "{{ regular_template_list + priority_template_list }}"
 
+# include_tasks runs process_template.yml once per template (loop_var template_file).
+# with_items is the older form of loop. Each pass adds to template_workflow_configs.
 - name: Process regular templates in correct order
   ansible.builtin.include_tasks: process_template.yml
   with_items: "{{ sorted_template_files }}"
@@ -196,6 +225,7 @@
     loop_var: template_file
     index_var: template_idx
 
+# Runs process_composite.yml once per composite file (loop_var composite_file).
 - name: Process composite templates
   when: enriched_composite_files is defined and enriched_composite_files | length > 0
   ansible.builtin.include_tasks: process_composite.yml
@@ -203,18 +233,21 @@
   loop_control:
     loop_var: composite_file
 
+# One module call creates or updates all non-composite templates (state: merged).
 - name: Synchronize all templates using template_workflow_manager
   when: template_workflow_configs is defined
   cisco.dnac.template_workflow_manager:
     state: merged
     config: "{{ template_workflow_configs }}"
 
+# Composites go in a second call, after the member templates exist.
 - name: Synchronize composite templates using template_workflow_manager
   when: composite_workflow_configs is defined
   cisco.dnac.template_workflow_manager:
     state: merged
     config: "{{ composite_workflow_configs }}"
 
+# Prints the project, the counts and the start time.
 - name: Display synchronization summary
   ansible.builtin.debug:
     msg:

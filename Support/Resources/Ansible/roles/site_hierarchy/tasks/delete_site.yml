@@ -33,6 +33,8 @@
 
 # ── DELETE area ───────────────────────────────────────────────────────────────
 # DELETE /dna/intent/api/v1/areas/{id}
+# state: absent deletes the object with this id. when: runs the task only if both
+# conditions are true, so sites that do not exist are skipped.
 - name: "Area     | DELETE | {{ _path }}"
   cisco.catalystcenter.areas:
     state: absent

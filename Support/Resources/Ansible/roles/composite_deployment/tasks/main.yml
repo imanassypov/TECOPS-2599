@@ -3,6 +3,8 @@
 # Expects settings_data from the catc_common role (Step 1).
 # The deploy step uses ansible.builtin.uri; see the note in
 # playbooks/09_deploy_composite_template.yml. Tunables are in ../defaults/main.yml.
+# Result: each composite template is pushed to its target devices, with a summary table
+# per entry.
 
 # ── Step 2: Build composite template deploy entries ───────────────────────
 #
@@ -23,6 +25,8 @@
 #     "template_tag":    "DEMO"
 #   }
 #
+# set_fact stores _deploy_entries for later tasks. namespace() lets the Jinja loop keep
+# appending to ns.result across loop passes.
 - name: Build DayN composite template deploy entries
   ansible.builtin.set_fact:
     _deploy_entries: >-
@@ -57,6 +61,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# assert stops the play if no template is marked DeployTemplate=true.
 - name: Validate deploy entries exist
   ansible.builtin.assert:
     that: _deploy_entries | length > 0
@@ -69,6 +74,8 @@
 # included task file (template UUID lookup, device UUID resolution, and
 # task status polling).  The token is stored as _catc_token.
 #
+# register keeps the reply (with the token) in _auth_result. no_log hides the task
+# output, so the password and the token never appear on screen.
 - name: Authenticate to Catalyst Center
   ansible.builtin.uri:
     url: "https://{{ dnac_host }}:{{ dnac_port }}/dna/system/api/v1/auth/token"
@@ -81,6 +88,7 @@
   register: _auth_result
   no_log: true
 
+# Keeps the token; deploy_entry.yml sends it in the X-Auth-Token header.
 - name: Store auth token
   ansible.builtin.set_fact:
     _catc_token: "{{ _auth_result.json.Token }}"
@@ -93,9 +101,11 @@
 #      the Template Programmer REST API.
 #   b. Resolve device UUIDs for every target management IP.
 #   c. Build the memberTemplateDeploymentInfo structure.
-#   d. Deploy via cisco.dnac.configuration_template_deploy_v2.
+#   d. Deploy with a direct REST call (ansible.builtin.uri); Step E in
+#      deploy_entry.yml explains why the cisco.dnac module is not used.
 #   e. Poll the async task until completion and report status.
 #
+# include_tasks runs deploy_entry.yml once per entry (loop_var deploy_entry).
 - name: Process composite template deployment for each entry
   ansible.builtin.include_tasks: deploy_entry.yml
   loop: "{{ _deploy_entries }}"

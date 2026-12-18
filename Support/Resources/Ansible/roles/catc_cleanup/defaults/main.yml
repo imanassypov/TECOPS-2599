@@ -1,4 +1,7 @@
 ---
+# Stage 11 — catc_cleanup role defaults. playbooks/11_reset.yml sets the first four
+# from -e reset_plan_only, reset_skip, reset_keep_sites and reset_device_config.
+
 # Read-only run: query Catalyst Center and print the plan, change nothing.
 catc_cleanup_plan_only: false
 
@@ -22,6 +25,7 @@ catc_cleanup_device_config: true
 catc_cleanup_template_signature: "^(Composite t|T)emplate synced from "
 
 # Catalyst Center async task polling (36 x 5 s = 3 min).
+# Raise the retries if deletions time out.
 catc_cleanup_task_retries: 36
 catc_cleanup_task_delay: 5
 

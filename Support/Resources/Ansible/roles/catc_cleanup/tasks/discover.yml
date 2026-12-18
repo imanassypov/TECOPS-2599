@@ -4,6 +4,7 @@
 # a re-run after a complete cleanup finds nothing to do.
 
 # ── Sites (01) ──────────────────────────────────────────────────────────────
+# GET up to 500 sites; register keeps the reply in _catc_cleanup_sites_read.
 - name: Read the site hierarchy
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/sites?limit=500"
@@ -13,6 +14,8 @@
   register: _catc_cleanup_sites_read
 
 # Pipeline paths are every prefix (below Global) of the site paths, shallow first.
+# set_fact stores the results as facts; namespace() lets the Jinja loops keep adding
+# to ns across loop passes.
 - name: Index the sites and the pipeline's site paths
   ansible.builtin.set_fact:
     _catc_cleanup_site_ids: "{{ _sites | items2dict(key_name='nameHierarchy', value_name='id') }}"
@@ -37,12 +40,14 @@
       {{ _catc_cleanup_sites_read.json.response | default([]) | selectattr('nameHierarchy', 'defined')
          | rejectattr('type', 'equalto', 'global') | list }}
 
+# Keeps the pipeline paths that exist, and maps each site ID back to its path.
 - name: Select the pipeline's sites that exist
   ansible.builtin.set_fact:
     _catc_cleanup_present_paths: "{{ _catc_cleanup_pipeline_paths | select('in', _catc_cleanup_site_ids) | list }}"
     _catc_cleanup_site_paths_by_id: "{{ _catc_cleanup_site_ids | dict2items | items2dict(key_name='value', value_name='key') }}"
 
 # ── Devices (04 / 05) and provisioning (08) ───────────────────────────────
+# One GET for all the device IPs from settings.json (managementIpAddress repeated).
 - name: Read the pipeline's devices from the inventory
   ansible.builtin.uri:
     url: >-
@@ -54,6 +59,7 @@
   register: _catc_cleanup_devices_read
   when: catc_cleanup_device_ips | length > 0
 
+# Keeps devices whose management IP is exactly one from settings.json.
 - name: Keep only exact management IP matches
   ansible.builtin.set_fact:
     _catc_cleanup_devices: >-
@@ -64,6 +70,8 @@
       {%- endfor -%}
       {{ out | sort(attribute='ip') }}
 
+# loop: one GET per device for its SDA provisioning record; label is what Ansible
+# prints for each item.
 - name: Read the provisioning records of the pipeline's devices
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/sda/provisionDevices?networkDeviceId={{ item.id }}"
@@ -75,6 +83,8 @@
     label: "{{ item.ip }}"
   register: _catc_cleanup_prov_read
 
+# One GET per existing pipeline site: every device assigned to it, including devices
+# that are not in settings.json.
 - name: Read the devices assigned to the pipeline's sites
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/networkDevices/assignedToSite?siteId={{ _catc_cleanup_site_ids[item] }}&limit=500"
@@ -85,6 +95,7 @@
   register: _catc_cleanup_members_read
 
 # ── Network profiles (07) ───────────────────────────────────────────────────
+# Skipped when settings.json names no network profile.
 - name: Read the switching network profiles
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/networkProfilesForSites?type=Switching&limit=500"
@@ -94,12 +105,14 @@
   register: _catc_cleanup_profiles_read
   when: catc_cleanup_profiles | length > 0
 
+# Keeps the profiles whose name is in settings.json.
 - name: Select the pipeline's network profiles
   ansible.builtin.set_fact:
     _catc_cleanup_profiles_found: >-
       {{ (_catc_cleanup_profiles_read.json | default({})).response | default([])
          | selectattr('name', 'in', catc_cleanup_profiles) | list }}
 
+# One GET per profile: the sites it is assigned to.
 - name: Read the site assignments of the pipeline's network profiles
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/networkProfilesForSites/{{ item.id }}/siteAssignments?limit=500"
@@ -112,6 +125,7 @@
   register: _catc_cleanup_profile_sites_read
 
 # ── Templates (06) ──────────────────────────────────────────────────────────
+# One GET per template project: its templates, with their versions.
 - name: Read the templates of the pipeline's template projects
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/template-programmer/template?projectNames={{ item.project | urlencode }}"
@@ -123,6 +137,7 @@
     label: "{{ item.project }}"
   register: _catc_cleanup_templates_read
 
+# One GET per project name: the project ID and whether it can be deleted.
 - name: Read the pipeline's template projects
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/template-programmer/project?name={{ item.project | urlencode }}"
@@ -135,6 +150,7 @@
   register: _catc_cleanup_projects_read
 
 # ── Discovery jobs (04) ─────────────────────────────────────────────────────
+# Lists the first 500 discovery jobs; skipped when settings.json names none.
 - name: Read the discovery jobs
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/discovery/1/500"
@@ -156,6 +172,7 @@
   when: catc_cleanup_credentials | length > 0
   no_log: true
 
+# Reads which credentials are assigned at Global; the plan keeps those (credentials_kept).
 - name: Read the credentials assigned at Global
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/sites/{{ _catc_cleanup_global_id }}/deviceCredentials"
@@ -197,6 +214,8 @@
       network_aaa: [aaaSettings, aaaNetwork]
       client_and_endpoint_aaa: [aaaSettings, aaaClient]
 
+# One GET per site and settings endpoint; _inherited=false returns only the values
+# set on the site itself.
 - name: Read the site-level setting overrides
   ansible.builtin.uri:
     url: "{{ catc_cleanup_base_url }}/dna/intent/api/v1/sites/{{ item.site_id }}/{{ item.endpoint }}?_inherited=false"
@@ -209,6 +228,8 @@
   register: _catc_cleanup_settings_read
 
 # ── Build the plan ───────────────────────────────────────────────────────────
+# A site is kept if it has other child sites or remaining devices, is listed in
+# catc_cleanup_keep_sites, or 'sites' is skipped. Its parent sites are kept too.
 - name: Decide which of the pipeline's sites can be deleted
   ansible.builtin.set_fact:
     _catc_cleanup_foreign_members: "{{ _foreign_members }}"
@@ -252,6 +273,8 @@
       {%- endfor -%}
       {{ out }}
 
+# Each list is what apply.yml acts on; a step in catc_cleanup_skip gets an empty list.
+# The *_kept entries are only reported.
 - name: Build the cleanup plan
   ansible.builtin.set_fact:
     catc_cleanup_plan:

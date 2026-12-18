@@ -4,12 +4,16 @@
 # Override in inventory.yml or with -e.
 
 # ── Building defaults (used when address/lat/lon not in JSON) ─────────────
+# Stage 01 reads only the building address from settings.json, so country, latitude and
+# longitude always come from here. Change them to place the building on the map.
 default_building_address: "1 Cisco Way, San Jose, CA 95134"
 default_building_country: "United States"
 default_building_latitude: 37.3382
 default_building_longitude: -121.8863
 
 # ── Floor defaults (used when rf_model/dimensions not in JSON) ────────────
+# Stage 01 reads only the floor name from settings.json, so every floor gets these
+# values. Change them to match your floor plan.
 default_floor_rf_model: "Cubes And Walled Offices"
 default_floor_units_of_measure: "feet"
 default_floor_width: 100

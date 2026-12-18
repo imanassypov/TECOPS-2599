@@ -14,6 +14,8 @@
 # the WFM module still expects plain string lists for day_n_templates /
 # onboarding_templates, so TemplateName values are extracted (nulls dropped).
 #
+# set_fact stores profile_list for later tasks. namespace() lets the Jinja loop keep
+# appending to ns.result across loop passes.
 - name: Build network profile config list
   ansible.builtin.set_fact:
     profile_list: >-
@@ -58,6 +60,7 @@
       {%- endfor -%}
       {{ ns.result }}
 
+# assert stops the play if no settings.json entry has a network_profile block.
 - name: Validate profile list is non-empty
   ansible.builtin.assert:
     that: profile_list | length > 0
@@ -65,6 +68,7 @@
     success_msg: "{{ profile_list | length }} network profile(s) to create/update."
 
 # ── Step 3: Create/update and assign switching network profiles ────────────
+# state: merged means create or update. All profiles go to the module in one call.
 - name: Create/update switching network profile
   cisco.dnac.network_profile_switching_workflow_manager:
     state: merged

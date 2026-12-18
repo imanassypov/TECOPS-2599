@@ -4,7 +4,7 @@
 #
 # Applies v1 network settings for ONE site to Catalyst Center.
 # Loop variable: site_config  (set by the include_tasks loop in
-#                              tasks/main.yml Step 7)
+#                              tasks/main.yml Step 5)
 #
 # Why raw URI instead of a cisco.catalystcenter module?
 # -------------------------------------------------------
@@ -21,14 +21,14 @@
 #
 # Credentials are NOT declared here — they are inherited from the play-level
 # module_defaults block in playbooks/02_network_settings.yml.  site_config is the loop
-# variable supplied by the include_tasks loop in Step 7.
+# variable supplied by the include_tasks loop in Step 5.
 #
 # Variables read from parent scope:
 #   site_config.site_name — full CatC site path (for labelling)
 #   site_config.site_id   — site UUID resolved from _site_id_map (Step 3b)
 #   site_config.settings  — camelCase settings payload (built in Step 4)
 #   _catc_token           — short-lived JWT obtained in Step 3
-#   catc_host / catc_port / catc_verify / catc_debug
+#   catc_host / catc_port / catc_verify
 # =============================================================================
 
 # ── Step 1: Validate site ID is resolved ──────────────────────────────────────
@@ -83,10 +83,13 @@
 # then assert SUCCESS so the play fails fast with a useful error instead of
 # silently reporting success while leaving settings unchanged.
 #
+# Reads executionStatusUrl from the PUT reply; empty if the reply has none.
 - name: "Extract execution status URL  | {{ site_config.site_name }}"
   ansible.builtin.set_fact:
     _exec_status_url: "{{ _settings_result.json.executionStatusUrl | default('') }}"
 
+# until/retries/delay: repeat the GET every 5 s, up to 12 times, until the status is
+# SUCCESS or FAILURE.
 - name: "Poll execution status  | {{ site_config.site_name }}"
   ansible.builtin.uri:
     url: "https://{{ catc_host }}:{{ catc_port }}{{ _exec_status_url }}"
@@ -101,6 +104,7 @@
   delay: 5
   when: _exec_status_url | length > 0
 
+# Fails the play with the Catalyst Center status details if the status is not SUCCESS.
 - name: "Assert execution succeeded  | {{ site_config.site_name }}"
   ansible.builtin.assert:
     that: _exec_poll.json.status == 'SUCCESS'

@@ -9,6 +9,7 @@
 # https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN.git with
 # git_repo_subfolder "BGP EVPN".
 git_repo: "https://github.com/imanassypov/TECOPS-2599.git"
+# Branch to read the templates from.
 git_branch: "main"
 #git_branch: "fix/dict-of-dict-refactor"  # optional, defaults to main
 
@@ -26,10 +27,14 @@ git_repo_subfolder: "Projects/BGP_EVPN/DayNTemplates"
 # If specified here, it will override the default project name derived from the template file path
 #projectName: "BGP EVPN Site1"
 projectName: "Building P0"
+# Files ending in .<template_extension> are templates; .yml files are composite
+# definitions. Both are read from git_repo_subfolder.
 template_extension: "j2"
 
 # ── Template Configuration ────────────────────────────────────────────────
+# true adds the diff of each template's last commit as Jinja comments at its top.
 include_diff_header: false
+# Software type, variant and version label set on every template stage 06 syncs.
 default_software_type: "IOS"
 default_software_variant: "XE"
 default_template_version: "1.0"
@@ -48,4 +53,5 @@ default_device_types:
   - product_family: "Switches and Hubs"
     product_series: "Cisco Catalyst 9400 Series Switches"
 
+# Maximum length of the per-template commit summary (date | message [author]).
 catc_template_summary_maxchar: 1024

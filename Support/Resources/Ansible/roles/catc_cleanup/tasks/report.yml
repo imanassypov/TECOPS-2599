@@ -1,4 +1,7 @@
 ---
+# Prints the cleanup plan from discover.yml (catc_cleanup_plan), one line per stage
+# from 09 down to 01. Changes nothing.
+
 - name: Cleanup plan (reverse of stages 09 -> 01)
   ansible.builtin.debug:
     msg:
@@ -27,6 +30,7 @@
   vars:
     _p: "{{ catc_cleanup_plan }}"
 
+# Shown only when something is kept, so you can see why it stays.
 - name: Objects settings.json names but this run keeps
   ansible.builtin.debug:
     msg:
