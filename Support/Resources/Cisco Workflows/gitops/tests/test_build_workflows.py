@@ -210,7 +210,8 @@ class PrepareImportTests(unittest.TestCase):
             "targets": [{"unique_name": self.GH_TARGET, "name": "GitHub TECOPS-2599", "type": "web-service.endpoint"},
                         {"unique_name": self.SRV_TARGET, "name": "TECOPS Script Server",
                          "type": "terminal.unix_linux_endpoint"}],
-            f"targets/{self.GH_TARGET}": {"properties": {"default_runtime_user_id": self.GH_KEY, "host": host,
+            # This API returns a target's default account key without its prefix.
+            f"targets/{self.GH_TARGET}": {"properties": {"default_runtime_user_id": self.GH_KEY[24:], "host": host,
                                                           "protocol": "https"}},
             f"targets/{self.SRV_TARGET}": {"properties": {"default_runtime_user_id": self.SRV_KEY,
                                                            "ao_remote_id": self.REMOTE}},
@@ -235,6 +236,8 @@ class PrepareImportTests(unittest.TestCase):
             self.assertEqual(editor["runtime_users"][self.GH_KEY]["properties"]["bearer_token"], "*****")
             self.assertNotIn(self.SRV_TARGET, (out / bw.EDITOR_FILE).read_text())
             self.assertIn(self.REMOTE, (out / bw.DISPATCHER_FILE).read_text())
+            runtime = editor["targets"][self.GH_TARGET]["properties"]["default_runtime_user_id"]
+            self.assertEqual(runtime, self.GH_KEY)  # written with its prefix, as in every export
 
     def test_editor_only_needs_no_script_server(self):
         import prepare_import as pi

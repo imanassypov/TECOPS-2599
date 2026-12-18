@@ -83,12 +83,22 @@ class Client:
             raise SetupError(f"GET {resource}: the reply is not JSON") from None
 
 
+def _norm(value, prefix):
+    """The ID with its prefix, or None. The API returns some IDs without the prefix
+    (a target's default_runtime_user_id, for example); workflow files always use it."""
+    if not isinstance(value, str):
+        return None
+    bare = value[len(prefix):] if prefix and value.startswith(prefix) else value
+    return prefix + bare if re.fullmatch(r"[0-9A-Za-z]{20,64}", bare) else None
+
+
 def _id(value, prefix, what):
-    """value if it is an ID with this prefix; IDs are not secret, so a bad one is shown."""
-    if isinstance(value, str) and re.fullmatch(re.escape(prefix) + r"[0-9A-Za-z]{20,64}", value):
-        return value
+    """_norm(value, prefix); IDs are not secret, so a bad one is shown."""
+    found = _norm(value, prefix)
+    if found:
+        return found
     shown = repr(value)[:100] if isinstance(value, (str, int)) else f"a {type(value).__name__}"
-    raise SetupError(f"{what}: expected an ID starting with {prefix!r}, got {shown}")
+    raise SetupError(f"{what}: expected an ID such as {prefix}<letters and digits>, got {shown}")
 
 
 def _list(value, what):
@@ -117,7 +127,7 @@ def _target(client, targets, keys, name, target_type, key_type):
         raise SetupError(f"target {name!r} has no default account key; choose one in the target's settings")
     key_id = _id(properties.get("default_runtime_user_id"), "definition_runtime_user_",
                  f"default account key of target {name!r}")
-    key = [k for k in keys if k.get("unique_name") == key_id]
+    key = [k for k in keys if _norm(k.get("unique_name"), "definition_runtime_user_") == key_id]
     if len(key) != 1 or key[0].get("type") != key_type:
         raise SetupError(f"the default account key of target {name!r} must be a {TYPES[key_type]} account key")
     return target_id, key_id, properties, _name(key[0])
