@@ -127,7 +127,7 @@ The diagram below shows every decision point and state transition from startup t
 
 ![Logical Flow](diagrams/08-provision-devices-logical-flow.png)
 
-> Source: [`diagrams/08-provision-devices-logical-flow.mmd`](diagrams/08-provision-devices-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/08-provision-devices-logical-flow.mmd -o diagrams/08-provision-devices-logical-flow.png --scale 3`
+> Source: [`diagrams/08-provision-devices-logical-flow.drawio`](diagrams/08-provision-devices-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/08-provision-devices-logical-flow.png diagrams/08-provision-devices-logical-flow.drawio`
 
 ---
 
@@ -179,7 +179,7 @@ Support/Resources/Ansible/
 └── docs/
     ├── 08-provision-devices.md # This document
     └── diagrams/
-        ├── 08-provision-devices-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        ├── 08-provision-devices-logical-flow.drawio  # draw.io source — edit in draw.io, then re-export the PNG
         └── 08-provision-devices-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
 
@@ -613,16 +613,16 @@ ok: [catalyst_center] => Settings data loaded — 1 entries found.
 TASK [device_provisioning : Validate site device map is non-empty] *************
 ok: [catalyst_center] => 1 site(s) / 6 device(s) to provision.
 
-TASK [device_provisioning : [Global/PODS/POD 0/Building P0/Floor 1] Report skipped (already provisioned) devices]
+TASK [device_provisioning : Report skipped (already provisioned) devices | Global/PODS/POD 0/Building P0/Floor 1]
 ok: [catalyst_center] =>
   msg: Skipping 2 already-provisioned device(s) (set force_reprovision=true to override): 198.19.1.5, 198.19.1.6
 
-TASK [device_provisioning : [Global/PODS/POD 0/Building P0/Floor 1] Poll async provision task]
+TASK [device_provisioning : Poll async provision task | Global/PODS/POD 0/Building P0/Floor 1]
 FAILED - RETRYING: ... (34 retries left)
 FAILED - RETRYING: ... (33 retries left)
 ok: [catalyst_center]
 
-TASK [device_provisioning : [Global/PODS/POD 0/Building P0/Floor 1] Provisioning result summary]
+TASK [device_provisioning : Provisioning result summary | Global/PODS/POD 0/Building P0/Floor 1]
 ok: [catalyst_center] =>
   msg:
     - ┌─────────────────────────────────────────────────────────────────┐

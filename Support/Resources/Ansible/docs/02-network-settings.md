@@ -90,7 +90,7 @@ The diagram below shows every decision point and state transition from startup t
 
 ![Logical Flow](diagrams/02-network-settings-logical-flow.png)
 
-> Source: [`diagrams/02-network-settings-logical-flow.mmd`](diagrams/02-network-settings-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/02-network-settings-logical-flow.mmd -o diagrams/02-network-settings-logical-flow.png --scale 3`
+> Source: [`diagrams/02-network-settings-logical-flow.drawio`](diagrams/02-network-settings-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/02-network-settings-logical-flow.png diagrams/02-network-settings-logical-flow.drawio`
 
 ### Playbook ordering dependency
 
@@ -182,7 +182,7 @@ Support/Resources/Ansible/
 └── docs/
     ├── 02-network-settings.md  # This file
     └── diagrams/
-        ├── 02-network-settings-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        ├── 02-network-settings-logical-flow.drawio  # draw.io source — edit in draw.io, then re-export the PNG
         └── 02-network-settings-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
 

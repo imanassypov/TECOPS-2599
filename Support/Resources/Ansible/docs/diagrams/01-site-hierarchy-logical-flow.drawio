@@ -1,0 +1,295 @@
+<mxfile host="drawio" agent="tecops_drawio.py" version="24.0.0">
+  <diagram id="stage-01" name="Stage 01">
+    <mxGraphModel dx="0" dy="0" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="page-bg" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=none;movable=0;resizable=0;rotatable=0;deletable=0;editable=0;connectable=0;" parent="1" vertex="1">
+          <mxGeometry x="0" y="0" width="827" height="1169" as="geometry" />
+        </mxCell>
+        <mxCell id="title" value="Stage 01 · Site hierarchy" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=18;fontStyle=1;fontColor=#111827;" parent="1" vertex="1">
+          <mxGeometry x="24" y="24" width="560" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="playbooks/01_site_hierarchy.yml  →  roles: catc_common, site_hierarchy" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=10;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="24" y="52" width="620" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="brand" value="TECOPS-2599 · Ansible" style="text;html=1;align=right;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#6B7280;" parent="1" vertex="1">
+          <mxGeometry x="613" y="24" width="190" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="title-rule" value="" style="rounded=0;html=1;fillColor=#049FD9;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="24" y="76" width="779" height="2" as="geometry" />
+        </mxCell>
+        <mxCell id="start" value="Start" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E5E7EB;strokeColor=#374151;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="340" y="96" width="160" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="role-common" value="Role: catc_common" style="swimlane;startSize=20;rounded=1;arcSize=3;collapsible=0;container=1;align=left;spacingLeft=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fontStyle=1;fillColor=#F3F4F6;swimlaneFillColor=#FFFFFF;strokeColor=#9CA3AF;" parent="1" vertex="1">
+          <mxGeometry x="200" y="144" width="440" height="144" as="geometry" />
+        </mxCell>
+        <mxCell id="find" value="&lt;b&gt;1 · Find settings.json&lt;/b&gt;&lt;br&gt;settings_json_path must be set;&lt;br&gt;relative paths start at the inventory folder" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-common" vertex="1">
+          <mxGeometry x="60" y="30" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="load" value="&lt;b&gt;1 · Load settings.json&lt;/b&gt;&lt;br&gt;parse the file into settings_data;&lt;br&gt;stop if the project list is empty" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-common" vertex="1">
+          <mxGeometry x="60" y="92" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="role-site" value="Role: site_hierarchy" style="swimlane;startSize=20;rounded=1;arcSize=3;collapsible=0;container=1;align=left;spacingLeft=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fontStyle=1;fillColor=#F3F4F6;swimlaneFillColor=#FFFFFF;strokeColor=#9CA3AF;" parent="1" vertex="1">
+          <mxGeometry x="200" y="302" width="440" height="656" as="geometry" />
+        </mxCell>
+        <mxCell id="paths" value="&lt;b&gt;3 · Build paths from hierarchy fields&lt;/b&gt;&lt;br&gt;Parent/Area → area · + /Bldg → building · + /Floor → floor;&lt;br&gt;address from HierarchyBldgAddress; repeats dropped → site_data" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-site" vertex="1">
+          <mxGeometry x="60" y="30" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="maps" value="&lt;b&gt;4 · Build typed lookup maps&lt;/b&gt;&lt;br&gt;site_type_map, building_info_map, floor_info_map per path;&lt;br&gt;fields missing from settings.json come from role defaults" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-site" vertex="1">
+          <mxGeometry x="60" y="86" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="expand" value="&lt;b&gt;5 · Add intermediate parent paths&lt;/b&gt;&lt;br&gt;every prefix at depth 2+, e.g. Global/PODS; Global is skipped;&lt;br&gt;sorted shallow-first → all_site_paths (parents first)" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-site" vertex="1">
+          <mxGeometry x="60" y="142" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="payloads" value="&lt;b&gt;6 · Build one payload per path&lt;/b&gt;&lt;br&gt;type from site_type_map, else by name: FLOOR, FL1, F1 → floor,&lt;br&gt;BUILDING, BLDG → building, else area → site_configs_list" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-site" vertex="1">
+          <mxGeometry x="60" y="198" width="320" height="42" as="geometry" />
+        </mxCell>
+        <mxCell id="fetch" value="&lt;b&gt;7 · Fetch all existing sites&lt;/b&gt;&lt;br&gt;Phase A · sites_info: nameHierarchy → UUID, plus Global&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:8px&quot;&gt;GET /dna/intent/api/v1/sites → site_id_map&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="role-site" vertex="1">
+          <mxGeometry x="60" y="254" width="320" height="46" as="geometry" />
+        </mxCell>
+        <mxCell id="state" value="state?" style="rhombus;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEF9C3;strokeColor=#A16207;" parent="role-site" vertex="1">
+          <mxGeometry x="184.0" y="350.0" width="72" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="loop-del" value="9 · Loop · deepest first&#10;delete_site.yml" style="rounded=1;arcSize=4;dashed=1;dashPattern=6 3;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=6;spacingTop=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F9FAFB;strokeColor=#6B7280;fontColor=#374151;fontStyle=1;" parent="role-site" vertex="1">
+          <mxGeometry x="316" y="314" width="116" height="94" as="geometry" />
+        </mxCell>
+        <mxCell id="delete" value="&lt;b&gt;Delete the site&lt;/b&gt;&lt;br&gt;only if it is in&lt;br&gt;site_id_map&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:8px&quot;&gt;state: absent&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="loop-del" vertex="1">
+          <mxGeometry x="8" y="32" width="84" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="loop-merge" value="8 · Loop · each path, parents first&#10;create_or_update_site.yml (Phase B)" style="rounded=1;arcSize=4;dashed=1;dashPattern=6 3;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=6;spacingTop=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F9FAFB;strokeColor=#6B7280;fontColor=#374151;fontStyle=1;" parent="role-site" vertex="1">
+          <mxGeometry x="8" y="418" width="424" height="226" as="geometry" />
+        </mxCell>
+        <mxCell id="exists" value="Path in site_id_map?" style="rhombus;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEF9C3;strokeColor=#A16207;" parent="loop-merge" vertex="1">
+          <mxGeometry x="147.0" y="48" width="130" height="46" as="geometry" />
+        </mxCell>
+        <mxCell id="create" value="&lt;b&gt;Create the site&lt;/b&gt;&lt;br&gt;POST, parentId taken&lt;br&gt;from site_id_map&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:8px&quot;&gt;areas | buildings | floors&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-merge" vertex="1">
+          <mxGeometry x="14" y="96" width="156" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="update" value="&lt;b&gt;Update the site&lt;/b&gt;&lt;br&gt;PUT with the site&amp;#x27;s UUID;&lt;br&gt;no change if it matches&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:8px&quot;&gt;state: present + id&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-merge" vertex="1">
+          <mxGeometry x="266" y="96" width="128" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="readid" value="&lt;b&gt;Read the new site&amp;#x27;s UUID&lt;/b&gt;&lt;br&gt;retry up to 10 × 3 s, then add&lt;br&gt;it to site_id_map&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:8px&quot;&gt;GET /v1/sites?nameHierarchy=&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-merge" vertex="1">
+          <mxGeometry x="14" y="162" width="156" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="done" value="&lt;b&gt;Site hierarchy in Catalyst Center&lt;/b&gt;&lt;br&gt;every area, building and floor from settings.json&lt;br&gt;exists, created or updated" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#DCFCE7;strokeColor=#15803D;" parent="1" vertex="1">
+          <mxGeometry x="260" y="972" width="320" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="in-inventory" value="&lt;b&gt;inventory.yml&lt;/b&gt;&lt;br&gt;settings_json_path" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="167.0" width="160" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="in-settings" value="&lt;b&gt;settings.json&lt;/b&gt;&lt;br&gt;project entries:&lt;br&gt;HierarchyParent, HierarchyArea,&lt;br&gt;HierarchyBldg, HierarchyFloor,&lt;br&gt;HierarchyBldgAddress" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="231.0" width="160" height="84" as="geometry" />
+        </mxCell>
+        <mxCell id="in-defaults" value="&lt;b&gt;site_hierarchy defaults&lt;/b&gt;&lt;br&gt;default_building_*: address,&lt;br&gt;country, latitude, longitude&lt;br&gt;default_floor_*: rf_model, size" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="380.0" width="160" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="in-vault" value="&lt;b&gt;inventory.yml + vault&lt;/b&gt;&lt;br&gt;Catalyst Center login&lt;br&gt;(catc_* variables)" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="554.0" width="160" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="in-state" value="&lt;b&gt;-e state=…&lt;/b&gt;&lt;br&gt;merged (default)&lt;br&gt;or deleted" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="649.0" width="160" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="fail-settings" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;no settings.json or&lt;br&gt;empty project list" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="660" y="227.0" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="note-example" value="&lt;b&gt;Example&lt;/b&gt;&lt;br&gt;Parent Global/PODS,&lt;br&gt;Area POD 0, Bldg Building P0&lt;br&gt;Floor Floor 1 gives:&lt;br&gt;Global/PODS (area, step 5)&lt;br&gt;…/POD 0 (area)&lt;br&gt;…/Building P0 (building)&lt;br&gt;…/Floor 1 (floor)" style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+          <mxGeometry x="660" y="338" width="140" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="done-del" value="&lt;b&gt;Sites deleted&lt;/b&gt;&lt;br&gt;children before parents" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#DCFCE7;strokeColor=#15803D;" parent="1" vertex="1">
+          <mxGeometry x="660" y="672.0" width="140" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="note-include" value="include_tasks, not loop: each pass updates site_id_map, so a child gets the UUID of the parent created just before it." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+          <mxGeometry x="660" y="790" width="140" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="e-start" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="start" target="find">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-find" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="find" target="load">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-load" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="load" target="paths">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-paths" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="paths" target="maps">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-maps" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="maps" target="expand">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-expand" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="expand" target="payloads">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-payloads" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="payloads" target="fetch">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-fetch" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="fetch" target="state">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-merged" value="merged" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="state" target="exists">
+          <mxGeometry relative="1" as="geometry" x="-0.67" />
+        </mxCell>
+        <mxCell id="e-deleted" value="deleted" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="state" target="delete">
+          <mxGeometry relative="1" as="geometry" x="-0.12" />
+        </mxCell>
+        <mxCell id="e-no" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="exists" target="create">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-yes" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="exists" target="update">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-create" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="create" target="readid">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-merge-done" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="loop-merge" target="done">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-del-done" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=1;exitY=0.851063829787234;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="loop-del" target="done-del">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="l-update" value="next path" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#6B7280;fontColor=#374151;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="update" target="exists">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="617" y="842.0" />
+              <mxPoint x="617" y="758" />
+              <mxPoint x="420" y="758" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="l-read" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#6B7280;fontColor=#374151;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="readid" target="exists">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="617" y="908.0" />
+              <mxPoint x="617" y="758" />
+              <mxPoint x="420" y="758" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="l-delete" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#6B7280;fontColor=#374151;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;" parent="1" edge="1" source="delete" target="delete">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="620" y="687.0" />
+              <mxPoint x="620" y="661.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f-find" value="not set" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="find" target="fail-settings">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="730.0" y="195.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f-load" value="empty" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="load" target="fail-settings">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-inventory" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.6363636363636364;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-inventory" target="find">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-settings" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.30952380952380953;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-settings" target="load">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-defaults" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.4142857142857143;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-defaults" target="maps">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-vault" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.43103448275862066;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-vault" target="fetch">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-state" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.43103448275862066;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-state" target="state">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="legend" value="" style="rounded=1;arcSize=6;html=1;fillColor=#F9FAFB;strokeColor=#E5E7EB;" parent="1" vertex="1">
+          <mxGeometry x="24" y="1041" width="779" height="104" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-title" value="Legend" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontStyle=1;fontColor=#111827;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1043" width="60" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-start" value="" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E5E7EB;strokeColor=#374151;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1064" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-start-text" value="Start" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="66" y="1063" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-input" value="" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="218" y="1064" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-input-text" value="Input data" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="252" y="1063" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-step" value="" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="1" vertex="1">
+          <mxGeometry x="404" y="1064" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-step-text" value="Ansible logic (build, check)" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="438" y="1063" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-api" value="" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="1" vertex="1">
+          <mxGeometry x="590" y="1064" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-api-text" value="Catalyst Center API call" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="624" y="1063" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-decision" value="" style="rhombus;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEF9C3;strokeColor=#A16207;" parent="1" vertex="1">
+          <mxGeometry x="36" y="1083" width="20" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-decision-text" value="Decision" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="66" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-loop" value="" style="rounded=1;arcSize=4;dashed=1;dashPattern=6 3;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=6;spacingTop=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F9FAFB;strokeColor=#6B7280;fontColor=#374151;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="218" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-loop-text" value="Loop (repeats per item)" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="252" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-delete" value="" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="404" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-delete-text" value="Delete / destructive" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="438" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_ok" value="" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#DCFCE7;strokeColor=#15803D;" parent="1" vertex="1">
+          <mxGeometry x="590" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_ok-text" value="Finished / result" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="624" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_fail" value="" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_fail-text" value="Stops with an error" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="66" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-note" value="" style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+          <mxGeometry x="218" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-note-text" value="Note" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="252" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-role" value="" style="swimlane;startSize=5;rounded=1;arcSize=3;collapsible=0;container=1;align=left;spacingLeft=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fontStyle=1;fillColor=#F3F4F6;swimlaneFillColor=#FFFFFF;strokeColor=#9CA3AF;" parent="1" vertex="1">
+          <mxGeometry x="404" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-role-text" value="Role" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="438" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_fail" value="" style="line;html=1;strokeWidth=1.5;dashed=1;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="590" y="1107" width="28" height="8" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_fail-text" value="Error path" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="624" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_loop" value="" style="line;html=1;strokeWidth=1.5;dashed=1;strokeColor=#6B7280;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1127" width="28" height="8" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_loop-text" value="Next item / repeat" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="66" y="1123" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_data" value="" style="line;html=1;strokeWidth=1.5;dashed=1;dashPattern=2 2;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="218" y="1127" width="28" height="8" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_data-text" value="Data read" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="252" y="1123" width="148" height="16" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

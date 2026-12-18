@@ -1,0 +1,253 @@
+<mxfile host="drawio" agent="tecops_drawio.py" version="24.0.0">
+  <diagram id="stage-06-template-gitops" name="Stage 06">
+    <mxGraphModel dx="0" dy="0" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="page-bg" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=none;movable=0;resizable=0;rotatable=0;deletable=0;editable=0;connectable=0;" parent="1" vertex="1">
+          <mxGeometry x="0" y="0" width="827" height="1169" as="geometry" />
+        </mxCell>
+        <mxCell id="title" value="Stage 06 · Template sync from GitHub" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=18;fontStyle=1;fontColor=#111827;" parent="1" vertex="1">
+          <mxGeometry x="24" y="24" width="560" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="playbooks/06_sync_templates.yml  →  role: template_gitops" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=10;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="24" y="52" width="620" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="brand" value="TECOPS-2599 · Ansible" style="text;html=1;align=right;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#6B7280;" parent="1" vertex="1">
+          <mxGeometry x="613" y="24" width="190" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="title-rule" value="" style="rounded=0;html=1;fillColor=#049FD9;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="24" y="76" width="779" height="2" as="geometry" />
+        </mxCell>
+        <mxCell id="start" value="Start" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E5E7EB;strokeColor=#374151;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="340" y="94" width="160" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="role" value="Role: template_gitops" style="swimlane;startSize=20;rounded=1;arcSize=3;collapsible=0;container=1;align=left;spacingLeft=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fontStyle=1;fillColor=#F3F4F6;swimlaneFillColor=#FFFFFF;strokeColor=#9CA3AF;" parent="1" vertex="1">
+          <mxGeometry x="200" y="146" width="440" height="824" as="geometry" />
+        </mxCell>
+        <mxCell id="verify" value="&lt;b&gt;1 · Verify repo and branch&lt;/b&gt;&lt;br&gt;repo slug from git_repo; token header only if git_token is set&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;GET api.github.com/repos/{slug} + /branches/{branch}&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role" vertex="1">
+          <mxGeometry x="60" y="34" width="320" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="tree" value="&lt;b&gt;1 · Fetch the file tree&lt;/b&gt;&lt;br&gt;list the .j2 templates and .yml composites in git_repo_subfolder&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;GET api.github.com/repos/{slug}/git/trees/{branch}&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role" vertex="1">
+          <mxGeometry x="60" y="106" width="320" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="loop-files" value="Loop · once per .j2 and .yml file" style="rounded=1;arcSize=4;dashed=1;dashPattern=6 3;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=6;spacingTop=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F9FAFB;strokeColor=#6B7280;fontColor=#374151;fontStyle=1;" parent="role" vertex="1">
+          <mxGeometry x="20" y="174" width="400" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="fetch" value="&lt;b&gt;2 · Fetch contents and last commit&lt;/b&gt;&lt;br&gt;raw text of each file; last commit per template (+ diff if enabled)&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;GET raw.githubusercontent.com/… + /repos/{slug}/commits&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="loop-files" vertex="1">
+          <mxGeometry x="40" y="28" width="320" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="enrich" value="&lt;b&gt;2 · Enrich the templates&lt;/b&gt;&lt;br&gt;content, commit summary (date, message, author) and diff&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;enriched_template_files, enriched_composite_files&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="loop-files" vertex="1">
+          <mxGeometry x="40" y="94" width="320" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="order" value="&lt;b&gt;3 · Order the templates&lt;/b&gt;&lt;br&gt;regular templates first (DEFN-, FUNC-), then the ones&lt;br&gt;the composite .yml files list (FABRIC-)&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;sorted_template_files&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role" vertex="1">
+          <mxGeometry x="60" y="348" width="320" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="loop-tmpl" value="Loop · once per template&#10;process_template.yml" style="rounded=1;arcSize=4;dashed=1;dashPattern=6 3;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=6;spacingTop=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F9FAFB;strokeColor=#6B7280;fontColor=#374151;fontStyle=1;" parent="role" vertex="1">
+          <mxGeometry x="20" y="428" width="400" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="build-tmpl" value="&lt;b&gt;4 · Build the template config&lt;/b&gt;&lt;br&gt;TEMPLATE_PROJECT_NAME → projectName; diff header if set;&lt;br&gt;JINJA, device types, IOS-XE, version (defaults)&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;→ template_workflow_configs&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="loop-tmpl" vertex="1">
+          <mxGeometry x="40" y="42" width="320" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="loop-comp" value="Loop · once per composite&#10;process_composite.yml" style="rounded=1;arcSize=4;dashed=1;dashPattern=6 3;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=6;spacingTop=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F9FAFB;strokeColor=#6B7280;fontColor=#374151;fontStyle=1;" parent="role" vertex="1">
+          <mxGeometry x="20" y="560" width="400" height="116" as="geometry" />
+        </mxCell>
+        <mxCell id="build-comp" value="&lt;b&gt;4 · Build the composite config&lt;/b&gt;&lt;br&gt;name from the .yml file (.yml → .j2), composite: true;&lt;br&gt;member templates in the order the file lists them&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;→ composite_workflow_configs&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="loop-comp" vertex="1">
+          <mxGeometry x="40" y="42" width="320" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="sync-tmpl" value="&lt;b&gt;5 · Sync the templates&lt;/b&gt;&lt;br&gt;state: merged creates new templates, updates changed ones&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;cisco.dnac.template_workflow_manager&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="role" vertex="1">
+          <mxGeometry x="60" y="692" width="320" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="sync-comp" value="&lt;b&gt;5 · Sync the composites&lt;/b&gt;&lt;br&gt;second call, once every member template exists&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;cisco.dnac.template_workflow_manager&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="role" vertex="1">
+          <mxGeometry x="60" y="760" width="320" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="done" value="&lt;b&gt;Templates and composites in Catalyst Center&lt;/b&gt;&lt;br&gt;in project projectName; summary: counts and start time" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#DCFCE7;strokeColor=#15803D;" parent="1" vertex="1">
+          <mxGeometry x="260" y="988" width="320" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="in-github" value="&lt;b&gt;GitHub repository&lt;/b&gt;&lt;br&gt;git_repo at git_branch&lt;br&gt;.j2 templates, .yml composites&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;ansible.builtin.uri&lt;/font&gt;" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="230.0" width="160" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="in-defaults" value="&lt;b&gt;Role defaults&lt;/b&gt;&lt;br&gt;defaults/main.yml&lt;br&gt;git_repo, git_branch&lt;br&gt;git_repo_subfolder&lt;br&gt;projectName&lt;br&gt;template_extension&lt;br&gt;include_diff_header&lt;br&gt;device and software defaults" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="566.0" width="160" height="132" as="geometry" />
+        </mxCell>
+        <mxCell id="in-inventory" value="&lt;b&gt;inventory.yml + vault&lt;/b&gt;&lt;br&gt;Catalyst Center login&lt;br&gt;dnac_* via module_defaults" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="824.0" width="160" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="fail" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;repo or branch not found" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="664" y="180.0" width="136" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="note-comp" value="Composite steps run only when the folder has .yml files." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+          <mxGeometry x="664" y="734.0" width="136" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="e-start" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="start" target="verify">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-verify" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="verify" target="tree">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-tree" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="tree" target="fetch">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-fetch" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="fetch" target="enrich">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-next-file" value="next" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#6B7280;fontColor=#374151;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="enrich" target="fetch">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="600" y="440.0" />
+              <mxPoint x="600" y="374.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-files" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="loop-files" target="order">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-order" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="order" target="build-tmpl">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-next-build-tmpl" value="next" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#6B7280;fontColor=#374151;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;" parent="1" edge="1" source="build-tmpl" target="build-tmpl">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="600" y="662.5" />
+              <mxPoint x="600" y="631.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-next-build-comp" value="next" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#6B7280;fontColor=#374151;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;" parent="1" edge="1" source="build-comp" target="build-comp">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="600" y="794.5" />
+              <mxPoint x="600" y="763.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-tmpl" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="loop-tmpl" target="build-comp">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-comp" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="loop-comp" target="sync-tmpl">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-sync" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="sync-tmpl" target="sync-comp">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-done" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="sync-comp" target="done">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-fail" value="404" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="verify" target="fail">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-gh-verify" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-github" target="verify">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="192" y="278.0" />
+              <mxPoint x="192" y="208.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d-gh-tree" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-github" target="tree">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-gh-fetch" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-github" target="fetch">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="192" y="278.0" />
+              <mxPoint x="192" y="374.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d-defaults" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5898;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-defaults" target="role">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-inv-tmpl" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-inventory" target="sync-tmpl">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-inv-comp" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-inventory" target="sync-comp">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="192" y="864.0" />
+              <mxPoint x="192" y="932.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="legend" value="" style="rounded=1;arcSize=6;html=1;fillColor=#F9FAFB;strokeColor=#E5E7EB;" parent="1" vertex="1">
+          <mxGeometry x="24" y="1061" width="779" height="84" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-title" value="Legend" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontStyle=1;fontColor=#111827;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1063" width="60" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-start" value="" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E5E7EB;strokeColor=#374151;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-start-text" value="Start" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="66" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-input" value="" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="218" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-input-text" value="Input data" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="252" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-step" value="" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="1" vertex="1">
+          <mxGeometry x="404" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-step-text" value="Ansible logic (build, check)" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="438" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-api" value="" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="1" vertex="1">
+          <mxGeometry x="590" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-api-text" value="Catalyst Center API call" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="624" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-loop" value="" style="rounded=1;arcSize=4;dashed=1;dashPattern=6 3;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=6;spacingTop=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F9FAFB;strokeColor=#6B7280;fontColor=#374151;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-loop-text" value="Loop (repeats per item)" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="66" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_ok" value="" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#DCFCE7;strokeColor=#15803D;" parent="1" vertex="1">
+          <mxGeometry x="218" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_ok-text" value="Finished / result" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="252" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_fail" value="" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="404" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_fail-text" value="Stops with an error" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="438" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-note" value="" style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+          <mxGeometry x="590" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-note-text" value="Note" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="624" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-role" value="" style="swimlane;startSize=5;rounded=1;arcSize=3;collapsible=0;container=1;align=left;spacingLeft=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fontStyle=1;fillColor=#F3F4F6;swimlaneFillColor=#FFFFFF;strokeColor=#9CA3AF;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1124" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-role-text" value="Role" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="66" y="1123" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_fail" value="" style="line;html=1;strokeWidth=1.5;dashed=1;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="218" y="1127" width="28" height="8" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_fail-text" value="Error path" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="252" y="1123" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_loop" value="" style="line;html=1;strokeWidth=1.5;dashed=1;strokeColor=#6B7280;" parent="1" vertex="1">
+          <mxGeometry x="404" y="1127" width="28" height="8" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_loop-text" value="Next item / repeat" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="438" y="1123" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_data" value="" style="line;html=1;strokeWidth=1.5;dashed=1;dashPattern=2 2;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="590" y="1127" width="28" height="8" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_data-text" value="Data read" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="624" y="1123" width="148" height="16" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

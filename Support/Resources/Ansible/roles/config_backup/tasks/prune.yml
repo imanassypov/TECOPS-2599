@@ -16,7 +16,7 @@
 # backup_retention_count entries: those are the folders to delete.
 - name: Build list of old backup directories to prune
   ansible.builtin.set_fact:
-    backup_dirs_to_prune: "{{ (backup_dirs.files | sort(attribute='mtime', reverse=true))[backup_retention_count | int:] }}"
+    backup_dirs_to_prune: "{{ (backup_dirs.files | sort(attribute='mtime', reverse=true))[backup_retention_count | int :] }}"
   delegate_to: localhost
   run_once: true
 

@@ -53,6 +53,12 @@ The playbook derives every name the same way stages 01–09 do:
 
 `00_site_deploy.yml` does not run this stage.
 
+### Logical Flow Diagram
+
+![Logical Flow](diagrams/11-reset-logical-flow.png)
+
+> Source: [`diagrams/11-reset-logical-flow.drawio`](diagrams/11-reset-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/11-reset-logical-flow.png diagrams/11-reset-logical-flow.drawio`
+
 ## Reset Order
 
 | Step | Undoes | Action | Module / API |

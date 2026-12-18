@@ -128,7 +128,7 @@ The diagram below shows every decision point and state transition from startup t
 
 ![Logical Flow](diagrams/09-composite-deployment-logical-flow.png)
 
-> Source: [`diagrams/09-composite-deployment-logical-flow.mmd`](diagrams/09-composite-deployment-logical-flow.mmd) — re-render from `docs/` with `mmdc -i diagrams/09-composite-deployment-logical-flow.mmd -o diagrams/09-composite-deployment-logical-flow.png --scale 3`
+> Source: [`diagrams/09-composite-deployment-logical-flow.drawio`](diagrams/09-composite-deployment-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/09-composite-deployment-logical-flow.png diagrams/09-composite-deployment-logical-flow.drawio`
 
 ---
 
@@ -176,7 +176,7 @@ Support/Resources/Ansible/
 └── docs/
     ├── 09-composite-deployment.md      # This document
     └── diagrams/
-        ├── 09-composite-deployment-logical-flow.mmd  # Mermaid source — re-render with mmdc
+        ├── 09-composite-deployment-logical-flow.drawio  # draw.io source — edit in draw.io, then re-export the PNG
         └── 09-composite-deployment-logical-flow.png  # Rendered flowchart (referenced by this doc)
 ```
 
@@ -1221,46 +1221,46 @@ ok: [catalyst_center]
 TASK [composite_deployment : Process composite template deployment for each entry] ***
 included: .../Support/Resources/Ansible/roles/composite_deployment/tasks/deploy_entry.yml for catalyst_center
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Fetch all project templates with versionsInfo] ******
+TASK [composite_deployment : Fetch all project templates with versionsInfo | BGP-EVPN-BUILD.j2] ******
 ok: [catalyst_center]
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Build template name → version/root ID map] **********
+TASK [composite_deployment : Build template name → version/root ID map | BGP-EVPN-BUILD.j2] **********
 ok: [catalyst_center]
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Assert composite template found] ********************
+TASK [composite_deployment : Assert composite template found | BGP-EVPN-BUILD.j2] ********************
 ok: [catalyst_center]
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Extract composite template root and version IDs] ****
+TASK [composite_deployment : Extract composite template root and version IDs | BGP-EVPN-BUILD.j2] ****
 ok: [catalyst_center]
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Fetch composite template detail] ********************
+TASK [composite_deployment : Fetch composite template detail | BGP-EVPN-BUILD.j2] ********************
 ok: [catalyst_center]
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Resolve device UUIDs for target IPs] ****************
+TASK [composite_deployment : Resolve device UUIDs for target IPs | BGP-EVPN-BUILD.j2] ****************
 ok: [catalyst_center] => (item=198.19.1.1) ...
 ok: [catalyst_center] => (item=198.19.1.2) ...
 ...
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Build memberTemplateDeploymentInfo] *****************
+TASK [composite_deployment : Build memberTemplateDeploymentInfo | BGP-EVPN-BUILD.j2] *****************
 ok: [catalyst_center]
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Deploy composite template to Spine-01 (198.19.1.1)] *
+TASK [composite_deployment : Deploy composite template to Spine-01 (198.19.1.1) | BGP-EVPN-BUILD.j2] *
 changed: [catalyst_center]
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Deploy composite template to Spine-02 (198.19.1.2)] *
+TASK [composite_deployment : Deploy composite template to Spine-02 (198.19.1.2) | BGP-EVPN-BUILD.j2] *
 changed: [catalyst_center]
 
 ...
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Poll async task status] *****************************
+TASK [composite_deployment : Poll async task status | BGP-EVPN-BUILD.j2] *****************************
 ok: [catalyst_center] => (item=198.19.1.1 → 019d225d-d9d4-...)
 ok: [catalyst_center] => (item=198.19.1.2 → 019d225d-dc4e-...)
 ...
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Extract Template Deployment IDs and failure reasons from task progress] ***
+TASK [composite_deployment : Extract Template Deployment IDs and failure reasons from task progress | BGP-EVPN-BUILD.j2] ***
 ok: [catalyst_center]
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Deployment summary] *********************************
+TASK [composite_deployment : Deployment summary | BGP-EVPN-BUILD.j2] *********************************
 ok: [catalyst_center] =>
   msg:
     - "Template          : BGP-EVPN-BUILD.j2"
@@ -1272,15 +1272,15 @@ ok: [catalyst_center] =>
     - "Any API error     : False"
     - "Deployment results: ['SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS', 'SUCCESS']"
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Fail if any deploy API call returned an error] ******
+TASK [composite_deployment : Fail if any deploy API call returned an error | BGP-EVPN-BUILD.j2] ******
 skipping: [catalyst_center] => (item=198.19.1.1)
 ...
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Fail if any async task reported an error] ***********
+TASK [composite_deployment : Fail if any async task reported an error | BGP-EVPN-BUILD.j2] ***********
 skipping: [catalyst_center] => (item=198.19.1.1)
 ...
 
-TASK [composite_deployment : [BGP-EVPN-BUILD.j2] Fail if any Template Deployment push reported failure] ***
+TASK [composite_deployment : Fail if any Template Deployment push reported failure | BGP-EVPN-BUILD.j2] ***
 skipping: [catalyst_center] => (item=198.19.1.1)
 ...
 

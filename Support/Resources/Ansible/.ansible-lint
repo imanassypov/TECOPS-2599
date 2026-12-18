@@ -1,0 +1,10 @@
+---
+# ansible-lint settings for this project. Run from this folder:
+#   ansible-lint playbooks roles
+
+skip_list:
+  # The roles belong to this project only; they are not shared through Galaxy.
+  # Their variables keep their names without a <role>_ prefix because the stage
+  # docs, the lab guides and -e overrides use those names (for example
+  # settings_data, force_reprovision, task_poll_retries).
+  - var-naming[no-role-prefix]

@@ -1,0 +1,280 @@
+<mxfile host="drawio" agent="tecops_drawio.py" version="24.0.0">
+  <diagram id="stage-08-provision-devices" name="Stage 08">
+    <mxGraphModel dx="0" dy="0" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="page-bg" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=none;movable=0;resizable=0;rotatable=0;deletable=0;editable=0;connectable=0;" parent="1" vertex="1">
+          <mxGeometry x="0" y="0" width="827" height="1169" as="geometry" />
+        </mxCell>
+        <mxCell id="title" value="Stage 08 · Provision devices" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=18;fontStyle=1;fontColor=#111827;" parent="1" vertex="1">
+          <mxGeometry x="24" y="24" width="560" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="playbooks/08_provision_devices.yml  →  role: device_provisioning (imports catc_common after authentication)" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=10;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="24" y="52" width="620" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="brand" value="TECOPS-2599 · Ansible" style="text;html=1;align=right;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#6B7280;" parent="1" vertex="1">
+          <mxGeometry x="613" y="24" width="190" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="title-rule" value="" style="rounded=0;html=1;fillColor=#049FD9;strokeColor=none;" parent="1" vertex="1">
+          <mxGeometry x="24" y="76" width="779" height="2" as="geometry" />
+        </mxCell>
+        <mxCell id="start" value="Start" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E5E7EB;strokeColor=#374151;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="340" y="94" width="160" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="role-dp" value="Role: device_provisioning" style="swimlane;startSize=20;rounded=1;arcSize=3;collapsible=0;container=1;align=left;spacingLeft=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fontStyle=1;fillColor=#F3F4F6;swimlaneFillColor=#FFFFFF;strokeColor=#9CA3AF;" parent="1" vertex="1">
+          <mxGeometry x="200" y="144" width="440" height="842" as="geometry" />
+        </mxCell>
+        <mxCell id="auth" value="&lt;b&gt;1 · Authenticate to Catalyst Center&lt;/b&gt;&lt;br&gt;token kept in _catc_token for every call (no_log)&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;POST /dna/system/api/v1/auth/token&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="role-dp" vertex="1">
+          <mxGeometry x="44" y="28" width="352" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="role-common" value="Role: catc_common" style="swimlane;startSize=20;rounded=1;arcSize=3;collapsible=0;container=1;align=left;spacingLeft=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fontStyle=1;fillColor=#F3F4F6;swimlaneFillColor=#FFFFFF;strokeColor=#9CA3AF;" parent="role-dp" vertex="1">
+          <mxGeometry x="8" y="88" width="424" height="146" as="geometry" />
+        </mxCell>
+        <mxCell id="find" value="&lt;b&gt;2 · Find settings.json&lt;/b&gt;&lt;br&gt;settings_json_path must be set;&lt;br&gt;relative paths start at the inventory folder" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-common" vertex="1">
+          <mxGeometry x="62" y="28" width="300" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="load" value="&lt;b&gt;2 · Load settings.json&lt;/b&gt;&lt;br&gt;parse the file into settings_data;&lt;br&gt;stop if the project list is empty" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-common" vertex="1">
+          <mxGeometry x="62" y="92" width="300" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="build" value="&lt;b&gt;3 · Build the per-site device map&lt;/b&gt;&lt;br&gt;_site_device_map: site path → device_list IPs;&lt;br&gt;assert at least one site has devices" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="role-dp" vertex="1">
+          <mxGeometry x="44" y="250" width="352" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="loop-sites" value="4 · Loop · per site — provision_site.yml" style="rounded=1;arcSize=4;dashed=1;dashPattern=6 3;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=6;spacingTop=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F9FAFB;strokeColor=#6B7280;fontColor=#374151;fontStyle=1;" parent="role-dp" vertex="1">
+          <mxGeometry x="8" y="310" width="424" height="522" as="geometry" />
+        </mxCell>
+        <mxCell id="site" value="&lt;b&gt;A · Resolve the site UUID&lt;/b&gt;&lt;br&gt;site path → _site_uuid; assert the site exists&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;GET /dna/intent/api/v1/site?name=&amp;lt;site path&amp;gt;&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-sites" vertex="1">
+          <mxGeometry x="36" y="24" width="352" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="devices" value="&lt;b&gt;B · Resolve the device UUIDs&lt;/b&gt;&lt;br&gt;one GET per IP → _device_uuid_map; assert all IPs found&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;GET /dna/intent/api/v1/network-device?managementIpAddress=&amp;lt;ip&amp;gt;&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-sites" vertex="1">
+          <mxGeometry x="36" y="84" width="352" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="provisioned" value="&lt;b&gt;C · Find already-provisioned devices&lt;/b&gt;&lt;br&gt;one call per site (limit=500) → _already_provisioned_ids&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;GET /dna/intent/api/v1/sda/provisionDevices?siteId=&amp;lt;uuid&amp;gt;&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-sites" vertex="1">
+          <mxGeometry x="36" y="144" width="352" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="payloads" value="&lt;b&gt;D · Build the payloads&lt;/b&gt;&lt;br&gt;new devices → POST list; already provisioned → PUT list&lt;br&gt;if force_reprovision=true; otherwise skipped and listed" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="loop-sites" vertex="1">
+          <mxGeometry x="36" y="204" width="352" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="submit" value="&lt;b&gt;E · Submit the POST and/or PUT&lt;/b&gt;&lt;br&gt;only for a non-empty list; assert that a taskId came back&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;POST | PUT /dna/intent/api/v1/sda/provisionDevices&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-sites" vertex="1">
+          <mxGeometry x="36" y="264" width="352" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="poll" value="&lt;b&gt;F · Poll the task(s)&lt;/b&gt;&lt;br&gt;POST and PUT tasks separately, until endTime or isError&lt;br&gt;every task_poll_delay s, at most task_poll_retries times&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;GET /dna/intent/api/v1/task/&amp;lt;taskId&amp;gt;&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-sites" vertex="1">
+          <mxGeometry x="36" y="324" width="352" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="summary" value="&lt;b&gt;G · Print the site summary&lt;/b&gt;&lt;br&gt;SUCCESS / FAILURE / SKIPPED, device counts, task IDs;&lt;br&gt;fail if a task reported isError" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="loop-sites" vertex="1">
+          <mxGeometry x="36" y="396" width="352" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="children" value="&lt;b&gt;H · Fetch the child task results&lt;/b&gt;&lt;br&gt;one GET per child task ID in the task progress;&lt;br&gt;prints a status line per device&lt;br&gt;&lt;font face=&quot;Courier New&quot; style=&quot;font-size:9px&quot;&gt;GET /dna/intent/api/v1/task/&amp;lt;childTaskId&amp;gt;&lt;/font&gt;" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="loop-sites" vertex="1">
+          <mxGeometry x="36" y="456" width="352" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="done" value="&lt;b&gt;Each device provisioned at its site&lt;/b&gt;&lt;br&gt;a provisioning record per device in Catalyst Center" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#DCFCE7;strokeColor=#15803D;" parent="1" vertex="1">
+          <mxGeometry x="260" y="1002" width="320" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="in-vault" value="&lt;b&gt;inventory.yml + vault&lt;/b&gt;&lt;br&gt;dnac_host, dnac_port,&lt;br&gt;Catalyst Center login" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="166.0" width="160" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="in-inventory" value="&lt;b&gt;inventory.yml&lt;/b&gt;&lt;br&gt;settings_json_path" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="262.0" width="160" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="in-settings" value="&lt;b&gt;settings.json&lt;/b&gt;&lt;br&gt;project[]: device_list&lt;br&gt;and Hierarchy* site fields" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="318.0" width="160" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="in-force" value="&lt;b&gt;defaults/main.yml&lt;/b&gt;&lt;br&gt;force_reprovision: false" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="655.0" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="in-poll" value="&lt;b&gt;defaults/main.yml&lt;/b&gt;&lt;br&gt;task_poll_retries: 36&lt;br&gt;task_poll_delay: 5" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="24" y="775.0" width="160" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="note-uri" value="Every Catalyst Center call&lt;br&gt;is ansible.builtin.uri&lt;br&gt;(direct REST), with the&lt;br&gt;token in X-Auth-Token." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+          <mxGeometry x="660" y="162.0" width="140" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="note-poll" value="A poll timeout does not&lt;br&gt;stop the play&lt;br&gt;(ignore_errors); G prints&lt;br&gt;the last task status." style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+          <mxGeometry x="660" y="774.0" width="140" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="fail-settings" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;no settings.json or&lt;br&gt;empty project list" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="660" y="318.0" width="140" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="fail-map" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;no device_list entries" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="660" y="394.0" width="140" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="fail-site" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;site not found (stage 01)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="660" y="478.0" width="140" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="fail-device" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;IP not managed (stage 04)" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="660" y="538.0" width="140" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="fail-task" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;no taskId returned" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="660" y="718.0" width="140" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="fail-error" value="&lt;b&gt;Stop&lt;/b&gt;&lt;br&gt;task failed: failureReason" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="660" y="850.0" width="140" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="e-start" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="start" target="auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-auth" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="auth" target="find">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-find" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="find" target="load">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-load" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="load" target="build">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-build" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="build" target="site">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-site" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="site" target="devices">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-devices" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="devices" target="provisioned">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-provisioned" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="provisioned" target="payloads">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-payloads" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="payloads" target="submit">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-submit" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="submit" target="poll">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-poll" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="poll" target="summary">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-summary" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="summary" target="children">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-next" value="next site" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#6B7280;fontColor=#374151;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.375;exitDx=0;exitDy=0;entryX=1;entryY=0.25;entryDx=0;entryDy=0;" parent="1" edge="1" source="children" target="site">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="608" y="931.0" />
+              <mxPoint x="608" y="489.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-done" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#4B5563;fontColor=#374151;strokeWidth=1.25;endArrow=blockThin;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="loop-sites" target="done">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f-find" value="not set" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" edge="1" source="find" target="fail-settings">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="730.0" y="282.0" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f-load" value="empty" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="load" target="fail-settings">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f-build" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="build" target="fail-map">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f-site" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="site" target="fail-site">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f-devices" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="devices" target="fail-device">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f-submit" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="submit" target="fail-task">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f-summary" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#B91C1C;fontColor=#B91C1C;strokeWidth=1;dashed=1;endArrow=blockThin;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="summary" target="fail-error">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-in-vault" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-vault" target="auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-in-inventory" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-inventory" target="find">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-in-settings" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-settings" target="load">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-in-force" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-force" target="payloads">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d-in-poll" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontFamily=Helvetica;fontSize=9;labelBackgroundColor=#FFFFFF;endFill=1;endSize=5;strokeColor=#7E22CE;fontColor=#7E22CE;strokeWidth=1;dashed=1;dashPattern=2 2;endArrow=open;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" edge="1" source="in-poll" target="poll">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="legend" value="" style="rounded=1;arcSize=6;html=1;fillColor=#F9FAFB;strokeColor=#E5E7EB;" parent="1" vertex="1">
+          <mxGeometry x="24" y="1061" width="779" height="84" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-title" value="Legend" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontStyle=1;fontColor=#111827;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1063" width="60" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-start" value="" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E5E7EB;strokeColor=#374151;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-start-text" value="Start" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="66" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-input" value="" style="shape=document;size=0.18;boundedLbl=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F3E8FF;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="218" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-input-text" value="Input data" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="252" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-step" value="" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#4B5563;" parent="1" vertex="1">
+          <mxGeometry x="404" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-step-text" value="Ansible logic (build, check)" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="438" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-api" value="" style="rounded=1;arcSize=8;spacing=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#E0F2FE;strokeColor=#0369A1;" parent="1" vertex="1">
+          <mxGeometry x="590" y="1084" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-api-text" value="Catalyst Center API call" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="624" y="1083" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-loop" value="" style="rounded=1;arcSize=4;dashed=1;dashPattern=6 3;container=1;collapsible=0;verticalAlign=top;align=left;spacingLeft=6;spacingTop=1;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#F9FAFB;strokeColor=#6B7280;fontColor=#374151;fontStyle=1;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-loop-text" value="Loop (repeats per item)" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="66" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_ok" value="" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#DCFCE7;strokeColor=#15803D;" parent="1" vertex="1">
+          <mxGeometry x="218" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_ok-text" value="Finished / result" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="252" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_fail" value="" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FEE2E2;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="404" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-end_fail-text" value="Stops with an error" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="438" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-note" value="" style="shape=note;size=8;align=left;spacingLeft=6;spacingRight=4;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=9;fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontStyle=2;" parent="1" vertex="1">
+          <mxGeometry x="590" y="1104" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-note-text" value="Note" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="624" y="1103" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-role" value="" style="swimlane;startSize=5;rounded=1;arcSize=3;collapsible=0;container=1;align=left;spacingLeft=8;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontColor=#111827;fontSize=10;fontStyle=1;fillColor=#F3F4F6;swimlaneFillColor=#FFFFFF;strokeColor=#9CA3AF;" parent="1" vertex="1">
+          <mxGeometry x="32" y="1124" width="28" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-role-text" value="Role" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="66" y="1123" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_fail" value="" style="line;html=1;strokeWidth=1.5;dashed=1;strokeColor=#B91C1C;" parent="1" vertex="1">
+          <mxGeometry x="218" y="1127" width="28" height="8" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_fail-text" value="Error path" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="252" y="1123" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_loop" value="" style="line;html=1;strokeWidth=1.5;dashed=1;strokeColor=#6B7280;" parent="1" vertex="1">
+          <mxGeometry x="404" y="1127" width="28" height="8" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_loop-text" value="Next item / repeat" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="438" y="1123" width="148" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_data" value="" style="line;html=1;strokeWidth=1.5;dashed=1;dashPattern=2 2;strokeColor=#7E22CE;" parent="1" vertex="1">
+          <mxGeometry x="590" y="1127" width="28" height="8" as="geometry" />
+        </mxCell>
+        <mxCell id="legend-edge_data-text" value="Data read" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=9;fontColor=#374151;" parent="1" vertex="1">
+          <mxGeometry x="624" y="1123" width="148" height="16" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

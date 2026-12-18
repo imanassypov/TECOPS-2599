@@ -57,9 +57,9 @@
         {%- if entry.device_list is defined and entry.device_list -%}
           {%- set ips = entry.device_list.split(',') | map('trim') | reject('equalto', '') | list -%}
           {%- set parent = entry.HierarchyParent | default('Global') -%}
-          {%- set area   = entry.HierarchyArea   | default('') -%}
-          {%- set bldg   = entry.HierarchyBldg   | default('') -%}
-          {%- set floor  = entry.HierarchyFloor  | default('') -%}
+          {%- set area = entry.HierarchyArea | default('') -%}
+          {%- set bldg = entry.HierarchyBldg | default('') -%}
+          {%- set floor = entry.HierarchyFloor | default('') -%}
           {%- if floor -%}
             {%- set site_path = parent + '/' + area + '/' + bldg + '/' + floor -%}
           {%- elif bldg -%}

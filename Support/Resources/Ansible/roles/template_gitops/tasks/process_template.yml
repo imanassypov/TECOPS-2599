@@ -20,7 +20,9 @@
     template_name: "{{ template_file.name }}"
     template_content_raw: "{{ template_file.content | replace('{{ TEMPLATE_PROJECT_NAME }}', projectName) }}"
     commit_message: "{{ template_file.commit_message }}"
-    diff_content_raw: "{{ template_file.diff_content | regex_replace('([^\\n]+)', '{## \\1 ##}') + '\\n' if (include_diff_header and template_file.diff_content) else '' }}"
+    diff_content_raw: >-
+      {{ template_file.diff_content | regex_replace('([^\n]+)', '{## \1 ##}') + '\n'
+         if (include_diff_header and template_file.diff_content) else '' }}
 
 # Diff header (if any) first, then the template body.
 - name: Assemble final template content for {{ template_name }}
@@ -39,7 +41,7 @@
         project_name: "{{ projectName }}"
         language: "JINJA"
         template_content: "{{ template_content }}"
-        #template_content_file_path: "{{ processed_template_path }}"
+        # template_content_file_path: "{{ processed_template_path }}"
         template_description: "Template synced from Git {{ git_repo }} repository, branch {{ git_branch }}"
         device_types: "{{ default_device_types }}"
         software_type: "{{ default_software_type }}"

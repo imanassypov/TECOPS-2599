@@ -382,23 +382,34 @@ Each playbook keeps only the play definition, the `module_defaults` that pass th
 
 ## Provisioning Workflow
 
-The following diagram shows the complete end-to-end data flow across all ten playbooks — input sources, playbook execution order, intermediate Catalyst Center resources produced, and hard dependencies between stages.
+The diagram below shows the end-to-end flow of stages 01-09, which `00_site_deploy.yml` runs in order: the input sources, the order of the playbooks, what each stage leaves in Catalyst Center, and the dependencies between stages. Stages 10 and 11 run separately.
 
 ![Provisioning Workflow](docs/diagrams/00-provisioning-workflow.png)
 
-> **Source:** [docs/diagrams/00-provisioning-workflow.mmd](docs/diagrams/00-provisioning-workflow.mmd)
+> **Source:** [docs/diagrams/00-provisioning-workflow.drawio](docs/diagrams/00-provisioning-workflow.drawio)
 
-**Colour coding:**
+Every stage has its own diagram in [docs/diagrams/](docs/diagrams/), shown in its stage document. Each is a
+draw.io file (`.drawio`, the source) with a PNG export on one A4 portrait page. Edit the `.drawio` file in
+draw.io (the desktop app or the VS Code extension), then re-export the PNG from `docs/diagrams/`:
 
-| Colour | Meaning |
-|--------|---------|
-| Blue | Infrastructure playbook — reads `settings.json` or `devices.json` |
-| Purple | GitHub-sourced playbook — fetches templates from a git repository (06) |
-| Teal | Deployment playbooks — push configuration onto managed devices (08, 09) |
-| Dark grey | Input data source (`settings.json`, `devices.json`, GitHub repo) |
-| Orange | Catalyst Center resource produced by a playbook |
-| Green | Final deployed state — devices with Day-N configuration applied |
-| White | Ordering constraint annotation |
+```bash
+drawio --export --format png --scale 2 --border 0 --output <name>.png <name>.drawio
+```
+
+**Legend (shared by all diagrams):**
+
+| Shape and colour | Meaning |
+|------------------|---------|
+| Purple document | Input data: `settings.json`, inventory and vault, role defaults, GitHub repository |
+| White box | Ansible logic: build data, check input |
+| Blue box | Catalyst Center API call (collection module or REST) |
+| Indigo box | Device CLI over SSH (stage 10) |
+| Yellow diamond | Decision |
+| Dashed grey frame | Loop: the steps inside repeat once per item |
+| Grey-header frame | Role; a blue-header frame is a play (stage 10) |
+| Red box | Delete or other destructive step |
+| Green box | Result in Catalyst Center, or the finished run |
+| Red pill and dashed red arrow | The run stops with an error |
 
 ---
 

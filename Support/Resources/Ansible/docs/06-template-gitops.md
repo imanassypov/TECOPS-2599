@@ -134,7 +134,7 @@ Support/Resources/Ansible/
 └── docs/
     ├── 06-template-gitops.md    # This file
     └── diagrams/
-        ├── 06-template-gitops-logical-flow.mmd   # Mermaid flowchart source
+        ├── 06-template-gitops-logical-flow.drawio  # draw.io source — edit in draw.io, then re-export the PNG
         └── 06-template-gitops-logical-flow.png   # Rendered diagram (embedded below)
 ```
 
@@ -393,8 +393,7 @@ The playbook runs in five sequential stages. All five happen within a single Ans
 
 ![Logical Flow](diagrams/06-template-gitops-logical-flow.png)
 
-> Source: [`diagrams/06-template-gitops-logical-flow.mmd`](diagrams/06-template-gitops-logical-flow.mmd)  
-> Re-render (from `docs/`): `mmdc -i diagrams/06-template-gitops-logical-flow.mmd -o diagrams/06-template-gitops-logical-flow.png --scale 3 && /usr/bin/sips -Z 4000 diagrams/06-template-gitops-logical-flow.png`
+> Source: [`diagrams/06-template-gitops-logical-flow.drawio`](diagrams/06-template-gitops-logical-flow.drawio). Edit it in draw.io, then re-export the PNG from `docs/`: `drawio --export --format png --scale 2 --border 0 --output diagrams/06-template-gitops-logical-flow.png diagrams/06-template-gitops-logical-flow.drawio`
 
 ---
 

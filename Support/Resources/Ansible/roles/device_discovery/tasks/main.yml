@@ -72,7 +72,8 @@
 
 # ── Step 3: Run device discovery ─────────────────────────────────────────
 # loop runs the module once per discovery entry; item is the current entry.
-- name: "Discover devices"
+# Connection settings come from module_defaults in the playbook, hence the noqa.
+- name: "Discover devices"  # noqa: args[module]
   cisco.dnac.discovery_workflow_manager:
     state: merged
     config:
