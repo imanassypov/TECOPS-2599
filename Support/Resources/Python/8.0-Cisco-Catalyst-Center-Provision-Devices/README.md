@@ -1,7 +1,7 @@
 # 8.0 - Cisco Catalyst Center Provision Devices
 
 This example provisions managed devices to their target site in Catalyst Center.
-It is the Python equivalent of Ansible playbook `8.0-Cisco-Catalyst-Center-Provision-Devices`.
+It is the Python equivalent of Ansible playbook `Support/Resources/Ansible/playbooks/08_provision_devices.yml`.
 
 ## Script
 

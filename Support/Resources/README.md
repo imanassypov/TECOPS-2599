@@ -84,17 +84,17 @@ Each playbook targets one well-scoped Catalyst Center capability. Playbooks can 
 
 | # | Playbook | File | Catalyst Center Outcome |
 |---|----------|------|------------------------|
-| 1.0 | Site Hierarchy | `site_hierarchy.yml` | Areas, Buildings, and Floors created in correct parent-before-child order |
-| 2.0 | Network Settings | `network_settings.yml` | DNS, NTP, Syslog, SNMP, AAA, and banner applied per site |
-| 3.0 | Device Credentials | `credentials.yml` | CLI, SNMP v2c R/W, and NETCONF global credentials created and assigned |
-| 4.0 | Device Discovery | `device_discovery.yml` | Devices discovered and added to inventory |
-| 5.0 | Assign to Site | `assign_to_site.yml` | Devices placed under their designated site in the hierarchy |
-| 6.0 | Template GitOps | `ansible-git-catc.yml` | Jinja2 and composite templates synced from GitHub into a CatC template project |
-| 7.0 | Network Profile | `network_profile.yml` | Switching Network Profile created and assigned to sites with Day-N templates |
-| 8.0 | Provision Devices | `provision_devices.yml` | Devices provisioned to site via SDA; idempotent skip for already-provisioned devices |
-| 9.0 | Composite Deployment | `deploy_composite_template.yml` | Composite Day-N templates deployed to managed devices with async task verification |
+| 01 | Site Hierarchy | `playbooks/01_site_hierarchy.yml` | Areas, Buildings, and Floors created in correct parent-before-child order |
+| 02 | Network Settings | `playbooks/02_network_settings.yml` | DNS, NTP, Syslog, SNMP, AAA, and banner applied per site |
+| 03 | Device Credentials | `playbooks/03_credentials.yml` | CLI, SNMP v2c R/W, and NETCONF global credentials created and assigned |
+| 04 | Device Discovery | `playbooks/04_device_discovery.yml` | Devices discovered and added to inventory |
+| 05 | Assign to Site | `playbooks/05_assign_to_site.yml` | Devices placed under their designated site in the hierarchy |
+| 06 | Template GitOps | `playbooks/06_sync_templates.yml` | Jinja2 and composite templates synced from GitHub into a CatC template project |
+| 07 | Network Profile | `playbooks/07_network_profile.yml` | Switching Network Profile created and assigned to sites with Day-N templates |
+| 08 | Provision Devices | `playbooks/08_provision_devices.yml` | Devices provisioned to site via SDA; idempotent skip for already-provisioned devices |
+| 09 | Composite Deployment | `playbooks/09_deploy_composite_template.yml` | Composite Day-N templates deployed to managed devices with async task verification |
 
-The suite uses the `cisco.catalystcenter` and `cisco.dnac` Ansible collections. Folder `6.0` additionally integrates with a GitHub repository as a template source, enabling GitOps-driven template synchronization.
+The suite uses the `cisco.catalystcenter` and `cisco.dnac` Ansible collections. Playbook `06` additionally integrates with a GitHub repository as a template source, enabling GitOps-driven template synchronization.
 
 ### When to Use Ansible
 
@@ -128,13 +128,13 @@ Workflows read all configuration intent directly from a GitHub repository, makin
 
 | # | Workflow | JSON File | Catalyst Center Outcome |
 |---|----------|-----------|------------------------|
-| 1.0 | Build Hierarchy | `GitOps-BuildHierarchy-v3.json` | Areas, Buildings, and Floors created from GitHub settings |
-| 2.0 | Build Settings | `GitOps-BuildSettings-v3.json` | Network settings and credentials applied per site |
-| 3.0 | Device Discovery | `GitOps-DeviceDiscovery-v3.json` | Discovery jobs executed and devices assigned to sites |
-| 4.0 | Build Templates | `GitOps-BuildTemplates-v3.json` | Day-N Jinja2 templates synchronized from GitHub into Template Hub |
-| 5.0 | Composite Templates | `GitOps-BuildCompositeTemplate-v3.json` | Composite template built, assembled, and committed |
-| 6.0 | Network Profile | `GitOps-BuildNetworkProfile-v3.json` | Switching profile created and bound to sites with template IDs |
-| 7.0 | Provisioning | `GitOps-Provisioning-v3.json` | Devices provisioned via SDA and composite template deployed |
+| 01 | Build Hierarchy | `GitOps-BuildHierarchy-v3.json` | Areas, Buildings, and Floors created from GitHub settings |
+| 02 | Build Settings | `GitOps-BuildSettings-v3.json` | Network settings and credentials applied per site |
+| 03 | Device Discovery | `GitOps-DeviceDiscovery-v3.json` | Discovery jobs executed and devices assigned to sites |
+| 04 | Build Templates | `GitOps-BuildTemplates-v3.json` | Day-N Jinja2 templates synchronized from GitHub into Template Hub |
+| 05 | Composite Templates | `GitOps-BuildCompositeTemplate-v3.json` | Composite template built, assembled, and committed |
+| 06 | Network Profile | `GitOps-BuildNetworkProfile-v3.json` | Switching profile created and bound to sites with template IDs |
+| 07 | Provisioning | `GitOps-Provisioning-v3.json` | Devices provisioned via SDA and composite template deployed |
 
 Each workflow bundles its own subworkflows and GitHub utility functions inline in the JSON definition. Workflows are imported into Catalyst Center Workflow Manager directly from the JSON files.
 
@@ -174,17 +174,17 @@ Each Python script corresponds to a numbered Ansible operation. Running a script
 
 | # | Script | Purpose |
 |---|--------|---------|
-| 1.0 | `site_hierarchy.py` | Create Area, Building, and Floor site paths from settings data |
-| 2.0 | `network_settings.py` | Build and apply per-site network settings payloads |
-| 3.0 | `credentials.py` | Create missing CLI, SNMP, and NETCONF global credentials |
-| 4.0 | `device_discovery.py` | Submit discovery jobs from device list entries |
-| 5.0 | `assign_to_site.py` | Group devices by hierarchy path and assign to site UUIDs |
+| 01 | `site_hierarchy.py` | Create Area, Building, and Floor site paths from settings data |
+| 02 | `network_settings.py` | Build and apply per-site network settings payloads |
+| 03 | `credentials.py` | Create missing CLI, SNMP, and NETCONF global credentials |
+| 04 | `device_discovery.py` | Submit discovery jobs from device list entries |
+| 05 | `assign_to_site.py` | Group devices by hierarchy path and assign to site UUIDs |
 | 6.1 | `authenticate.py` | Obtain JWT token (`X-Auth-Token`) for subsequent API calls |
 | 6.2 | `create_project.py` | Idempotent template-project lookup and creation |
 | 6.3 | `create_member_template.py` | Create and commit a Jinja2 member template |
 | 6.4 | `create_composite_template.py` | Create and commit a composite template from member list |
-| 7.0 | `network_profile.py` | Build switching network profile payloads |
-| 8.0 | `deploy_composite.py` | Deploy composite template to managed devices |
+| 07 | `network_profile.py` | Build switching network profile payloads |
+| 08 | `deploy_composite.py` | Deploy composite template to managed devices |
 | — | `common/helpers.py` | Shared HTTP, auth, config-loading, and task-polling helpers |
 
 All scripts are driven by the same environment variables (`CATC_HOST`, `CATC_USERNAME`, `CATC_PASSWORD`) and reference the same `settings.json` used by the Ansible and Cisco Workflow suites.
@@ -273,7 +273,7 @@ For teams new to this project the following sequence builds understanding progre
 
 2. **Explore the Python examples** — Run the Python scripts in order (`1.0` through `8.0`) against the CML environment to understand the raw API calls and the data structures each step requires. See [Python/README.md](Python/README.md).
 
-3. **Run the Ansible suite** — Execute the Ansible playbooks in order (`1.0` through `9.0`) against the same CML environment. Observe how the collection modules abstract the same API behavior seen in step 2. See [Ansible/README.md](Ansible/README.md).
+3. **Run the Ansible suite** — Execute the Ansible playbooks in order (`01` through `09`, or `playbooks/00_site_deploy.yml`) against the same CML environment. Observe how the collection modules abstract the same API behavior seen in step 2. See [Ansible/README.md](Ansible/README.md).
 
 4. **Import and run the Cisco Workflows** — Import the seven workflow JSON files into Catalyst Center Workflow Manager and execute them in order against the CML environment. Observe the GitOps pull and task-level execution status. See [Cisco Workflows/README.md](Cisco%20Workflows/README.md).
 

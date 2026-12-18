@@ -1,0 +1,45 @@
+# ============================================================================
+# Authors
+# ============================================================================
+# | Name            | Role                              | Contact              |
+# |-----------------|-----------------------------------|----------------------|
+# | Igor Manassypov | Systems Engineer                  | imanassy@cisco.com   |
+# Copyright © 2024-2026 Cisco Systems, Inc. All rights reserved.
+# ============================================================================
+
+---
+# Stage 05 — Assigns the discovered devices to their site in Catalyst Center, using the
+# device IPs and site fields in settings.json. Roles: catc_common, site_assignment.
+# Run from Support/Resources/Ansible: ansible-playbook playbooks/05_assign_to_site.yml
+- name: Assign Devices to Site in Catalyst Center from settings.json
+  # hosts: the inventory host or group to run on. catalyst_center has a local connection:
+  # tasks run on this machine and call the Catalyst Center REST API.
+  hosts: catalyst_center
+  # No fact gathering: the tasks only call the API, so facts about the host are not needed.
+  gather_facts: false
+
+  # module_defaults: connection settings added to every call of the listed module, so tasks
+  # do not repeat them. The dnac_* values are set in inventory.yml (derived from catc_*).
+  module_defaults:
+    cisco.dnac.site_info:
+      dnac_host: "{{ dnac_host }}"
+      dnac_username: "{{ dnac_username }}"
+      dnac_password: "{{ dnac_password }}"
+      dnac_verify: "{{ dnac_verify }}"
+      dnac_port: "{{ dnac_port }}"
+      dnac_version: "{{ dnac_version }}"
+      dnac_debug: "{{ dnac_debug }}"
+    cisco.dnac.assign_device_to_site:
+      dnac_host: "{{ dnac_host }}"
+      dnac_username: "{{ dnac_username }}"
+      dnac_password: "{{ dnac_password }}"
+      dnac_verify: "{{ dnac_verify }}"
+      dnac_port: "{{ dnac_port }}"
+      dnac_version: "{{ dnac_version }}"
+      dnac_debug: "{{ dnac_debug }}"
+
+  # Roles run in order: catc_common loads settings.json into settings_data, then
+  # site_assignment assigns the devices.
+  roles:
+    - role: catc_common
+    - role: site_assignment

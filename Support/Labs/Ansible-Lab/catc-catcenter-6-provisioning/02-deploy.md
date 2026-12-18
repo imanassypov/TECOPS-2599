@@ -10,21 +10,22 @@
 
 > All commands run on the Script Server (`ssh root@198.18.133.28`) with the `~/tecops-venv` activated.
 
-## Part A — Provision Devices (8.0)
+## Part A — Provision Devices (08)
 
-### Step 1 — Encrypt the Vault
+### Step 1 — Confirm the Shared Vault
+
+Both playbooks in this module reuse the shared vault you created in [Lab Setup](../catc-catcenter-0-orientation/04-labsetup.md#encrypt-in-place-workflow). There is nothing to copy or encrypt — change to the Ansible folder and confirm the vault is in place:
 
 ```bash
-cd ~/TECOPS-2599/Support/Resources/Ansible/8.0-Cisco-Catalyst-Center-Provision-Devices
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass
+cd ~/TECOPS-2599/Support/Resources/Ansible
+head -1 group_vars/all/vault.yml
+# Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
 ### Step 2 — Run the Playbook
 
 ```bash
-ansible-playbook -i inventory.yml provision_devices.yml \
-    --vault-password-file ~/.vault_pass
+ansible-playbook playbooks/08_provision_devices.yml
 ```
 
 The playbook authenticates once, then loops through each site that has a `device_list`, batching all of that site's devices into a single `POST /v1/sda/provisionDevices` call. Each call is async — the playbook polls `GET /v1/task/<taskId>` until completion before moving on.
@@ -42,21 +43,16 @@ The playbook authenticates once, then loops through each site that has a `device
 
    ![Provision Detail](../../images/ansible/provisioning/provision-detail.png?raw=true)
 
-## Part B — Composite Template Deploy (9.0)
+## Part B — Composite Template Deploy (09)
 
-### Step 4 — Encrypt the Vault
+### Step 4 — Reuse the Shared Vault
 
-```bash
-cd ~/TECOPS-2599/Support/Resources/Ansible/9.0-Cisco-Catalyst-Center-Provision-Composite
-cp vault.yml.example vault.yml
-ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass
-```
+No vault step is needed. `09_deploy_composite_template.yml` reads the same `group_vars/all/vault.yml` as Part A — stay in `~/TECOPS-2599/Support/Resources/Ansible`.
 
 ### Step 5 — Run the Playbook
 
 ```bash
-ansible-playbook -i inventory.yml deploy_composite_template.yml \
-    --vault-password-file ~/.vault_pass
+ansible-playbook playbooks/09_deploy_composite_template.yml
 ```
 
 For each `DayNTemplateNames` entry with `DeployTemplate: true`, the playbook:
@@ -98,6 +94,6 @@ You have walked the entire lifecycle of a Catalyst Center managed network throug
 * **Network Profile** built and bound to the sites.
 * **Devices** provisioned and the composite Day-N template deployed.
 
-Every step is repeatable, idempotent, and captured in version control. Re-running the seven modules against an empty Catalyst Center reproduces the entire fabric state from `settings.json` alone.
+Every step is repeatable, idempotent, and captured in version control. Re-running the seven modules against an empty Catalyst Center reproduces the entire fabric state from `settings.json` alone. To replay stages 01–09 in a single run, use `ansible-playbook playbooks/00_site_deploy.yml` from `~/TECOPS-2599/Support/Resources/Ansible`.
 
 > [**Return to LAB Menu**](../README.md)

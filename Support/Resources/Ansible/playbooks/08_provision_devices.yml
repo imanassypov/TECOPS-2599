@@ -1,0 +1,30 @@
+# ============================================================================
+# Authors
+# ============================================================================
+# | Name            | Role                              | Contact              |
+# |-----------------|-----------------------------------|----------------------|
+# | Igor Manassypov | Systems Engineer                  | imanassy@cisco.com   |
+# Copyright © 2024-2026 Cisco Systems, Inc. All rights reserved.
+# ============================================================================
+
+---
+# Stage 08 — Provisions each device to its site in Catalyst Center (SDA provisionDevices
+# API), from settings.json. Role: device_provisioning.
+# Run from Support/Resources/Ansible: ansible-playbook playbooks/08_provision_devices.yml
+- name: Provision Devices to Site in Catalyst Center from settings.json
+  # hosts: the inventory host or group to run on. catalyst_center has a local connection:
+  # tasks run on this machine and call the Catalyst Center REST API.
+  hosts: catalyst_center
+  # No fact gathering: the tasks only call the API, so facts about the host are not needed.
+  gather_facts: false
+
+  # NOTE: Device provisioning uses ansible.builtin.uri (direct REST API calls)
+  # throughout.  The cisco.dnac.provision_wired_device module targets the
+  # legacy SDA-fabric "Provision Wired Device" endpoint, not the modern v1
+  # SDA /sda/provisionDevices endpoint used here.  Direct REST calls give us
+  # full control over the request body and idempotency checks.
+
+  # device_provisioning gets an API token first and then imports catc_common itself to
+  # load settings.json, so catc_common is not listed here.
+  roles:
+    - role: device_provisioning

@@ -1,0 +1,35 @@
+---
+# =============================================================================
+# tasks/netconf_delete.yml
+#
+# Deletes ONE NETCONF global credential from Catalyst Center.
+# Loop variable: netconf_config  (set by the include_tasks loop in
+#                                 tasks/main.yml Phase D)
+#
+# Connection params are inherited from the play-level module_defaults block in
+# playbooks/03_credentials.yml (cisco.dnac.global_credential_delete: *catc_auth).
+#
+# Credentials absent from netconf_id_map (not found in the Phase D query)
+# are silently skipped via `when: _nc_exists` — safe to run repeatedly.
+#
+# WARNING: Deleting a NETCONF credential that is still assigned to sites or
+# actively used by discovered devices will interrupt device management in
+# Catalyst Center.  Confirm all devices are decommissioned before running
+# with state=deleted.
+#
+# API path:
+#   DELETE /dna/intent/api/v1/global-credential/{globalCredentialId}
+# =============================================================================
+
+# ── Step 1: Derive existence flag and UUID ────────────────────────────────────
+- name: "Derive exists / id  | {{ netconf_config.description }}"
+  ansible.builtin.set_fact:
+    _nc_exists: "{{ netconf_config.description in netconf_id_map }}"
+    _nc_id:     "{{ netconf_id_map.get(netconf_config.description, '') }}"
+
+# ── DELETE NETCONF credential ─────────────────────────────────────────────────
+# DELETE /dna/intent/api/v1/global-credential/{globalCredentialId}
+- name: "NETCONF | DELETE  | {{ netconf_config.description }}"
+  cisco.dnac.global_credential_delete:
+    globalCredentialId: "{{ _nc_id }}"
+  when: _nc_exists

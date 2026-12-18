@@ -2,7 +2,7 @@
 
 In this module we build a **Switching Network Profile** in Catalyst Center using the **`cisco.dnac.network_profile_switching_workflow_manager`** module. A Switching Network Profile is the binding layer between the templates synced in Module 4 and the sites built in Module 1 — it tells Catalyst Center "*these templates apply to switches in these sites*".
 
-> Reference: [7.0 Network Profile — full as-built](../../../Resources/Ansible/7.0-Cisco-Catalyst-Center-Network-Profile/README.md)
+> Reference: [07 Network Profile — full as-built](../../../Resources/Ansible/docs/07-network-profile.md)
 
 ## What a Network Profile Is
 
@@ -26,9 +26,9 @@ In `settings.json`, a profile is described like this:
 }
 ```
 
-## What 7.0 Does
+## What 07 Does
 
-`network_profile.yml` is short and direct — almost all the work is delegated to a single Workflow Manager module:
+`07_network_profile.yml` (role `network_profile`) is short and direct — almost all the work is delegated to a single Workflow Manager module:
 
 | Step | Mechanism |
 |------|-----------|
@@ -40,8 +40,8 @@ The Workflow Manager module handles the underlying CatC API set internally — c
 
 ## What You Will Do
 
-1. Encrypt the `vault.yml` for the 7.0 playbook.
-2. Run `network_profile.yml`.
+1. Confirm the shared `group_vars/all/vault.yml` from the orientation module is in place (no copy or encrypt step).
+2. Run `playbooks/07_network_profile.yml`.
 3. Verify the new Network Profile in **Design → Network Profiles**, including its site assignment and template binding.
 
 > **Prerequisites:** Modules 1–4 complete. The Day-N templates referenced in `settings.json` (e.g. `BGP-EVPN-BUILD`) must already exist in the Catalyst Center Template Project — that is what Module 4 produced.

@@ -1,0 +1,137 @@
+---
+# Reverse dependency order: 08 -> 07 -> 06 -> 05/04 -> 04 -> 03 -> 02 -> 01.
+# 09 leaves nothing in Catalyst Center to remove (see the role README).
+# Every step acts only on catc_cleanup_plan, so an empty plan changes nothing.
+
+# include_tasks runs api_call.yml once per record; vars passes the request details as
+# catc_cleanup_call. cleanUpConfig follows catc_cleanup_device_config.
+- name: "08 | Un-provision the pipeline's devices"
+  ansible.builtin.include_tasks: api_call.yml
+  loop: "{{ catc_cleanup_plan.unprovision }}"
+  loop_control:
+    label: "{{ item.ip }}"
+  vars:
+    catc_cleanup_call:
+      label: "un-provision {{ item.ip }} {{ item.hostname }}"
+      method: DELETE
+      path: "/dna/intent/api/v1/sda/provisionDevices/{{ item.id }}?cleanUpConfig={{ catc_cleanup_device_config | bool | lower }}"
+
+# Removes each profile-to-site assignment that discover.yml found.
+- name: "07 | Unassign the network profiles from the pipeline's sites"
+  ansible.builtin.include_tasks: api_call.yml
+  loop: "{{ catc_cleanup_plan.profile_unassign }}"
+  loop_control:
+    label: "{{ item.profile }} @ {{ item.site }}"
+  vars:
+    catc_cleanup_call:
+      label: "unassign {{ item.profile }} from {{ item.site }}"
+      method: DELETE
+      path: "/dna/intent/api/v1/networkProfilesForSites/{{ item.profile_id }}/siteAssignments/{{ item.site_id }}"
+
+# Deletes only profiles that are not assigned to any other site.
+- name: "07 | Delete the network profiles"
+  ansible.builtin.include_tasks: api_call.yml
+  loop: "{{ catc_cleanup_plan.profile_delete }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    catc_cleanup_call:
+      label: "delete network profile {{ item.name }}"
+      method: DELETE
+      path: "/dna/intent/api/v1/networkProfilesForSites/{{ item.id }}"
+
+# Deletes the templates that discover.yml matched to stage 06.
+- name: "06 | Delete the synced templates (composites first)"
+  ansible.builtin.include_tasks: api_call.yml
+  loop: "{{ catc_cleanup_plan.templates }}"
+  loop_control:
+    label: "{{ item.project }}/{{ item.name }}"
+  vars:
+    catc_cleanup_call:
+      label: "delete template {{ item.project }}/{{ item.name }}"
+      method: DELETE
+      path: "/dna/intent/api/v1/template-programmer/template/{{ item.id }}"
+
+# Deletes a project only if it holds no kept templates and Catalyst Center marks it
+# deletable.
+- name: "06 | Delete the now-empty template projects"
+  ansible.builtin.include_tasks: api_call.yml
+  loop: "{{ catc_cleanup_plan.projects }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    catc_cleanup_call:
+      label: "delete template project {{ item.name }}"
+      method: DELETE
+      path: "/dna/intent/api/v1/template-programmer/project/{{ item.id }}"
+
+# Removing a device also drops its site assignment (05). clean_config
+# (default true) makes Catalyst Center clear the configuration it pushed as well.
+- name: "05/04 | Remove the pipeline's devices from the inventory"
+  cisco.dnac.inventory_workflow_manager:  # noqa: args[module]
+    state: deleted
+    config:
+      - ip_address_list: "{{ catc_cleanup_plan.devices | map(attribute='ip') | list }}"
+        clean_config: "{{ catc_cleanup_device_config | bool }}"
+  when: catc_cleanup_plan.devices | length > 0
+
+# Deletes the discovery jobs that stage 04 named after the site path.
+- name: "04 | Delete the discovery jobs"
+  ansible.builtin.include_tasks: api_call.yml
+  loop: "{{ catc_cleanup_plan.discovery }}"
+  loop_control:
+    label: "{{ item.name }}"
+  vars:
+    catc_cleanup_call:
+      label: "delete discovery {{ item.name }}"
+      method: DELETE
+      path: "/dna/intent/api/v1/discovery/{{ item.id }}"
+
+# Same module and lookup-by-ID approach as stage 03's NETCONF delete.
+- name: "03 | Delete the pipeline's global credentials"
+  cisco.dnac.global_credential_delete:  # noqa: args[module]
+    globalCredentialId: "{{ item.id }}"
+  loop: "{{ catc_cleanup_plan.credentials }}"
+  loop_control:
+    label: "{{ item.type }} {{ item.description }}"
+
+# Only for sites that stay; a deleted site takes its settings with it.
+- name: "02 | Reset the site setting overrides to inherit from the parent"
+  ansible.builtin.include_tasks: api_call.yml
+  loop: "{{ catc_cleanup_plan.settings_reset }}"
+  loop_control:
+    label: "{{ item.site }} {{ item.endpoint }}"
+  vars:
+    catc_cleanup_call:
+      label: "inherit {{ item.attrs | join('/') }} on {{ item.site }}"
+      method: PUT
+      path: "/dna/intent/api/v1/sites/{{ item.site_id }}/{{ item.endpoint }}"
+      body: "{{ item.body }}"
+
+# Same delete path as 01_site_hierarchy.yml -e state=deleted (Phase C), for the
+# sites discover.yml found safe to delete. site_config / site_id_map are the
+# inputs of roles/site_hierarchy/tasks/delete_site.yml.
+- name: "01 | Delete the pipeline's sites (deepest first)"
+  ansible.builtin.include_role:
+    name: site_hierarchy
+    tasks_from: delete_site.yml
+  loop: "{{ catc_cleanup_site_configs | reverse | list }}"
+  loop_control:
+    loop_var: site_config
+    label: >-
+      {{ site_config.site[site_config.site_type].parent_name
+         }}/{{ site_config.site[site_config.site_type].name }}
+  vars:
+    site_id_map: "{{ _catc_cleanup_site_ids }}"  # noqa: var-naming[no-role-prefix]
+
+# Prints how many objects of each kind were removed.
+- name: Cleanup complete
+  ansible.builtin.debug:
+    msg: >-
+      Removed {{ catc_cleanup_plan.unprovision | length }} provisioning record(s),
+      {{ catc_cleanup_plan.profile_delete | length }} profile(s),
+      {{ catc_cleanup_plan.templates | length }} template(s), {{ catc_cleanup_plan.projects | length }} project(s),
+      {{ catc_cleanup_plan.devices | length }} device(s), {{ catc_cleanup_plan.discovery | length }} discovery job(s),
+      {{ catc_cleanup_plan.credentials | length }} credential(s), reset {{ catc_cleanup_plan.settings_reset | length }}
+      setting group(s), deleted {{ catc_cleanup_plan.sites | length }} site(s). Re-run with
+      -e reset_plan_only=true to confirm nothing is left.

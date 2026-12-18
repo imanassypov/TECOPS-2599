@@ -44,17 +44,17 @@ For a small number of operations — `auth/token`, the v1 `network/{siteId}` set
 
 The seven lab modules map one-to-one onto the playbooks under [`Support/Resources/Ansible`](../../../Resources/Ansible/README.md). The full end-to-end data flow is shown below — input sources on the left, playbook execution in the middle, and the Catalyst Center resources produced on the right.
 
-![Provisioning Workflow](../../../Resources/Ansible/DIAGRAMS/provisioning-workflow.png)
+![Provisioning Workflow](../../../Resources/Ansible/docs/diagrams/00-provisioning-workflow.png)
 
 | # | Lab Module | Playbook(s) |
 |---|------------|-------------|
 | 0 | Orientation | — (this module: install Ansible, vault setup) |
-| 1 | Building Hierarchy | [1.0 Site Hierarchy](../../../Resources/Ansible/1.0-Cisco-Catalyst-Center-Site-Hierarchy/README.md) |
-| 2 | Settings & Credentials | [2.0 Network Settings](../../../Resources/Ansible/2.0-Cisco-Catalyst-Center-Settings/README.md) · [3.0 Credentials](../../../Resources/Ansible/3.0-Cisco-Catalyst-Center-Credentials/README.md) |
-| 3 | Discovery & Site Assignment | [4.0 Device Discovery](../../../Resources/Ansible/4.0-Cisco-Catalyst-Center-Device-Discovery/README.md) · [5.0 Assign To Site](../../../Resources/Ansible/5.0-Cisco-Catalyst-Center-Assign-To-Site/README.md) |
-| 4 | Templates from GitHub | [6.0 Templates GitHub](../../../Resources/Ansible/6.0-Cisco-Catalyst-Center-Templates-Github-integration/README.md) |
-| 5 | Network Profile | [7.0 Network Profile](../../../Resources/Ansible/7.0-Cisco-Catalyst-Center-Network-Profile/README.md) |
-| 6 | Provisioning Devices | [8.0 Provision Devices](../../../Resources/Ansible/8.0-Cisco-Catalyst-Center-Provision-Devices/README.md) · [9.0 Provision Composite](../../../Resources/Ansible/9.0-Cisco-Catalyst-Center-Provision-Composite/README.md) |
+| 1 | Building Hierarchy | [01 Site Hierarchy](../../../Resources/Ansible/docs/01-site-hierarchy.md) |
+| 2 | Settings & Credentials | [02 Network Settings](../../../Resources/Ansible/docs/02-network-settings.md) · [03 Credentials](../../../Resources/Ansible/docs/03-credentials.md) |
+| 3 | Discovery & Site Assignment | [04 Device Discovery](../../../Resources/Ansible/docs/04-device-discovery.md) · [05 Assign To Site](../../../Resources/Ansible/docs/05-assign-to-site.md) |
+| 4 | Templates from GitHub | [06 Templates GitHub](../../../Resources/Ansible/docs/06-template-gitops.md) |
+| 5 | Network Profile | [07 Network Profile](../../../Resources/Ansible/docs/07-network-profile.md) |
+| 6 | Provisioning Devices | [08 Provision Devices](../../../Resources/Ansible/docs/08-provision-devices.md) · [09 Provision Composite](../../../Resources/Ansible/docs/09-composite-deployment.md) |
 
 ## Prerequisites
 

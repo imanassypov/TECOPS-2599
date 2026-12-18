@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 #  TECOPS-2599 — Ansible Environment Setup
-#  Installs all prerequisites for playbooks 1.0 – 10.0
+#  Installs all prerequisites for playbooks 01 – 10
 #
 #  Tested on: Ubuntu 22.04 / 24.04
 #  Run as a regular user with sudo privileges
@@ -102,7 +102,7 @@ register_workflows_remote() {
     # Prompt for the sudo password on the terminal before stdin is redirected
     # to the root bootstrap below.
     sudo -v
-    sudo bash -s -- "$REMOTE_ARCHIVE" "$REMOTE_PACKAGE" "$REMOTE_STATE" <<'REMOTE_BOOTSTRAP'
+    sudo ${SUDO_ASKPASS:+-A} bash -s -- "$REMOTE_ARCHIVE" "$REMOTE_PACKAGE" "$REMOTE_STATE" <<'REMOTE_BOOTSTRAP'
 set -e
 umask 077
 
@@ -363,22 +363,22 @@ echo "[ 5/9 ] Installing Python SDK dependencies into venv..."
 sudo apt-get install -y --no-install-recommends libssh-dev
 
 # catalystcentersdk — required by cisco.catalystcenter collection
-#   Used by: playbooks 1.0 (Site Hierarchy) and 2.0 (Settings)
+#   Used by: playbooks 01 (Site Hierarchy) and 02 (Settings)
 pip install 'catalystcentersdk>=2.3.7.9,<3.0.0'
 
 # dnacentersdk — required by cisco.dnac collection
-#   Used by: playbooks 3.0 (Credentials) through 9.0 (Provision Composite)
+#   Used by: playbooks 03 (Credentials) through 09 (Provision Composite)
 pip install 'dnacentersdk>=2.11.0'
 
-# github-clone — used by playbook 6.0 (Templates GitHub integration)
+# github-clone — used by playbook 06 (Templates GitHub integration)
 pip install github-clone
 
 # paramiko — SSH transport library; fallback backend for ansible.netcommon network_cli
-#   Used by: backup-lab-configs.yml (playbook 10.0)
+#   Used by: playbooks/10_backup_configs.yml
 pip install 'paramiko>=2.11'
 
 # ansible-pylibssh — preferred SSH backend for ansible.netcommon network_cli
-#   Used by: backup-lab-configs.yml (playbook 10.0)
+#   Used by: playbooks/10_backup_configs.yml
 #   Without this, network_cli falls back to paramiko which fails with
 #   "transport shut down or saw EOF" on Python 3.10+ when connecting to
 #   Cisco IOS-XE/NX-OS devices via interactive PTY shells.
@@ -392,27 +392,27 @@ echo "[ 6/9 ] Installing Ansible Galaxy collections..."
 # persist independently of the venv and are available to all playbooks.
 
 # cisco.catalystcenter — new collection namespace
-#   Used by: playbooks 1.0 (Site Hierarchy), 2.0 (Settings)
+#   Used by: playbooks 01 (Site Hierarchy), 02 (Settings)
 ansible-galaxy collection install 'cisco.catalystcenter:==2.1.3' --force
 
 # cisco.dnac — legacy collection namespace
-#   Used by: playbooks 3.0 (Credentials) through 9.0 (Provision Composite)
+#   Used by: playbooks 03 (Credentials) through 09 (Provision Composite)
 ansible-galaxy collection install 'cisco.dnac:==6.46.0' --force
 
 # ansible.utils — utility filters/plugins required by both cisco collections
-#   Used by: playbooks 1.0, 2.0, 3.0
+#   Used by: playbooks 01, 02, 03
 ansible-galaxy collection install 'ansible.utils:==5.1.2' --force
 
 # community.general — general-purpose modules (git_config, uri extras, etc.)
-#   Used by: playbook 6.0 (Templates GitHub integration)
+#   Used by: playbook 06 (Templates GitHub integration)
 ansible-galaxy collection install 'community.general:==10.7.0' --force
 
 # cisco.ios — SSH-based IOS device management
-#   Used by: playbook 10.0 (Backup My Configs)
+#   Used by: playbook 10 (Backup My Configs)
 ansible-galaxy collection install 'cisco.ios:>=4.0.0' --force
 
 # cisco.nxos — SSH-based NX-OS device management
-#   Used by: playbook 10.0 (Backup My Configs)
+#   Used by: playbook 10 (Backup My Configs)
 ansible-galaxy collection install 'cisco.nxos:>=5.0.0' --force
 
 # ── 7. Vault password file ────────────────────────────────────────────────────
@@ -486,7 +486,8 @@ echo "  Next steps:"
 echo "  1. Activate the venv in your current shell (see above)"
 echo "  2. Create the vault password file (if not done already):"
 echo "     echo 'YourVaultPassword' > ~/.vault_pass && chmod 600 ~/.vault_pass"
-echo "  3. Update vault.yml in the root of each playbook directory"
-echo "     with your Catalyst Center credentials, then encrypt it:"
-echo "     ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass"
+echo "  3. Create the shared vault in Support/Resources/Ansible with your"
+echo "     Catalyst Center and lab device credentials, then encrypt it:"
+echo "     cp group_vars/all/vault.yml.example group_vars/all/vault.yml"
+echo "     ansible-vault encrypt group_vars/all/vault.yml"
 echo "============================================================"

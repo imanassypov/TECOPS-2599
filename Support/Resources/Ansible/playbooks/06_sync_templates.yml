@@ -1,0 +1,39 @@
+# ============================================================================
+# Authors
+# ============================================================================
+# | Name            | Role                              | Contact              |
+# |-----------------|-----------------------------------|----------------------|
+# | Igor Manassypov | Systems Engineer                  | imanassy@cisco.com   |
+#
+# Copyright © 2024-2026 Cisco Systems, Inc. All rights reserved.
+# ============================================================================
+
+---
+# Stage 06 — Syncs Day-N templates and composite templates from a GitHub repository into
+# a Catalyst Center template project. Role: template_gitops (settings.json is not used).
+# Run from Support/Resources/Ansible: ansible-playbook playbooks/06_sync_templates.yml
+- name: Template Synchronization from Git using Template Workflow Manager
+  # hosts: the inventory host or group to run on. catalyst_center has a local connection:
+  # tasks run on this machine and call the Catalyst Center REST API.
+  hosts: catalyst_center
+  # gather_facts: true collects facts about this machine; the role reads ansible_date_time
+  # for the timestamp in its summary.
+  gather_facts: true
+
+  # module_defaults: connection settings added to every call of the listed module, so tasks
+  # do not repeat them. The dnac_* values are set in inventory.yml (derived from catc_*).
+  module_defaults:
+    cisco.dnac.template_workflow_manager:
+      dnac_host: "{{ dnac_host }}"
+      dnac_username: "{{ dnac_username }}"
+      dnac_password: "{{ dnac_password }}"
+      dnac_verify: "{{ dnac_verify }}"
+      dnac_port: "{{ dnac_port }}"
+      dnac_version: "{{ dnac_version }}"
+      dnac_debug: "{{ dnac_debug }}"
+      dnac_log_level: "{{ dnac_log_level }}"
+      dnac_log: "{{ dnac_log }}"
+
+  # Only template_gitops: it reads GitHub, not settings.json, so catc_common is not needed.
+  roles:
+    - role: template_gitops

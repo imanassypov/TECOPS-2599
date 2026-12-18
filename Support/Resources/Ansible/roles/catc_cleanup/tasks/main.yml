@@ -1,0 +1,52 @@
+---
+# Undo stages 01-09 for the sites in catc_cleanup_sites.
+# discover.yml only reads; apply.yml deletes, in reverse dependency order,
+# exactly the objects discover.yml found and matched to settings.json.
+# Inputs: the catc_cleanup_* variables set by playbooks/11_reset.yml (../defaults).
+
+# assert stops the run if no site is given or catc_cleanup_skip names an unknown step.
+- name: Validate the cleanup inputs
+  ansible.builtin.assert:
+    that:
+      - catc_cleanup_sites | length > 0
+      - catc_cleanup_skip | difference(_catc_cleanup_steps) | length == 0
+    fail_msg: >-
+      catc_cleanup_sites must list at least one site path, and catc_cleanup_skip
+      may only contain {{ _catc_cleanup_steps | join(', ') }}
+      (got {{ catc_cleanup_skip | difference(_catc_cleanup_steps) | join(', ') }}).
+    quiet: true
+  vars:
+    _catc_cleanup_steps: [provisioning, profiles, templates, devices, discovery, credentials, network_settings, sites]
+
+# Gets an API token; no_log hides the password and the token from the output.
+- name: Authenticate to Catalyst Center
+  ansible.builtin.uri:
+    url: "https://{{ catc_host }}:{{ catc_port }}/dna/system/api/v1/auth/token"
+    method: POST
+    user: "{{ catc_username }}"
+    password: "{{ catc_password }}"
+    force_basic_auth: true
+    validate_certs: "{{ catc_verify }}"
+    status_code: 200
+  register: _catc_cleanup_auth
+  no_log: true
+
+# Token and base URL for the REST calls in discover.yml, apply.yml and api_call.yml.
+- name: Store the auth token
+  ansible.builtin.set_fact:
+    catc_cleanup_token: "{{ _catc_cleanup_auth.json.Token }}"
+    catc_cleanup_base_url: "https://{{ catc_host }}:{{ catc_port }}"
+  no_log: true
+
+# import_tasks inserts the file's tasks here when the play is parsed.
+- name: Read Catalyst Center and build the cleanup plan
+  ansible.builtin.import_tasks: discover.yml
+
+# A plan-only run ends after this report.
+- name: Show the cleanup plan
+  ansible.builtin.import_tasks: report.yml
+
+# include_tasks loads apply.yml at run time, and only when this is not a plan-only run.
+- name: Apply the cleanup plan
+  ansible.builtin.include_tasks: apply.yml
+  when: not catc_cleanup_plan_only | bool

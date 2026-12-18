@@ -1,0 +1,38 @@
+# ============================================================================
+# Authors
+# ============================================================================
+# | Name            | Role                              | Contact              |
+# |-----------------|-----------------------------------|----------------------|
+# | Igor Manassypov | Systems Engineer                  | imanassy@cisco.com   |
+# Copyright © 2024-2026 Cisco Systems, Inc. All rights reserved.
+# ============================================================================
+
+---
+# Stage 02 — Applies network settings (DHCP, DNS, NTP, time zone, banner, telemetry,
+# AAA) to each site from settings.json. Roles: catc_common, network_settings.
+# Run from Support/Resources/Ansible: ansible-playbook playbooks/02_network_settings.yml
+- name: Apply Network Settings from settings.json
+  # hosts: the inventory host or group to run on. catalyst_center has a local connection:
+  # tasks run on this machine and call the Catalyst Center REST API.
+  hosts: catalyst_center
+  # No fact gathering: the tasks only call the API, so facts about the host are not needed.
+  gather_facts: false
+
+  # module_defaults: arguments added to every call of the listed module in this play.
+  module_defaults:
+    # cisco.catalystcenter modules accept catalystcenter_* connection params
+    # via module_defaults.  YAML anchor (&catc_auth) injected into every module.
+    cisco.catalystcenter.sites_info: &catc_auth
+      catalystcenter_host:     "{{ catc_host }}"
+      catalystcenter_username: "{{ catc_username }}"
+      catalystcenter_password: "{{ catc_password }}"
+      catalystcenter_verify:   "{{ catc_verify }}"
+      catalystcenter_port:     "{{ catc_port }}"
+      catalystcenter_version:  "{{ catc_version }}"
+      catalystcenter_debug:    "{{ catc_debug }}"
+
+  # Roles run in order: catc_common loads settings.json into settings_data, then
+  # network_settings applies the settings to each site.
+  roles:
+    - role: catc_common
+    - role: network_settings

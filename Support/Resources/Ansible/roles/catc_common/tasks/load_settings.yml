@@ -1,0 +1,41 @@
+---
+# Shared by stages 01–05 and 07–09.
+#
+# Resolves settings_json_path, loads settings.json into settings_data and
+# checks that it has a non-empty 'project' list.
+#
+# Absolute paths pass through unchanged. Relative paths are resolved from the
+# inventory folder (Support/Resources/Ansible), so the same value works for
+# every playbook in playbooks/ and for -e settings_json_path=... overrides.
+
+# assert fails the play with fail_msg if any condition is false; quiet: true hides the
+# per-condition output when it passes.
+- name: Require settings_json_path
+  ansible.builtin.assert:
+    that:
+      - settings_json_path is defined
+      - settings_json_path is string
+      - settings_json_path | length > 0
+    fail_msg: "Set settings_json_path in inventory.yml or with -e settings_json_path=..."
+    quiet: true
+
+# set_fact creates a variable (a fact) that later tasks and roles can read.
+- name: Resolve settings_json_path to absolute
+  ansible.builtin.set_fact:
+    catc_common_settings_path: >-
+      {{ settings_json_path if settings_json_path.startswith('/')
+         else (inventory_dir + '/' + settings_json_path) | ansible.builtin.normpath }}
+
+# settings_data keeps its pre-refactor name: every stage role reads it.
+# lookup('file') reads the file on this machine; from_json turns the text into data.
+- name: Load settings JSON
+  ansible.builtin.set_fact:  # noqa: var-naming[no-role-prefix]
+    settings_data: "{{ lookup('ansible.builtin.file', catc_common_settings_path) | from_json }}"
+
+- name: Validate that project key exists in settings data
+  # Fail fast with a helpful message if the JSON has the wrong shape,
+  # rather than producing cryptic errors deeper in the stage.
+  ansible.builtin.assert:
+    that: settings_data.project is defined and settings_data.project | length > 0
+    fail_msg: "settings.json must contain a non-empty 'project' list."
+    success_msg: "Settings data loaded — {{ settings_data.project | length }} entries found."

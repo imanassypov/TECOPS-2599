@@ -1,0 +1,97 @@
+# ============================================================================
+# Authors
+# ============================================================================
+# | Name            | Role                              | Contact              |
+# |-----------------|-----------------------------------|----------------------|
+# | Igor Manassypov | Systems Engineer                  | imanassy@cisco.com   |
+# Copyright © 2024-2026 Cisco Systems, Inc. All rights reserved.
+# ============================================================================
+#
+# Shared inventory for every playbook in playbooks/.
+#   catalyst_center  — stages 01–09 (local connection, Catalyst Center REST API)
+#   lab_devices      — stage 10 (network_cli to the IOS-XE and NX-OS lab devices)
+#
+# Credentials are not stored here. They come from group_vars/all/vault.yml.
+# Stage-specific tunables (polling, template defaults, backup retention, ...)
+# live in roles/<role>/defaults/main.yml. Any of them can be overridden here
+# or at runtime with -e.
+# ============================================================================
+
+---
+all:
+  hosts:
+    catalyst_center:
+      ansible_host: localhost
+      ansible_connection: local
+      ansible_python_interpreter: "{{ ansible_playbook_python }}"
+
+      # ── Catalyst Center Connection ─────────────────────────────────────────
+      # catc_* is the single source of truth. Stages 01–03 pass these values
+      # to the cisco.catalystcenter / cisco.dnac modules via module_defaults.
+      # Set catc_debug: true for verbose SDK tracing.
+      catc_host:    198.18.129.100
+      catc_port:    443
+      catc_version: "2.3.7.9"   # CatC appliance is 2.3.7.10; SDK max is 2.3.7.9
+      catc_verify:  false
+      catc_debug:   false
+
+      # dnac_* aliases used by stages 04–09 (cisco.dnac module_defaults and
+      # raw ansible.builtin.uri calls). Derived from catc_*; do not edit.
+      dnac_host:     "{{ catc_host }}"
+      dnac_port:     "{{ catc_port }}"
+      dnac_version:  "{{ catc_version }}"
+      dnac_verify:   "{{ catc_verify }}"
+      dnac_debug:    "{{ catc_debug }}"
+      dnac_username: "{{ catc_username }}"
+      dnac_password: "{{ catc_password }}"
+      dnac_log: true
+      dnac_log_level: INFO
+
+      # ── Input file ────────────────────────────────────────────────────────
+      # Single source of truth for every stage. A relative path is resolved
+      # from this folder (Support/Resources/Ansible).
+      # Override at runtime: -e settings_json_path=path/to/settings.json
+      settings_json_path: "../../../Projects/BGP_EVPN/Settings/settings.json"
+
+  children:
+    # ── Lab devices (stage 10 — configuration backup) ─────────────────────
+    # IOS-XE: Border01/02, dhcp-server, dmz1, Leaf01/02, Spine01/02
+    # NX-OS:  Core-01, Core-02
+    lab_devices:
+      vars:
+        ansible_connection: ansible.netcommon.network_cli
+        ansible_user: "{{ vault_device_username }}"
+        ansible_password: "{{ vault_device_password }}"
+        ansible_become: true
+        ansible_become_method: enable
+        ansible_become_password: "{{ vault_device_enable_password }}"
+      children:
+        iosxe:
+          vars:
+            ansible_network_os: cisco.ios.ios
+          hosts:
+            Spine01:
+              ansible_host: 198.18.128.101
+            Spine02:
+              ansible_host: 198.18.128.102
+            Leaf01:
+              ansible_host: 198.18.128.103
+            Leaf02:
+              ansible_host: 198.18.128.104
+            Border01:
+              ansible_host: 198.18.128.105
+            Border02:
+              ansible_host: 198.18.128.106
+            dmz1:
+              ansible_host: 198.18.128.107
+            dhcp-server:
+              ansible_host: 198.18.128.110
+
+        nxos:
+          vars:
+            ansible_network_os: cisco.nxos.nxos
+          hosts:
+            Core-01:
+              ansible_host: 198.18.128.108
+            Core-02:
+              ansible_host: 198.18.128.109

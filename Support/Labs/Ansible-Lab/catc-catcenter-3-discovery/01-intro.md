@@ -1,10 +1,10 @@
 # Device Discovery and Site Assignment
 
-In this module we run two playbooks: **4.0 Device Discovery** discovers the pod devices over SSH and adds them to Catalyst Center's inventory; **5.0 Assign To Site** then moves each device from `Global` (where everything lands by default) into its correct hierarchy position.
+In this module we run two playbooks: **04 Device Discovery** discovers the pod devices over SSH and adds them to Catalyst Center's inventory; **05 Assign To Site** then moves each device from `Global` (where everything lands by default) into its correct hierarchy position.
 
 > References:
-> * [4.0 Device Discovery — full as-built](../../../Resources/Ansible/4.0-Cisco-Catalyst-Center-Device-Discovery/README.md)
-> * [5.0 Assign To Site — full as-built](../../../Resources/Ansible/5.0-Cisco-Catalyst-Center-Assign-To-Site/README.md)
+> * [04 Device Discovery — full as-built](../../../Resources/Ansible/docs/04-device-discovery.md)
+> * [05 Assign To Site — full as-built](../../../Resources/Ansible/docs/05-assign-to-site.md)
 
 ## Why Two Playbooks?
 
@@ -15,9 +15,9 @@ Catalyst Center's discovery flow has two distinct outcomes:
 
 Running discovery alone is enough to manage a device's inventory state but **not** to provision it — site placement is required for credentials, settings, templates, and Day-N config. The two responsibilities are split because real-world workflows often discover first (read-only) and place later (after a human approves the inventory).
 
-## What 4.0 Discovery Does
+## What 04 Discovery Does
 
-`device_discovery.yml` is a thin wrapper around the high-level `cisco.dnac.discovery_workflow_manager` module. The Workflow Manager module hides the four-step CatC discovery API set (`POST /v1/discovery`, `GET /v1/discovery/{id}/...`, `DELETE /v1/discovery/{id}` etc.) behind a single idempotent task.
+`04_device_discovery.yml` (role `device_discovery`) is a thin wrapper around the high-level `cisco.dnac.discovery_workflow_manager` module. The Workflow Manager module hides the four-step CatC discovery API set (`POST /v1/discovery`, `GET /v1/discovery/{id}/...`, `DELETE /v1/discovery/{id}` etc.) behind a single idempotent task.
 
 The flow is:
 
@@ -29,7 +29,7 @@ The flow is:
 | Submit one **MULTI RANGE** discovery job per pod | `cisco.dnac.discovery_workflow_manager state=merged` |
 | Track each job to completion | Module-internal polling |
 
-Catalyst Center then reaches each IP using SSH against the global credentials created in 3.0, validates them, and adds the reachable devices to **Provision → Inventory**.
+Catalyst Center then reaches each IP using SSH against the global credentials created in 03, validates them, and adds the reachable devices to **Provision → Inventory**.
 
 The relevant `settings.json` fragment:
 
@@ -42,9 +42,9 @@ The relevant `settings.json` fragment:
 }
 ```
 
-## What 5.0 Assign To Site Does
+## What 05 Assign To Site Does
 
-`assign_to_site.yml` reads the same `device_list` entries, groups IPs by their reconstructed site path, resolves each site's UUID via `cisco.dnac.site_info`, and calls `cisco.dnac.assign_device_to_site` once per site with the full IP list.
+`05_assign_to_site.yml` (role `site_assignment`) reads the same `device_list` entries, groups IPs by their reconstructed site path, resolves each site's UUID via `cisco.dnac.site_info`, and calls `cisco.dnac.assign_device_to_site` once per site with the full IP list.
 
 | Step | Module |
 |------|--------|
@@ -56,9 +56,9 @@ The operation is idempotent — devices that are already at the correct site are
 
 ## What You Will Do
 
-1. Encrypt `vault.yml` in both `4.0-...-Device-Discovery` and `5.0-...-Assign-To-Site` directories.
-2. Run `device_discovery.yml`. Verify in **Provision → Inventory** that devices appear with status *Reachable* / *Managed*.
-3. Run `assign_to_site.yml`. Verify each device's site column reflects its `settings.json` position.
+1. Confirm the shared `group_vars/all/vault.yml` from the orientation module is in place — both playbooks reuse it (no copy or encrypt step).
+2. Run `playbooks/04_device_discovery.yml`. Verify in **Provision → Inventory** that devices appear with status *Reachable* / *Managed*.
+3. Run `playbooks/05_assign_to_site.yml`. Verify each device's site column reflects its `settings.json` position.
 
 > **Prerequisites:** Modules 1 (Hierarchy) and 2 (Settings + Credentials) are complete. The CLI / SNMP / NETCONF credentials assigned to the site **must** match the actual device credentials, otherwise discovery will mark the device *Unreachable*.
 

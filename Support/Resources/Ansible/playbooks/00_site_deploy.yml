@@ -1,0 +1,45 @@
+---
+# Runs stages 01–09 in order against the Catalyst Center in inventory.yml.
+# Stage 10 (configuration backup) is separate: playbooks/10_backup_configs.yml.
+#
+# Run from Support/Resources/Ansible:
+#   ansible-playbook playbooks/00_site_deploy.yml
+#
+# import_playbook pulls in a whole stage playbook; its plays run here in the order listed.
+# Each stage keeps its own hosts, connection settings and roles.
+
+# Areas, buildings and floors (role site_hierarchy).
+- name: "01 - Create or update site hierarchy"
+  ansible.builtin.import_playbook: 01_site_hierarchy.yml
+
+# DHCP, DNS, NTP, time zone, banner, telemetry and AAA per site (role network_settings).
+- name: "02 - Apply network settings"
+  ansible.builtin.import_playbook: 02_network_settings.yml
+
+# CLI, SNMP v2c and NETCONF global credentials, assigned to sites (role device_credentials).
+- name: "03 - Apply device credentials"
+  ansible.builtin.import_playbook: 03_credentials.yml
+
+# One discovery job per site for the device IPs in settings.json (role device_discovery).
+- name: "04 - Discover devices"
+  ansible.builtin.import_playbook: 04_device_discovery.yml
+
+# Each discovered device is assigned to its site (role site_assignment).
+- name: "05 - Assign devices to site"
+  ansible.builtin.import_playbook: 05_assign_to_site.yml
+
+# Day-N and composite templates from GitHub into a template project (role template_gitops).
+- name: "06 - Synchronise templates from GitHub"
+  ansible.builtin.import_playbook: 06_sync_templates.yml
+
+# Switching network profile with its templates, assigned to the site (role network_profile).
+- name: "07 - Create switching network profile"
+  ansible.builtin.import_playbook: 07_network_profile.yml
+
+# SDA provisioning of each device at its site (role device_provisioning).
+- name: "08 - Provision devices"
+  ansible.builtin.import_playbook: 08_provision_devices.yml
+
+# Pushes the composite templates to their target devices (role composite_deployment).
+- name: "09 - Deploy composite templates"
+  ansible.builtin.import_playbook: 09_deploy_composite_template.yml

@@ -1,0 +1,57 @@
+---
+# Stage 06 — template synchronisation defaults.
+# Override in inventory.yml or with -e.
+
+# ── Git Repository Configuration ──────────────────────────────────────────
+# NOTE (Cisco Live London 2027 only): git_repo and git_repo_subfolder point at the
+# TECOPS-2599 development fork so the techtorial syncs the BGP EVPN templates that
+# live in this repository. Previous editions used
+# https://github.com/imanassypov/CatalystCenter-BGP-EVPN-VXLAN.git with
+# git_repo_subfolder "BGP EVPN".
+git_repo: "https://github.com/imanassypov/TECOPS-2599.git"
+# Branch to read the templates from.
+git_branch: "main"
+#git_branch: "fix/dict-of-dict-refactor"  # optional, defaults to main
+
+# Subfolder within the repository that contains the templates to sync.
+# Equivalent to the folder that git_local_dest previously pointed at.
+# Leave unset (or set to "") to scan the entire repository root.
+git_repo_subfolder: "Projects/BGP_EVPN/DayNTemplates"
+
+# git_api_base_url: "https://api.github.com"  # override for GitHub Enterprise
+# git_token is optional - define it in group_vars/all/vault.yml for private repos
+# or to raise API rate limits. When omitted, the playbook runs unauthenticated
+# (suitable for public repositories).
+
+# ── Catalyst Center Project Name ──────────────────────────────────────────
+# If specified here, it will override the default project name derived from the template file path
+#projectName: "BGP EVPN Site1"
+projectName: "Building P0"
+# Files ending in .<template_extension> are templates; .yml files are composite
+# definitions. Both are read from git_repo_subfolder.
+template_extension: "j2"
+
+# ── Template Configuration ────────────────────────────────────────────────
+# true adds the diff of each template's last commit as Jinja comments at its top.
+include_diff_header: false
+# Software type, variant and version label set on every template stage 06 syncs.
+default_software_type: "IOS"
+default_software_variant: "XE"
+default_template_version: "1.0"
+
+# Device Types: List of device series that can use these templates
+# Each entry must be a complete object with both product_family and product_series
+# This structure is required by the Catalyst Center API schema
+# Repetition of product_family is intentional - allows mixed families (switches + routers)
+default_device_types:
+  - product_family: "Switches and Hubs"
+    product_series: "Cisco Catalyst 9500 Series Switches"
+  - product_family: "Switches and Hubs"
+    product_series: "Cisco Catalyst 9000 Series Virtual Switches"
+  - product_family: "Switches and Hubs"
+    product_series: "Cisco Catalyst 9300 Series Switches"
+  - product_family: "Switches and Hubs"
+    product_series: "Cisco Catalyst 9400 Series Switches"
+
+# Maximum length of the per-template commit summary (date | message [author]).
+catc_template_summary_maxchar: 1024

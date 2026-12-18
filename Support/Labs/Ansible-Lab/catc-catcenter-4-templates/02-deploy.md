@@ -7,56 +7,65 @@
 
 > All commands run on the Script Server (`ssh root@198.18.133.28`) with the `~/tecops-venv` activated.
 
-## Step 1 — Inspect the Playbook Directory
+## Step 1 — Inspect the Playbook and Role
 
 ```bash
-cd ~/TECOPS-2599/Support/Resources/Ansible/6.0-Cisco-Catalyst-Center-Templates-Github-integration
-ls
+cd ~/TECOPS-2599/Support/Resources/Ansible
+ls playbooks/06_sync_templates.yml roles/template_gitops/defaults roles/template_gitops/tasks
 ```
 
 ```text
-ansible-git-catc.yml      process-composite.yml      requirements.yml
-ansible.cfg               process-template.yml       vault.yml.example
-inventory.yml             requirements.txt           README.md
+playbooks/06_sync_templates.yml
+
+roles/template_gitops/defaults:
+main.yml
+
+roles/template_gitops/tasks:
+main.yml  process_composite.yml  process_template.yml
 ```
 
-The two `process-*.yml` files are include files used by the main playbook:
+`playbooks/06_sync_templates.yml` sets the `cisco.dnac` connection defaults and runs the `template_gitops` role. The role's `tasks/main.yml` holds the main logic and includes two task files:
 
-* `process-template.yml` — runs once per simple `.j2` template (sync to CatC).
-* `process-composite.yml` — runs once per `.yml` composite definition (resolve members, sync as one composite template).
+* `process_template.yml` — runs once per simple `.j2` template (sync to CatC).
+* `process_composite.yml` — runs once per `.yml` composite definition (resolve members, sync as one composite template).
 
-## Step 2 — Confirm Inventory Variables
+## Step 2 — Confirm the Role Defaults
 
 ```bash
-grep -E '^(github|template)_' inventory.yml
+grep -E '^(git_|projectName)' roles/template_gitops/defaults/main.yml
 ```
 
 For this lab the values should be:
 
 ```yaml
-github_owner: kebaldwi
-github_repo:  TECOPS-2599
-github_branch: main
-github_path:   Projects/BGP_EVPN/DayNTemplates
-template_project_name: TECOPS-2599
+git_repo: "https://github.com/imanassypov/TECOPS-2599.git"
+git_branch: "main"
+git_repo_subfolder: "Projects/BGP_EVPN/DayNTemplates"
+projectName: "Building P0"
 ```
 
-## Step 3 — Encrypt the Vault
+To use different values, override them in the shared `inventory.yml` or with `-e`.
+
+## Step 3 — Confirm the Shared Vault
+
+The playbook reuses the shared vault you created in [Lab Setup](../catc-catcenter-0-orientation/04-labsetup.md#encrypt-in-place-workflow). There is nothing to copy or encrypt:
 
 ```bash
-cp vault.yml.example vault.yml
-# Optional: edit and add `git_token: ghp_xxxxx` to raise GitHub's anonymous rate limit (60/hr → 5,000/hr)
-ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass
+head -1 group_vars/all/vault.yml
+# Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
-For the public `kebaldwi/TECOPS-2599` repo, anonymous access is sufficient — no `git_token` is required.
+Optional: to raise GitHub's anonymous rate limit (60/hr → 5,000/hr), add `git_token: your_github_pat_here` with `ansible-vault edit group_vars/all/vault.yml`.
+
+For the public repository in `git_repo`, anonymous access is sufficient — no `git_token` is required.
 
 ## Step 4 — Run the Playbook
 
 ```bash
-ansible-playbook -i inventory.yml ansible-git-catc.yml \
-    --vault-password-file ~/.vault_pass
+ansible-playbook playbooks/06_sync_templates.yml
 ```
+
+This stage follows the shared `catc_debug: false` setting from `inventory.yml`. Add `-e catc_debug=true` if you want the verbose SDK output.
 
 Expect roughly the following stages in the console:
 
@@ -67,8 +76,8 @@ Expect roughly the following stages in the console:
 | Per-template fetch | `Fetch raw template ...` (one task per `.j2`) |
 | Per-composite fetch | `Read composite definition ...` (one task per `.yml`) |
 | Topological ordering | `Build template processing order` |
-| CatC sync — flat templates | `process-template.yml` include — one *changed* per new/updated template |
-| CatC sync — composites | `process-composite.yml` include — one *changed* per composite |
+| CatC sync — flat templates | `process_template.yml` include — one *changed* per new/updated template |
+| CatC sync — composites | `process_composite.yml` include — one *changed* per composite |
 
 A successful first run produces `changed > 0` (every template is being created). Re-running with no source changes returns `changed=0`.
 
@@ -78,7 +87,7 @@ A successful first run produces `changed > 0` (every template is being created).
 
    ![Template Editor](../../images/ansible/templates/templates.png?raw=true)
 
-2. Expand the project named `TECOPS-2599` (or whatever you configured in `inventory.yml`). You should see:
+2. Expand the project named by `projectName` (see Step 2, or your override). You should see:
 
     - One entry per `.j2` file under `Projects/BGP_EVPN/DayNTemplates` in the repo.
     - One **composite** template per `.yml` file (notably `BGP-EVPN-BUILD`).

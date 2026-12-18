@@ -1,0 +1,39 @@
+# ============================================================================
+# Authors
+# ============================================================================
+# | Name            | Role                              | Contact              |
+# |-----------------|-----------------------------------|----------------------|
+# | Igor Manassypov | Systems Engineer                  | imanassy@cisco.com   |
+# Copyright © 2024-2026 Cisco Systems, Inc. All rights reserved.
+# ============================================================================
+
+---
+# Stage 04 — Starts a Catalyst Center discovery job for the device IPs of each site in
+# settings.json. Roles: catc_common, device_discovery.
+# Run from Support/Resources/Ansible: ansible-playbook playbooks/04_device_discovery.yml
+- name: Discover Devices in Catalyst Center from settings.json
+  # hosts: the inventory host or group to run on. catalyst_center has a local connection:
+  # tasks run on this machine and call the Catalyst Center REST API.
+  hosts: catalyst_center
+  # No fact gathering: the tasks only call the API, so facts about the host are not needed.
+  gather_facts: false
+
+  # module_defaults: connection settings added to every call of the listed module, so tasks
+  # do not repeat them. The dnac_* values are set in inventory.yml (derived from catc_*).
+  module_defaults:
+    cisco.dnac.discovery_workflow_manager:
+      dnac_host: "{{ dnac_host }}"
+      dnac_username: "{{ dnac_username }}"
+      dnac_password: "{{ dnac_password }}"
+      dnac_verify: "{{ dnac_verify }}"
+      dnac_port: "{{ dnac_port }}"
+      dnac_version: "{{ dnac_version }}"
+      dnac_debug: "{{ dnac_debug }}"
+      dnac_log_level: "{{ dnac_log_level }}"
+      dnac_log: "{{ dnac_log }}"
+
+  # Roles run in order: catc_common loads settings.json into settings_data, then
+  # device_discovery runs the discovery jobs.
+  roles:
+    - role: catc_common
+    - role: device_discovery

@@ -1,0 +1,31 @@
+---
+# Keeps the newest backup_retention_count timestamped folders and removes the rest.
+
+# Lists the backup folders on this machine (delegate_to: localhost), once per run
+# (run_once); register keeps the list in backup_dirs.
+- name: Find timestamped backup directories on controller
+  ansible.builtin.find:
+    paths: "{{ backup_root_dir }}"
+    file_type: directory
+    recurse: false
+  register: backup_dirs
+  delegate_to: localhost
+  run_once: true
+
+# Sorts the folders newest first and keeps everything after the first
+# backup_retention_count entries: those are the folders to delete.
+- name: Build list of old backup directories to prune
+  ansible.builtin.set_fact:
+    backup_dirs_to_prune: "{{ (backup_dirs.files | sort(attribute='mtime', reverse=true))[backup_retention_count | int:] }}"
+  delegate_to: localhost
+  run_once: true
+
+# loop runs the task once per old folder (item); when skips it if there is none.
+- name: Remove pruned backup directories from controller
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ backup_dirs_to_prune }}"
+  when: backup_dirs_to_prune | length > 0
+  delegate_to: localhost
+  run_once: true

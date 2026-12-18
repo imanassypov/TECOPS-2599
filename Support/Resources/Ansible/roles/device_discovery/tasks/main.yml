@@ -1,0 +1,88 @@
+---
+# Stage 04 — Discover devices in Catalyst Center from settings.json.
+# Expects settings_data from the catc_common role (Step 1).
+
+# ── Step 2: Build discovery config list ──────────────────────────────────
+#
+# Each entry in settings.json that has a non-null device_list produces one
+# discovery task.  The device_list is a comma-separated string of IPs that
+# is split into the module's ip_address_list.
+#
+# The discovery name is derived from the deepest non-null hierarchy field
+# (Floor > Bldg > Area > Parent) to give each discovery a meaningful label.
+#
+# Discovery uses the global credentials already configured in Catalyst
+# Center (cli_credentials_list references description + username only).
+# discovery_type MULTI RANGE is used so that non-contiguous individual
+# IPs are each treated as a separate target.
+#
+# set_fact stores discovery_list for later tasks. namespace() lets the Jinja loop keep
+# appending to ns.result across loop passes.
+# global_credentials names credentials by description; they must already exist in
+# Catalyst Center (stage 03 creates them).
+- name: Build discovery config list
+  ansible.builtin.set_fact:
+    discovery_list: >-
+      {%- set ns = namespace(result=[]) -%}
+      {%- for entry in settings_data.project -%}
+        {%- if entry.device_list -%}
+          {%- set ips = entry.device_list.split(',') | map('trim') | list -%}
+          {%- set parent = entry.HierarchyParent | default('Global') -%}
+          {%- set area   = entry.HierarchyArea   | default('') -%}
+          {%- set bldg   = entry.HierarchyBldg   | default('') -%}
+          {%- set floor  = entry.HierarchyFloor  | default('') -%}
+          {%- if floor -%}
+            {%- set disc_name = parent + '/' + area + '/' + bldg + '/' + floor -%}
+          {%- elif bldg -%}
+            {%- set disc_name = parent + '/' + area + '/' + bldg -%}
+          {%- elif area -%}
+            {%- set disc_name = parent + '/' + area -%}
+          {%- else -%}
+            {%- set disc_name = parent -%}
+          {%- endif -%}
+          {%- set disc = {
+            'discovery_name': disc_name,
+            'discovery_type': 'MULTI RANGE',
+            'ip_address_list': ips,
+            'protocol_order': 'ssh',
+            'retry': 5,
+            'timeout': 3,
+            'preferred_mgmt_ip_method': 'UseLoopBack',
+            'discovery_specific_credentials': {
+              'net_conf_port': '830'
+            },
+            'global_credentials': {
+              'cli_credentials_list': [{'description': 'CLI-net-admin', 'username': 'net-admin'}],
+              'snmp_v2_read_credential_list': [{'description': 'RO'}],
+              'snmp_v2_write_credential_list': [{'description': 'RW'}],
+              'net_conf_port_list': [{'description': 'NETCONF-netadmin'}]
+            }
+          } -%}
+          {%- set ns.result = ns.result + [disc] -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ ns.result }}
+
+# assert stops the play if no settings.json entry has a device_list.
+- name: Validate discovery list is non-empty
+  ansible.builtin.assert:
+    that: discovery_list | length > 0
+    fail_msg: "No entries with device_list found in input JSON."
+    success_msg: "{{ discovery_list | length }} discovery task(s) to run."
+
+# ── Step 3: Run device discovery ─────────────────────────────────────────
+# loop runs the module once per discovery entry; item is the current entry.
+- name: "Discover devices"
+  cisco.dnac.discovery_workflow_manager:
+    state: merged
+    config:
+      - "{{ item }}"
+  loop: "{{ discovery_list }}"
+
+# ── Step 4: Summary ────────────────────────────────────────────────────────
+- name: Device discovery complete
+  ansible.builtin.debug:
+    msg:
+      - "Device discovery submitted successfully"
+      - "Discovery tasks run: {{ discovery_list | length }}"
+      - "Devices targeted: {{ discovery_list | map(attribute='ip_address_list') | flatten | join(', ') }}"

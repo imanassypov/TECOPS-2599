@@ -1,0 +1,40 @@
+---
+# Stage 11 — catc_cleanup role defaults. playbooks/11_reset.yml sets the first four
+# from -e reset_plan_only, reset_skip, reset_keep_sites and reset_device_config.
+
+# Read-only run: query Catalyst Center and print the plan, change nothing.
+catc_cleanup_plan_only: false
+
+# Steps to leave alone: provisioning, profiles, templates, devices, discovery,
+# credentials, network_settings, sites.
+catc_cleanup_skip: []
+
+# Extra site paths that are never deleted (for example an area that existed
+# before the pipeline ran). Their ancestors are kept too.
+catc_cleanup_keep_sites: []
+
+# true (day-0) = Catalyst Center also removes the configuration it put on the
+# devices (cleanUpConfig on un-provision; clean_config on inventory delete, which
+# uses its delete-with-configuration-cleanup API and is required for provisioned
+# devices); false = remove the objects from Catalyst Center only.
+catc_cleanup_device_config: true
+
+# Template or template-version descriptions that match this were written by
+# stage 06 (roles/template_gitops: "Template synced from Git ..." and
+# "Composite template synced from Git repository").
+catc_cleanup_template_signature: "^(Composite t|T)emplate synced from "
+
+# Catalyst Center async task polling (36 x 5 s = 3 min).
+# Raise the retries if deletions time out.
+catc_cleanup_task_retries: 36
+catc_cleanup_task_delay: 5
+
+# Inputs mapped by playbooks/11_reset.yml from settings.json.
+catc_cleanup_sites: []
+catc_cleanup_device_ips: []
+catc_cleanup_discovery_names: []
+catc_cleanup_credentials: []
+catc_cleanup_profiles: []
+catc_cleanup_template_projects: []
+catc_cleanup_network_settings: []
+catc_cleanup_deployments: []

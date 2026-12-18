@@ -1,0 +1,44 @@
+---
+# Stage 10 — Back up the running configuration of every lab device.
+# Writes config-backups/<YYYYMMDD-HHMMSS>/<hostname>.cfg in this folder and
+# keeps the newest backup_retention_count runs (roles/config_backup/defaults).
+# Role config_backup does the work, in three plays. Run from Support/Resources/Ansible:
+#   ansible-playbook playbooks/10_backup_configs.yml
+
+- name: Initialize shared backup timestamp
+  # localhost is this machine. This play only records the run timestamp.
+  hosts: localhost
+  # No fact gathering: nothing in this playbook needs facts about the hosts.
+  gather_facts: false
+  tasks:
+    # import_role with tasks_from runs one task file of a role instead of tasks/main.yml.
+    - name: Set shared backup timestamp
+      ansible.builtin.import_role:
+        name: config_backup
+        tasks_from: timestamp.yml
+
+- name: Backup running-config from IOS-XE devices
+  # iosxe: the IOS-XE lab devices in inventory.yml, reached over SSH (network_cli).
+  hosts: iosxe
+  gather_facts: false
+  tasks:
+    - name: Back up IOS-XE devices
+      ansible.builtin.import_role:
+        name: config_backup
+        tasks_from: iosxe.yml
+
+- name: Backup running-config from NX-OS devices
+  # nxos: the NX-OS lab devices in inventory.yml, reached over SSH (network_cli).
+  hosts: nxos
+  gather_facts: false
+  tasks:
+    - name: Back up NX-OS devices
+      ansible.builtin.import_role:
+        name: config_backup
+        tasks_from: nxos.yml
+
+    # Runs once, after the backups, and deletes the oldest backup folders (see prune.yml).
+    - name: Prune old backups
+      ansible.builtin.import_role:
+        name: config_backup
+        tasks_from: prune.yml

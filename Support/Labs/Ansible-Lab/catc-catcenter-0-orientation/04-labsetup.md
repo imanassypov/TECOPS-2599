@@ -1,6 +1,6 @@
 # Lab Setup — Inventory, Vault, and Running a Playbook
 
-This section explains the **execution pattern** that every later module follows. Once you understand it here, the per-module deploy guides become very short — they are mostly just `cd <directory>` and `ansible-playbook ...`.
+This section explains the **execution pattern** that every later module follows and creates the shared vault that every playbook uses. Once you understand it here, the per-module deploy guides become very short — they are mostly just `ansible-playbook playbooks/<NN>_<name>.yml`, run from the same folder.
 
 ## Overview Video
 
@@ -9,24 +9,30 @@ This section explains the **execution pattern** that every later module follows.
 
 ## The Repeating Pattern
 
-Each playbook directory under [`Support/Resources/Ansible`](../../../Resources/Ansible/README.md) follows the same shape:
+Every playbook lives in one Ansible project under [`Support/Resources/Ansible`](../../../Resources/Ansible/README.md) and shares its configuration:
 
 ```text
-N.0-Cisco-Catalyst-Center-<Function>/
-├── ansible.cfg              # local config (vault, callback plugins)
-├── inventory.yml            # connection + path variables
-├── requirements.txt         # Python deps (already satisfied by install-ansible.sh)
-├── requirements.yml         # Galaxy collections (already satisfied by install-ansible.sh)
-├── vault.yml.example        # template — tells you which credentials are needed
-├── <playbook>.yml           # the actual playbook
-└── tasks/                   # included task files (when present)
+Support/Resources/Ansible/
+├── ansible.cfg                  # shared config (inventory, roles path, vault password file)
+├── inventory.yml                # connection + path variables for every playbook
+├── requirements.txt             # Python deps (already satisfied by install-ansible.sh)
+├── requirements.yml             # Galaxy collections (already satisfied by install-ansible.sh)
+├── group_vars/all/
+│   └── vault.yml.example        # template — tells you which credentials are needed
+├── playbooks/
+│   ├── 00_site_deploy.yml       # runs 01–09 in order
+│   └── 01_site_hierarchy.yml … 10_backup_configs.yml
+├── roles/
+│   ├── catc_common/             # loads and validates settings.json
+│   └── <one role per stage>/    # tasks/main.yml (+ included task files), defaults/main.yml
+└── docs/                        # as-built documentation per stage + diagrams/
 ```
 
-To run any playbook you do three things, **once per directory**:
+To run any playbook you do three things. The first two happen **once**, in this section:
 
-1. Copy `vault.yml.example` → `vault.yml` and fill in credentials.
-2. Encrypt `vault.yml` with the master password from `~/.vault_pass`.
-3. Run the playbook with `ansible-playbook -i inventory.yml <playbook>.yml --vault-password-file ~/.vault_pass`.
+1. Copy `group_vars/all/vault.yml.example` → `group_vars/all/vault.yml` and fill in credentials.
+2. Encrypt `group_vars/all/vault.yml` with the master password from `~/.vault_pass`.
+3. From `Support/Resources/Ansible`, run the playbook with `ansible-playbook playbooks/<NN>_<name>.yml`.
 
 ## The Source of Truth — `settings.json`
 
@@ -36,75 +42,84 @@ The intent that drives every playbook in this suite lives in a single file:
 ~/TECOPS-2599/Projects/BGP_EVPN/Settings/settings.json
 ```
 
-This is the same file consumed by the Cisco Workflows track. Each playbook reads it (the path is set in each `inventory.yml` as `settings_json_path`) and acts on the relevant block:
+This is the same file consumed by the Cisco Workflows track. Each playbook reads it (the path is set once in the shared `inventory.yml` as `settings_json_path`) and acts on the relevant block:
 
 | Block in `settings.json` | Consumed by |
 |--------------------------|-------------|
-| `HierarchyParent / Area / Bldg / Floor / BldgAddress` | 1.0 Hierarchy |
-| `network_settings` | 2.0 Settings |
-| `device_credentials` / `assign_credentials` | 3.0 Credentials |
-| `device_list` | 4.0 Discovery, 5.0 Assign-to-Site, 8.0 Provision |
-| `network_profile` | 7.0 Network Profile |
-| `DayNTemplateNames` | 9.0 Composite Deploy |
+| `HierarchyParent / Area / Bldg / Floor / BldgAddress` | 01 Hierarchy |
+| `network_settings` | 02 Settings |
+| `device_credentials` / `assign_credentials` | 03 Credentials |
+| `device_list` | 04 Discovery, 05 Assign-to-Site, 08 Provision |
+| `network_profile` | 07 Network Profile |
+| `DayNTemplateNames` | 09 Composite Deploy |
 
 Edit this single file and every downstream playbook will pick up the change on its next run.
 
 ## The Vault — Credentials at Rest
 
-`vault.yml.example` in each directory is a YAML file with placeholder values telling you which variables that playbook needs. For example, in `1.0-Cisco-Catalyst-Center-Site-Hierarchy/vault.yml.example`:
+`group_vars/all/vault.yml.example` is a YAML file with placeholder values for every variable the playbooks need. Ansible loads `group_vars/all/vault.yml` automatically for every playbook, so no playbook lists it:
 
 ```yaml
-catc_username: admin
-catc_password: C1sco12345
+catc_username: "admin"
+catc_password: "your_catc_password_here"
+vault_device_username: "admin"
+vault_device_password: "your_login_password_here"
+vault_device_enable_password: "your_enable_password_here"
+# git_token: "your_github_pat_here"
 ```
 
 The required-variable matrix is:
 
 | Playbook | Required Vault Variables |
 |----------|--------------------------|
-| 1.0 Hierarchy | `catc_username`, `catc_password` |
-| 2.0 Settings | `catc_username`, `catc_password` |
-| 3.0 Credentials | `catc_username`, `catc_password` |
-| 4.0 Discovery | `dnac_username`, `dnac_password` |
-| 5.0 Assign-to-Site | `dnac_username`, `dnac_password` |
-| 6.0 Templates GitHub | `dnac_username`, `dnac_password` (+ optional `git_token` for private repos) |
-| 7.0 Network Profile | `dnac_username`, `dnac_password` |
-| 8.0 Provision Devices | `dnac_username`, `dnac_password` |
-| 9.0 Composite Deploy | `dnac_username`, `dnac_password` |
+| 01 Hierarchy | `catc_username`, `catc_password` |
+| 02 Settings | `catc_username`, `catc_password` |
+| 03 Credentials | `catc_username`, `catc_password` |
+| 04 Discovery | `catc_username`, `catc_password` |
+| 05 Assign-to-Site | `catc_username`, `catc_password` |
+| 06 Templates GitHub | `catc_username`, `catc_password` (+ optional `git_token` for private repos) |
+| 07 Network Profile | `catc_username`, `catc_password` |
+| 08 Provision Devices | `catc_username`, `catc_password` |
+| 09 Composite Deploy | `catc_username`, `catc_password` |
+| 10 Backup My Configs | `vault_device_username`, `vault_device_password`, `vault_device_enable_password` |
 
-For DCLOUD, both username and password are always `admin` / `C1sco12345`.
+Stages 04–09 use `dnac_*` connection variables, but `inventory.yml` derives them from `catc_*`, so the vault no longer needs `dnac_username` / `dnac_password`. The `vault_device_*` values are only used by the companion stage 10 backup playbook, which is not part of the lab modules.
+
+For DCLOUD, `catc_username` / `catc_password` are always `admin` / `C1sco12345`.
 
 ### Encrypt-in-Place Workflow
 
 ```bash
-cd ~/TECOPS-2599/Support/Resources/Ansible/1.0-Cisco-Catalyst-Center-Site-Hierarchy
+cd ~/TECOPS-2599/Support/Resources/Ansible
 
 # 1. Create plain-text vault from the template
-cp vault.yml.example vault.yml
+cp group_vars/all/vault.yml.example group_vars/all/vault.yml
 
-# 2. Edit vault.yml with your values (already correct for DCLOUD)
-nano vault.yml
+# 2. Replace the placeholder values (for DCLOUD: admin / C1sco12345)
+nano group_vars/all/vault.yml
 
-# 3. Encrypt it in place — uses the master password from ~/.vault_pass
-ansible-vault encrypt vault.yml --vault-password-file ~/.vault_pass
+# 3. Encrypt it in place — ansible.cfg supplies the master password from ~/.vault_pass
+ansible-vault encrypt group_vars/all/vault.yml
 
 # Verify
-head -1 vault.yml
+head -1 group_vars/all/vault.yml
 # Expect: $ANSIBLE_VAULT;1.1;AES256
 ```
 
-Repeat for every module's directory. The good news: the vault contents are typically identical (same `admin / C1sco12345`) so you can copy `vault.yml` from the previous module and skip the `nano` step.
+You only do this once. Every later module reuses this vault — there is nothing to copy or encrypt in the module deploy guides. To change a value later, run `ansible-vault edit group_vars/all/vault.yml` (or `ansible-vault view` / `ansible-vault rekey`).
 
 > [!TIP]
-> The encrypted `vault.yml` is `.gitignore`d at the root of the resources tree. The unencrypted `vault.yml.example` is committed for documentation. **Never commit a decrypted `vault.yml`.**
+> `vault.yml` is listed in the repository `.gitignore`. The unencrypted `group_vars/all/vault.yml.example` is committed for documentation. **Never commit a decrypted `vault.yml`.**
 
 ## Running a Playbook — The One-Liner
 
-Once a directory's `vault.yml` is encrypted, running the playbook is always:
+Once `group_vars/all/vault.yml` is encrypted, running a playbook from `~/TECOPS-2599/Support/Resources/Ansible` is always:
 
 ```bash
-ansible-playbook -i inventory.yml <playbook>.yml --vault-password-file ~/.vault_pass
+ansible-playbook playbooks/<NN>_<name>.yml
 ```
+
+`ansible.cfg` supplies the inventory and the vault password file, so `-i inventory.yml` and `--vault-password-file` are not needed. To run stages 01–09 in one go, use `ansible-playbook playbooks/00_site_deploy.yml`; the lab modules run them one at a time.
 
 Useful flags:
 
@@ -135,10 +150,9 @@ Re-running a successful playbook should always produce `changed=0` — that is *
 
 You are fully set up. From here, every module follows the same drumbeat:
 
-1. `cd` into the module's directory under `Support/Resources/Ansible`.
-2. Encrypt that directory's `vault.yml`.
-3. Run the playbook.
-4. Verify the result in the Catalyst Center UI.
+1. `cd ~/TECOPS-2599/Support/Resources/Ansible` — the same folder for every module.
+2. Run the module's playbook from `playbooks/` (it reuses the shared vault you created above).
+3. Verify the result in the Catalyst Center UI.
 
 > [**Next Module**](../catc-catcenter-1-hierarchy/01-intro.md)
 
