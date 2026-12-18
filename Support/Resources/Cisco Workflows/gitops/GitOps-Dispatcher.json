@@ -271,12 +271,12 @@
           "relative_url": "/graphql",
           "runtime_user": {
             "override_target_runtime_user": true,
-            "runtime_user_id": "definition_runtime_user_02UMM14H2QDFO4LwVxzZknihvvo27r3Y2tN"
+            "runtime_user_id": "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID"
           },
           "skip_execution": false,
           "target": {
             "override_workflow_target": true,
-            "target_id": "definition_target_02Q3KUIL1M43W4P7K6o5bDcSLGxcyavtM0P"
+            "target_id": "REPLACE_WITH_GITHUB_TARGET_ID"
           }
         },
         "object_type": "definition_activity"
@@ -440,12 +440,12 @@
               "relative_url": "/graphql",
               "runtime_user": {
                 "override_target_runtime_user": true,
-                "runtime_user_id": "definition_runtime_user_02UMM14H2QDFO4LwVxzZknihvvo27r3Y2tN"
+                "runtime_user_id": "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID"
               },
               "skip_execution": false,
               "target": {
                 "override_workflow_target": true,
-                "target_id": "definition_target_02Q3KUIL1M43W4P7K6o5bDcSLGxcyavtM0P"
+                "target_id": "REPLACE_WITH_GITHUB_TARGET_ID"
               }
             },
             "object_type": "definition_activity"
@@ -603,12 +603,12 @@
               "relative_url": "/repos/$workflow.definition_workflow_03GYKURFWH79RF2tVcCkhEwD6OV8f3PoX0R.input.variable_workflow_03GQ77AAOTRSVNIMME2A4yWk0wOBGUQ6oqr$/contents/$activity.definition_activity_03GAO3ZP8YE11BApxRSeWazfhe220j5uMZM.input.source_array[@]$?ref=main",
               "runtime_user": {
                 "override_target_runtime_user": true,
-                "runtime_user_id": "definition_runtime_user_02UMM14H2QDFO4LwVxzZknihvvo27r3Y2tN"
+                "runtime_user_id": "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID"
               },
               "skip_execution": false,
               "target": {
                 "override_workflow_target": true,
-                "target_id": "definition_target_02Q3KUIL1M43W4P7K6o5bDcSLGxcyavtM0P"
+                "target_id": "REPLACE_WITH_GITHUB_TARGET_ID"
               }
             },
             "object_type": "definition_activity"
@@ -1111,15 +1111,15 @@
     }
   },
   "targets": {
-    "definition_target_02Q3KUIL1M43W4P7K6o5bDcSLGxcyavtM0P": {
-      "unique_name": "definition_target_02Q3KUIL1M43W4P7K6o5bDcSLGxcyavtM0P",
+    "REPLACE_WITH_GITHUB_TARGET_ID": {
+      "unique_name": "REPLACE_WITH_GITHUB_TARGET_ID",
       "name": "GITHUB",
       "title": "GITHUB",
       "type": "web-service.endpoint",
       "base_type": "target",
       "object_type": "definition_target",
       "properties": {
-        "default_runtime_user_id": "definition_runtime_user_02UMM14H2QDFO4LwVxzZknihvvo27r3Y2tN",
+        "default_runtime_user_id": "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID",
         "description": "",
         "disable_certificate_validation": false,
         "display_name": "GITHUB",
@@ -1149,8 +1149,8 @@
     }
   },
   "runtime_users": {
-    "definition_runtime_user_02UMM14H2QDFO4LwVxzZknihvvo27r3Y2tN": {
-      "unique_name": "definition_runtime_user_02UMM14H2QDFO4LwVxzZknihvvo27r3Y2tN",
+    "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID": {
+      "unique_name": "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID",
       "name": "REPO-KEYS",
       "title": "REPO-KEYS",
       "type": "runtime_user.web-service_bearer_credentials",
@@ -1960,12 +1960,12 @@
                           "relative_url": "$activity.definition_activity_03GTASQSM7PWJQUWiC5pgtSFYa6qKTTk026.output.script_queries.path$",
                           "runtime_user": {
                             "override_target_runtime_user": true,
-                            "runtime_user_id": "definition_runtime_user_02UMM14H2QDFO4LwVxzZknihvvo27r3Y2tN"
+                            "runtime_user_id": "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID"
                           },
                           "skip_execution": false,
                           "target": {
                             "override_workflow_target": true,
-                            "target_id": "definition_target_02Q3KUIL1M43W4P7K6o5bDcSLGxcyavtM0P"
+                            "target_id": "REPLACE_WITH_GITHUB_TARGET_ID"
                           }
                         },
                         "object_type": "definition_activity"
@@ -2040,12 +2040,12 @@
                           "relative_url": "$activity.definition_activity_03GTASQSM7PWJQUWiC5pgtSFYa6qKTTk026.output.script_queries.path$",
                           "runtime_user": {
                             "override_target_runtime_user": true,
-                            "runtime_user_id": "definition_runtime_user_02UMM14H2QDFO4LwVxzZknihvvo27r3Y2tN"
+                            "runtime_user_id": "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID"
                           },
                           "skip_execution": false,
                           "target": {
                             "override_workflow_target": true,
-                            "target_id": "definition_target_02Q3KUIL1M43W4P7K6o5bDcSLGxcyavtM0P"
+                            "target_id": "REPLACE_WITH_GITHUB_TARGET_ID"
                           }
                         },
                         "object_type": "definition_activity"

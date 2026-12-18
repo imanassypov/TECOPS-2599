@@ -19,7 +19,8 @@ import build_workflows as bw  # noqa: E402
 
 REF_RE = re.compile(r"\$(workflow|activity)\.([A-Za-z0-9_]+)\.([^$]+)\$")
 ID_RE = re.compile(r"(definition_workflow|definition_activity|variable_workflow)_[0-9A-Za-z]{35}")
-PLACEHOLDERS = {bw.SERVER_TARGET, bw.SERVER_KEY, bw.SERVER_REMOTE}
+GITHUB_PLACEHOLDERS = {bw.GITHUB_TARGET, bw.GITHUB_KEY}
+SERVER_PLACEHOLDERS = {bw.SERVER_TARGET, bw.SERVER_KEY, bw.SERVER_REMOTE}
 BUILT = bw.build()
 
 
@@ -63,7 +64,8 @@ class BuildTests(unittest.TestCase):
             for uid in ids:
                 self.assertRegex(uid, ID_RE, name)
             found = set(re.findall(r"REPLACE_WITH_[A-Z_]+", text))
-            self.assertEqual(found, PLACEHOLDERS if name == bw.DISPATCHER_FILE else set(), name)
+            expected = GITHUB_PLACEHOLDERS | (SERVER_PLACEHOLDERS if name == bw.DISPATCHER_FILE else set())
+            self.assertEqual(found, expected, name)
             self.assertEqual(export["dependent_workflows"], [s["workflow"]["unique_name"] for s in export["subworkflows"]])
 
     def test_every_reference_resolves_and_has_run(self):
@@ -197,34 +199,64 @@ class BuildTests(unittest.TestCase):
 
 
 class PrepareImportTests(unittest.TestCase):
-    TARGET = "definition_target_" + "A" * 35
-    KEY = "definition_runtime_user_" + "B" * 35
+    GH_TARGET = "definition_target_" + "A" * 35
+    GH_KEY = "definition_runtime_user_" + "B" * 35
+    SRV_TARGET = "definition_target_" + "D" * 35
+    SRV_KEY = "definition_runtime_user_" + "E" * 35
     REMOTE = "C" * 35
 
-    def client(self, key_type="runtime_user.terminal_key_credentials"):
+    def client(self, gh_key_type="runtime_user.web-service_bearer_credentials", host="api.github.com"):
         replies = {
-            "targets": [{"unique_name": self.TARGET, "name": "TECOPS Script Server",
+            "targets": [{"unique_name": self.GH_TARGET, "name": "GitHub TECOPS-2599", "type": "web-service.endpoint"},
+                        {"unique_name": self.SRV_TARGET, "name": "TECOPS Script Server",
                          "type": "terminal.unix_linux_endpoint"}],
-            f"targets/{self.TARGET}": {"unique_name": self.TARGET, "properties": {
-                "default_runtime_user_id": self.KEY, "ao_remote_id": self.REMOTE}},
-            "runtime_users": [{"unique_name": self.KEY, "type": key_type}],
+            f"targets/{self.GH_TARGET}": {"properties": {"default_runtime_user_id": self.GH_KEY, "host": host,
+                                                          "protocol": "https"}},
+            f"targets/{self.SRV_TARGET}": {"properties": {"default_runtime_user_id": self.SRV_KEY,
+                                                           "ao_remote_id": self.REMOTE}},
+            "runtime_users": [{"unique_name": self.GH_KEY, "name": "github-gitops", "type": gh_key_type},
+                              {"unique_name": self.SRV_KEY, "name": "script-server-dcloud",
+                               "type": "runtime_user.terminal_key_credentials"}],
         }
         return type("FakeClient", (), {"get": lambda _self, resource: replies[resource]})()
 
-    def test_fills_the_placeholders(self):
+    def test_fills_the_placeholders_and_tenant_names(self):
         import prepare_import as pi
+        ids, names = pi.discover(self.client(), "GitHub TECOPS-2599", "TECOPS Script Server")
         with tempfile.TemporaryDirectory() as tmp:
-            out = pi.render(pi.discover(self.client(), "TECOPS Script Server"), Path(tmp) / "out")
-            text = (out / bw.DISPATCHER_FILE).read_text()
-            self.assertNotIn("REPLACE_WITH_", text)
-            self.assertIn(self.TARGET, text)
-            self.assertEqual((out / bw.EDITOR_FILE).read_text(), BUILT[bw.EDITOR_FILE])
+            out = pi.render(ids, names, Path(tmp) / "out")
+            for name in (bw.EDITOR_FILE, bw.DISPATCHER_FILE):
+                text = (out / name).read_text()
+                self.assertNotIn("REPLACE_WITH_", text)
+                self.assertIn(self.GH_KEY, text)
+            editor = json.loads((out / bw.EDITOR_FILE).read_text())
+            self.assertEqual(editor["targets"][self.GH_TARGET]["name"], "GitHub TECOPS-2599")
+            self.assertEqual(editor["runtime_users"][self.GH_KEY]["properties"]["display_name"], "github-gitops")
+            self.assertEqual(editor["runtime_users"][self.GH_KEY]["properties"]["bearer_token"], "*****")
+            self.assertNotIn(self.SRV_TARGET, (out / bw.EDITOR_FILE).read_text())
+            self.assertIn(self.REMOTE, (out / bw.DISPATCHER_FILE).read_text())
+
+    def test_editor_only_needs_no_script_server(self):
+        import prepare_import as pi
+        ids, names = pi.discover(self.client(), "GitHub TECOPS-2599")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pi.render(ids, names, Path(tmp) / "out", (bw.EDITOR_FILE,))
+            self.assertEqual(sorted(p.name for p in out.iterdir()), [bw.EDITOR_FILE])
+            with self.assertRaises(pi.SetupError):  # the Dispatcher still needs the Script Server IDs
+                pi.render(ids, names, Path(tmp) / "both")
+
+    def test_refuses_wrong_targets_and_folders(self):
+        import prepare_import as pi
+        for client, target in ((self.client(), "GITHUB"),
+                               (self.client(gh_key_type="runtime_user.terminal_key_credentials"), "GitHub TECOPS-2599"),
+                               (self.client(host="github.example.com"), "GitHub TECOPS-2599"),
+                               (self.client(), "TECOPS Script Server")):
+            with self.assertRaises(pi.SetupError, msg=target):
+                pi.discover(client, target)
         with self.assertRaises(pi.SetupError):
-            pi.discover(self.client("runtime_user.web-service_bearer_credentials"), "TECOPS Script Server")
-        with self.assertRaises(pi.SetupError):
-            pi.render({}, FOLDER / "out")
+            pi.render({}, {}, FOLDER / "out")
         with self.assertRaises(pi.SetupError):  # anywhere in the repository, not just under Support/
-            pi.render({}, FOLDER.parents[3] / "Projects" / "out")
+            pi.render({}, {}, FOLDER.parents[3] / "Projects" / "out")
 
 
 if __name__ == "__main__":

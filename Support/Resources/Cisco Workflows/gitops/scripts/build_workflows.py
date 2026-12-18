@@ -32,14 +32,16 @@ from gitops_dispatch import PR_QUERY  # noqa: E402
 EDITOR_FILE = "GitOps-ModelEditor.json"
 DISPATCHER_FILE = "GitOps-Dispatcher.json"
 
-# Shared with workflows 1.0 to 7.0 of this suite: the GITHUB target, its REPO-KEYS
-# account key (the GitHub token) and the two categories.
-GITHUB_TARGET = "definition_target_02Q3KUIL1M43W4P7K6o5bDcSLGxcyavtM0P"
-GITHUB_KEY = "definition_runtime_user_02UMM14H2QDFO4LwVxzZknihvvo27r3Y2tN"
+# Target and account key IDs differ per tenant, so the files hold placeholders;
+# prepare_import.py finds the tenant's targets by name and fills in their IDs.
+# The GitHub target is an HTTP Endpoint for api.github.com; its default account key
+# (HTTP Bearer Authentication) holds the GitHub token.
+GITHUB_TARGET = "REPLACE_WITH_GITHUB_TARGET_ID"
+GITHUB_KEY = "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID"
+# Shared with workflows 1.0 to 7.0 of this suite: the two categories.
 CATEGORY_SUITE = "category_02UJO8Z2XI6AT0BYbZkV9h8zti20Fia4NT1"
 CATEGORY_GITHUB = "category_02Q3JWJZSKWMQ7NII1RMc7xi2WDcAAW9SHo"
-# The Script Server SSH target depends on the tenant's Remote; prepare_import.py
-# replaces these placeholders with the IDs of the tenant.
+# The Script Server target (Unix/Linux Endpoint) uses the tenant's Remote.
 SERVER_TARGET = "REPLACE_WITH_SCRIPT_SERVER_TARGET_ID"
 SERVER_KEY = "REPLACE_WITH_SCRIPT_SERVER_ACCOUNT_KEY_ID"
 SERVER_REMOTE = "REPLACE_WITH_REMOTE_ID"
@@ -453,7 +455,7 @@ def schedule_flow():
 
 
 def github_flows():
-    """Small GitHub sub-workflows on the suite's GITHUB target."""
+    """Small GitHub sub-workflows on the GitHub target."""
     get = Flow("github-get-file", "GitOps-GitHub-GetFile",
                "Reads one file and its blob SHA from a branch of a GitHub repository.", CATEGORY_GITHUB)
     repo, ref, path = (get.var("input", n, required=True) for n in ("Repository", "Ref", "File Path"))

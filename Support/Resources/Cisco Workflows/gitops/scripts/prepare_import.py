@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 """Fill in the tenant-specific IDs of the GitOps workflows before import.
 
-GitOps-Dispatcher.json reaches the Script Server through an SSH target that
-belongs to your tenant's Automation Remote. Its IDs differ per tenant, so the
-file holds three placeholders:
+The workflows reach GitHub and the Script Server through targets, and each
+target has a default account key. Their IDs differ per tenant, so the JSON
+files hold placeholders:
 
-  REPLACE_WITH_SCRIPT_SERVER_TARGET_ID       the SSH target (Linux/Unix endpoint)
-  REPLACE_WITH_SCRIPT_SERVER_ACCOUNT_KEY_ID  its SSH key account key
-  REPLACE_WITH_REMOTE_ID                     the Remote the target uses
+  REPLACE_WITH_GITHUB_TARGET_ID              the GitHub target (HTTP Endpoint, api.github.com)
+  REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID         its default account key (HTTP Bearer Authentication)
+  REPLACE_WITH_SCRIPT_SERVER_TARGET_ID       the Script Server target (Unix/Linux Endpoint)
+  REPLACE_WITH_SCRIPT_SERVER_ACCOUNT_KEY_ID  its default account key (Terminal Key-Based Credentials)
+  REPLACE_WITH_REMOTE_ID                     the Remote the Script Server target uses
 
-This script reads those IDs through the Cisco Workflows API (read only) and
-writes import-ready copies of both workflow files to a new folder outside the
-repository. It never changes anything in the tenant, and it never saves the API
-key. GitOps-ModelEditor.json has no placeholders; it is copied as is.
+Both files use the GitHub target; only GitOps-Dispatcher.json uses the Script
+Server. This script finds the targets by name through the Cisco Workflows API
+(read only), checks their type and default account key, and writes
+import-ready copies to a new folder outside the repository. It never changes
+anything in the tenant and never saves the API key.
 
     python3 scripts/prepare_import.py --organization-id 123456 --output ~/gitops-import
+    python3 scripts/prepare_import.py --organization-id 123456 --editor-only --output ~/editor-import
 """
 from __future__ import annotations
 
@@ -29,8 +33,16 @@ import warnings
 from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parents[1]
-FILES = ("GitOps-ModelEditor.json", "GitOps-Dispatcher.json")
+EDITOR_FILE = "GitOps-ModelEditor.json"
+DISPATCHER_FILE = "GitOps-Dispatcher.json"
 MAX_RESPONSE = 10 * 1024 * 1024
+GITHUB_HOST = "api.github.com"
+TYPES = {
+    "web-service.endpoint": "HTTP Endpoint",
+    "terminal.unix_linux_endpoint": "Unix/Linux Endpoint",
+    "runtime_user.web-service_bearer_credentials": "HTTP Bearer Authentication",
+    "runtime_user.terminal_key_credentials": "Terminal Key-Based Credentials",
+}
 
 
 class SetupError(Exception):
@@ -83,29 +95,54 @@ def _list(value, what):
     return value
 
 
-def discover(client, target_name):
-    """{placeholder: ID} for the Script Server target called target_name."""
-    targets = [t for t in _list(client.get("targets"), "targets")
-               if target_name in (t.get("name"), t.get("title"), (t.get("properties") or {}).get("display_name"))]
-    if len(targets) != 1 or targets[0].get("type") != "terminal.unix_linux_endpoint":
-        raise SetupError(f"expected one Linux/Unix endpoint target named {target_name!r}; found {len(targets)}")
-    target_id = _id(targets[0].get("unique_name"), "definition_target_")
+def _name(obj):
+    return (obj.get("properties") or {}).get("display_name") or obj.get("title") or obj.get("name")
+
+
+def _target(client, targets, keys, name, target_type, key_type):
+    """(target ID, key ID, target properties, key name) of the target called name."""
+    found = [t for t in targets if name in (t.get("name"), t.get("title"), (t.get("properties") or {}).get("display_name"))]
+    if len(found) != 1:
+        raise SetupError(f"expected one target named {name!r}; found {len(found)}")
+    if found[0].get("type") != target_type:
+        raise SetupError(f"target {name!r} must be an {TYPES[target_type]} target")
+    target_id = _id(found[0].get("unique_name"), "definition_target_")
     detail = client.get(f"targets/{target_id}")
     properties = detail.get("properties") if isinstance(detail, dict) else None
     if not isinstance(properties, dict):
-        raise SetupError("the target detail has no properties")
+        raise SetupError(f"target {name!r}: the detail has no properties")
+    if not properties.get("default_runtime_user_id"):
+        raise SetupError(f"target {name!r} has no default account key; choose one in the target's settings")
     key_id = _id(properties.get("default_runtime_user_id"), "definition_runtime_user_")
-    keys = [k for k in _list(client.get("runtime_users"), "account keys") if k.get("unique_name") == key_id]
-    if len(keys) != 1 or keys[0].get("type") != "runtime_user.terminal_key_credentials":
-        raise SetupError("the target's default account key must be an SSH key account key")
-    return {
-        "REPLACE_WITH_SCRIPT_SERVER_TARGET_ID": target_id,
-        "REPLACE_WITH_SCRIPT_SERVER_ACCOUNT_KEY_ID": key_id,
-        "REPLACE_WITH_REMOTE_ID": _id(properties.get("ao_remote_id"), ""),
-    }
+    key = [k for k in keys if k.get("unique_name") == key_id]
+    if len(key) != 1 or key[0].get("type") != key_type:
+        raise SetupError(f"the default account key of target {name!r} must be a {TYPES[key_type]} account key")
+    return target_id, key_id, properties, _name(key[0])
 
 
-def render(ids, output):
+def discover(client, github_name, server_name=None):
+    """({placeholder: ID}, {ID: name}) for the GitHub target and, if named, the Script Server target."""
+    targets = _list(client.get("targets"), "targets")
+    keys = _list(client.get("runtime_users"), "account keys")
+    target_id, key_id, properties, key_name = _target(
+        client, targets, keys, github_name, "web-service.endpoint", "runtime_user.web-service_bearer_credentials")
+    host = properties.get("host")
+    if host != GITHUB_HOST or properties.get("protocol", "https") != "https":
+        raise SetupError(f"target {github_name!r} must use https and host {GITHUB_HOST}, not {host!r}")
+    ids = {"REPLACE_WITH_GITHUB_TARGET_ID": target_id, "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID": key_id}
+    names = {target_id: github_name, key_id: key_name}
+    if server_name:
+        target_id, key_id, properties, key_name = _target(
+            client, targets, keys, server_name, "terminal.unix_linux_endpoint", "runtime_user.terminal_key_credentials")
+        ids.update({"REPLACE_WITH_SCRIPT_SERVER_TARGET_ID": target_id,
+                    "REPLACE_WITH_SCRIPT_SERVER_ACCOUNT_KEY_ID": key_id,
+                    "REPLACE_WITH_REMOTE_ID": _id(properties.get("ao_remote_id"), "")})
+        names.update({target_id: server_name, key_id: key_name})
+    return ids, names
+
+
+def render(ids, names, output, files=(EDITOR_FILE, DISPATCHER_FILE)):
+    """Write the files with the IDs filled in, and the targets and keys named as in the tenant."""
     output = output.expanduser().resolve()
     repository = FOLDER.parents[3]
     if output == repository or repository in output.parents:
@@ -113,14 +150,22 @@ def render(ids, output):
     if output.exists():
         raise SetupError("the output folder already exists; choose a new one")
     texts = {}
-    for name in FILES:
+    for name in files:
         text = (FOLDER / name).read_text(encoding="utf-8")
         for placeholder, value in ids.items():
             text = text.replace(placeholder, value)
         if "REPLACE_WITH_" in text:
             raise SetupError(f"{name} still has a placeholder")
-        json.loads(text)
-        texts[name] = text
+        data = json.loads(text)
+        for section in ("targets", "runtime_users"):
+            for uid, obj in (data.get(section) or {}).items():
+                if uid in names:
+                    obj["name"] = obj["title"] = obj["properties"]["display_name"] = names[uid]
+        for key in (data.get("runtime_users") or {}).values():
+            for secret in ("bearer_token", "key"):
+                if secret in key["properties"] and key["properties"][secret] != "*****":
+                    raise SetupError(f"{name} holds a credential; it must hold only *****")
+        texts[name] = json.dumps(data, indent=2) + "\n"
     output.mkdir(mode=0o700, parents=True)
     for name, text in texts.items():
         with (output / name).open("x", encoding="utf-8") as out:
@@ -132,14 +177,20 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--organization-id", required=True, help="Meraki Dashboard organization ID")
     parser.add_argument("--output", type=Path, default=Path.home() / "gitops-import")
+    parser.add_argument("--github-target", default="GITHUB", help="name of the GitHub target (default GITHUB)")
     parser.add_argument("--server-target", default="TECOPS Script Server",
-                        help="name of the SSH target of the Script Server")
+                        help="name of the Script Server target (default 'TECOPS Script Server')")
+    parser.add_argument("--editor-only", action="store_true",
+                        help="prepare only GitOps-ModelEditor.json (no Script Server target needed)")
     args = parser.parse_args(argv)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
             api_key = getpass.getpass("Meraki Dashboard API key (not saved): ")
-        output = render(discover(Client(args.organization_id, api_key), args.server_target), args.output)
+        client = Client(args.organization_id, api_key)
+        ids, names = discover(client, args.github_target, None if args.editor_only else args.server_target)
+        files = (EDITOR_FILE,) if args.editor_only else (EDITOR_FILE, DISPATCHER_FILE)
+        output = render(ids, names, args.output, files)
     except getpass.GetPassWarning:
         print("Setup failed: run this in a terminal, so the API key is not shown.", file=sys.stderr)
         return 1

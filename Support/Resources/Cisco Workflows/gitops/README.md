@@ -35,22 +35,23 @@ the same name.
 
 | File | Purpose |
 |------|---------|
-| [GitOps-ModelEditor.json](GitOps-ModelEditor.json) | Import file: the editor workflow and its six sub-workflows. |
-| [GitOps-Dispatcher.json](GitOps-Dispatcher.json) | Import file: the deployment workflow and its two sub-workflows. It holds three placeholders for your Script Server target; [prepare_import.py](scripts/prepare_import.py) fills them in. |
+| [GitOps-ModelEditor.json](GitOps-ModelEditor.json) | Import file: the editor workflow and its six sub-workflows. It holds placeholders for your GitHub target; [prepare_import.py](scripts/prepare_import.py) fills them in. |
+| [GitOps-Dispatcher.json](GitOps-Dispatcher.json) | Import file: the deployment workflow and its two sub-workflows. It holds placeholders for your GitHub and Script Server targets. |
 | [scripts/gitops_models.py](scripts/gitops_models.py) | Reads, edits and checks DEFN data models. The editor's logic. |
 | [scripts/gitops_schedule.py](scripts/gitops_schedule.py) | The schedule prompt's choices and checks. |
 | [scripts/gitops_dispatch.py](scripts/gitops_dispatch.py) | Decides what to deploy and when, and which labels each pull request gets. |
 | [scripts/build_workflows.py](scripts/build_workflows.py) | Generates the two JSON files from the three scripts above. |
-| [scripts/prepare_import.py](scripts/prepare_import.py) | Fills in your tenant's Script Server IDs before import. |
+| [scripts/prepare_import.py](scripts/prepare_import.py) | Fills in the IDs of your tenant's targets and account keys before import. |
 | [tests/](tests/) | Unit tests, and checks of the generated JSON. |
 
 The two JSON files are generated. Change the Python files, never the JSON; see
 [Change the workflows](#change-the-workflows).
 
 Each file is one self-contained export, like workflows 1.0-7.0 of this suite: the
-sub-workflows travel inside it. They reuse the suite's `GITHUB` target, its `REPO-KEYS`
-account key and its two categories, so if you imported 1.0-7.0 they need no new GitHub
-objects.
+sub-workflows travel inside it, and they use the suite's two categories. Target and account
+key IDs differ per tenant, so the files hold placeholders for them, and
+[prepare_import.py](scripts/prepare_import.py) fills them in with the IDs of your targets,
+found by name. The GitHub target can be the suite's `GITHUB` target or one of your own.
 
 ## How the pieces fit
 
@@ -239,14 +240,19 @@ You need:
 
 Steps:
 
-1. **GitHub token.** Create a GitHub token for this repository only. A fine-grained token
-   needs **Contents** read and write, **Pull requests** read and write, **Issues** read and
-   write (for labels and comments) and **Metadata** read. Put it in the `REPO-KEYS` account
-   key (HTTP Bearer Authentication) of the `GITHUB` target (HTTP Endpoint, host
-   `api.github.com`, port 443). If you imported workflows 1.0-7.0, both exist; give
-   `REPO-KEYS` this token, because those workflows only read and these also write. If not,
-   the import in step 5 brings them, as it does for 1.0-7.0; enter the token in
-   `REPO-KEYS` after the import (an export never holds the real token, only `*****`).
+1. **GitHub token and target.** Create a GitHub token for this repository only, in your
+   account settings (<https://github.com/settings/personal-access-tokens/new>), not the
+   repository's Settings tab. A fine-grained token needs **Contents**, **Pull requests**
+   and **Issues** (labels and comments) read and write; **Metadata** read is added for you.
+   In Cisco Workflows (**Automation > Targets**):
+   - create an **HTTP Bearer Authentication** account key, for example
+     `github-tecops-2599-gitops`, holding the token;
+   - use an **HTTP Endpoint** target for GitHub: HTTPS, host `api.github.com`, port 443, with
+     that account key as its **Default Account Key**. The suite's `GITHUB` target works;
+     otherwise create one with a name you choose.
+
+   The workflows use the target's default account key. If workflows 1.0-7.0 use the same
+   target, they get the new token too, and it reads only this repository and public ones.
 2. **SSH key for the Script Server.** Create a key pair for Cisco Workflows on your laptop,
    for example `ssh-keygen -t ed25519 -f ~/.ssh/workflows_script_server`, and add the public
    key to `~/.ssh/authorized_keys` of user `dcloud` on the Script Server. Keep the private
@@ -264,9 +270,16 @@ Steps:
    ```
 
    It asks for a Meraki Dashboard API key at a hidden prompt and never saves it. It reads
-   (and never changes) the target `TECOPS Script Server`, its account key and its Remote,
-   and writes both JSON files, with the IDs filled in, to `~/gitops-import`. Use
-   `--server-target` if you named the target differently.
+   (and never changes) the GitHub target `GITHUB` and the Script Server target
+   `TECOPS Script Server`, their default account keys and the Remote. It checks their
+   types and that the GitHub target uses `https://api.github.com`, then writes both JSON
+   files to `~/gitops-import` with the IDs filled in and the targets and keys named as in
+   your tenant. If your targets have other names, add `--github-target "<name>"` or
+   `--server-target "<name>"`.
+
+   To try the editor before the Script Server is set up (steps 2 and 3), add
+   `--editor-only`: it needs only the GitHub target and writes only
+   `GitOps-ModelEditor.json`.
 5. **Import.** Choose **Automation > Workspace**, the **Workflows** tab, **Actions >
    Import Workflow**, the **Browse** tab, and import both files from `~/gitops-import`.
 6. **Schedule rule.** Under **Automation > Rules**, create a **Schedule Rule**, for example
@@ -324,8 +337,8 @@ The editor is generic: a new model needs a registry entry, not a workflow change
    python3 -m unittest discover -s tests
    ```
 
-3. Import the new JSON (run `prepare_import.py` again for the Dispatcher). The IDs come
-   from the names, so the import replaces the existing workflows.
+3. Run `prepare_import.py` again and import its output. The workflow and activity IDs come
+   from their names, so the import replaces the existing workflows.
 
 Do not change the workflows in the Workflow Editor: the next build overwrites them.
 
@@ -336,8 +349,9 @@ Do not change the workflows in the Workflow Editor: the next build overwrites th
 - The SSH command is built only from checked parts: the job ID, `DEFN-*.j2` file names and
   hostnames. They are quoted, and `gitops-run.sh` checks them again.
 - The Dispatcher writes to GitHub only labels and comments on pull requests.
-- The GitHub token stays in the `REPO-KEYS` account key and the SSH key in the
-  `script-server-dcloud` account key. Neither is in these files.
+- The GitHub token and the SSH key stay in their account keys in Cisco Workflows. The
+  files hold only `*****` in their place, and `prepare_import.py` refuses a file that holds
+  anything else.
 - Values the registry marks as secret, such as the NAC key in `DEFN-NAC.j2`, are never shown
   in prompts, differences or pull requests.
 
@@ -360,7 +374,6 @@ These need a Cisco Workflows tenant and are the next tests:
 - Import of both files, and the target and account key references after `prepare_import.py`.
   (The SWIM export this design follows also carried a `remotemetas` entry for the Remote;
   these files do not.)
-- Import into a tenant without the suite's `GITHUB` target and `REPO-KEYS` account key.
 - The answer format of a multi-select dropdown, and a prompt inside a While loop.
 - The size of the embedded scripts (66 KB and 85 KB) and an empty script argument.
 - SSH through the Remote, from a schedule rule and from a webhook rule.
