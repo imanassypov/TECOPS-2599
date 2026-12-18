@@ -1,0 +1,231 @@
+"""Checks of the generated Cisco Workflows files (scripts/build_workflows.py).
+
+They stand in for an import into Cisco Workflows: every reference must point at
+something that exists and has run, and every Python activity must run and leave
+behind the variables Cisco Workflows reads back.
+"""
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+FOLDER = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(FOLDER / "scripts"))
+
+import build_workflows as bw  # noqa: E402
+
+REF_RE = re.compile(r"\$(workflow|activity)\.([A-Za-z0-9_]+)\.([^$]+)\$")
+ID_RE = re.compile(r"(definition_workflow|definition_activity|variable_workflow)_[0-9A-Za-z]{35}")
+PLACEHOLDERS = {bw.SERVER_TARGET, bw.SERVER_KEY, bw.SERVER_REMOTE}
+BUILT = bw.build()
+
+
+def flows(export):
+    return [export["workflow"]] + [s["workflow"] for s in export["subworkflows"]]
+
+
+def walk(actions, scope=()):
+    """(activity, enclosing containers) in the order the workflow runs them."""
+    for act in actions or []:
+        yield act, scope
+        inner = scope + (act["unique_name"],)
+        yield from walk(act.get("blocks"), inner)
+        yield from walk(act.get("actions"), inner)
+
+
+def strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings(v)
+
+
+class BuildTests(unittest.TestCase):
+    def test_files_are_up_to_date(self):
+        for name, text in BUILT.items():
+            self.assertEqual((FOLDER / name).read_text(encoding="utf-8"), text,
+                             f"{name} is out of date: run python3 scripts/build_workflows.py")
+
+    def test_ids_and_placeholders(self):
+        for name, text in BUILT.items():
+            export = json.loads(text)
+            ids = [a["unique_name"] for f in flows(export) for a, _ in walk(f["actions"])]
+            ids += [f["unique_name"] for f in flows(export)]
+            ids += [v["unique_name"] for f in flows(export) for v in f["variables"]]
+            self.assertEqual(len(ids), len(set(ids)), name)
+            for uid in ids:
+                self.assertRegex(uid, ID_RE, name)
+            found = set(re.findall(r"REPLACE_WITH_[A-Z_]+", text))
+            self.assertEqual(found, PLACEHOLDERS if name == bw.DISPATCHER_FILE else set(), name)
+            self.assertEqual(export["dependent_workflows"], [s["workflow"]["unique_name"] for s in export["subworkflows"]])
+
+    def test_every_reference_resolves_and_has_run(self):
+        for name, text in BUILT.items():
+            export = json.loads(text)
+            by_id = {f["unique_name"]: f for f in flows(export)}
+            for flow in flows(export):
+                variables = {v["unique_name"]: v["properties"]["scope"] for v in flow["variables"]}
+                order = list(walk(flow["actions"]))
+                position = {a["unique_name"]: (i, s) for i, (a, s) in enumerate(order)}
+                acts = {a["unique_name"]: a for a, _ in order}
+                for index, (act, scope) in enumerate(order):
+                    where = f"{name} / {flow['name']} / {act['title']}"
+                    for text_ in strings(act["properties"]):
+                        for kind, target, rest in REF_RE.findall(text_):
+                            if kind == "workflow":
+                                self.assertEqual(target, flow["unique_name"], where)
+                                scope_, _, uid = rest.partition(".")
+                                if rest == "output.started_by":
+                                    continue
+                                self.assertEqual(variables.get(uid), scope_, f"{where}: {rest}")
+                                continue
+                            self.assertIn(target, acts, f"{where}: unknown activity")
+                            source = acts[target]
+                            if rest == "input.source_array[@]":
+                                self.assertEqual(source["type"], "logic.for_each", where)
+                                self.assertIn(target, scope, f"{where}: item used outside its loop")
+                                continue
+                            ref_index, ref_scope = position[target]
+                            self.assertLess(ref_index, index, f"{where}: {source['title']} has not run yet")
+                            self.assertEqual(scope[:len(ref_scope)], ref_scope,
+                                             f"{where}: {source['title']} may not have run (it is inside a branch or loop)")
+                            self.check_output(where, source, rest, by_id)
+
+    def check_output(self, where, source, rest, by_id):
+        props = source["properties"]
+        parts = rest.split(".", 2)
+        self.assertEqual(parts[0], "output", where)
+        kind = source["type"]
+        if kind == "python3.script":
+            self.assertEqual(parts[1], "script_queries", where)
+            self.assertIn(parts[2], [q["script_query_name"] for q in props["script_queries"]], where)
+        elif kind == "task.prompt_request":
+            self.assertEqual(parts[1], "prompt_response", where)
+            self.assertIn(parts[2], [e["form_label"] for e in props["form_elements"]], where)
+        elif kind == "corejava.jsonpathquery":
+            self.assertEqual(parts[1], "jsonpath_queries", where)
+            self.assertIn(parts[2], [q["jsonpath_query_name"] for q in props["jsonpath_queries"]], where)
+        elif kind in ("web-service.http_request", "terminal.ssh_command"):
+            self.assertIn(parts[1], ("response_body", "status_code"), where)
+        elif kind == "workflow.sub_workflow":
+            sub = by_id[props["workflow_id"]]
+            outputs = {v["unique_name"] for v in sub["variables"] if v["properties"]["scope"] == "output"}
+            self.assertIn(parts[1], outputs, where)
+        else:
+            self.fail(f"{where}: cannot read the output of a {kind}")
+
+    def test_sub_workflow_calls_set_every_input(self):
+        for name, text in BUILT.items():
+            export = json.loads(text)
+            by_id = {f["unique_name"]: f for f in flows(export)}
+            for flow in flows(export):
+                for act, _ in walk(flow["actions"]):
+                    if act["type"] != "workflow.sub_workflow":
+                        continue
+                    sub = by_id[act["properties"]["workflow_id"]]
+                    inputs = {v["unique_name"] for v in sub["variables"] if v["properties"]["scope"] == "input"}
+                    self.assertEqual(set(act["properties"]["input"]), inputs, f"{name} / {act['title']}")
+                    self.assertEqual(act["properties"]["workflow_name"], sub["name"])
+
+    def test_prompts_use_local_arrays_and_loops_use_variables(self):
+        for text in BUILT.values():
+            for flow in flows(json.loads(text)):
+                arrays = {v["unique_name"] for v in flow["variables"] if v["properties"]["type"] == "datatype.array"}
+                for act, _ in walk(flow["actions"]):
+                    for element in act["properties"].get("form_elements", []):
+                        if element["form_element"] == "select":
+                            self.assertIn(element["form_source_array"].strip("$").split(".")[-1], arrays)
+                    if act["type"] == "logic.for_each":
+                        self.assertIn(act["properties"]["source_array"].strip("$").split(".")[-1], arrays)
+
+    def test_python_activities_run_and_set_their_variables(self):
+        samples = {
+            "GitOps-ModelStep": (["inputs", "imanassypov/TECOPS-2599", "main", bw.DEFAULT_MODEL, "", ""],
+                                 {"value": "Projects/BGP_EVPN/gitops.yml", "next_step": "ok"}),
+            "GitOps-DispatchStep": (["inputs", "imanassypov/TECOPS-2599", bw.DEFAULT_RUNNER, "", "", "", ""],
+                                    {"owner": "imanassypov", "next_step": "ok"}),
+            "Build Schedule Prompt": (["view", "Europe/London", "", ""], {"next_step": "ask"}),
+            "Check Schedule": (["resolve", "as soon as it is merged", "", "", ""], {"implement_at": "on-merge"}),
+            "Read Actions": (['["{\\"method\\": \\"DELETE\\", \\"path\\": \\"/repos/a/b/issues/1/labels/x\\"}"]'], {}),
+            "Read Action": (['{"method": "POST", "path": "/repos/a/b/issues/1/labels", "body": "{}"}'],
+                            {"method": "POST"}),
+        }
+        seen = set()
+        for text in BUILT.values():
+            for flow in flows(json.loads(text)):
+                for act, _ in walk(flow["actions"]):
+                    if act["type"] != "python3.script":
+                        continue
+                    key = flow["name"] if flow["name"] in samples else act["title"]
+                    self.assertIn(key, samples, act["title"])
+                    seen.add(key)
+                    args, expected = samples[key]
+                    props = act["properties"]
+                    self.assertEqual(len(props["script_arguments"]), len(args), act["title"])
+                    values = self.run_script(props["script"], ["=" + a for a in args],
+                                             [q["script_query_name"] for q in props["script_queries"]])
+                    for query in props["script_queries"]:
+                        value = values[query["script_query_name"]]
+                        self.assertIsInstance(value, list if query["script_query_type"] == "array" else str,
+                                              f"{act['title']}: {query['script_query_name']}")
+                    for key_, value in expected.items():
+                        self.assertEqual(values[key_], value, act["title"])
+        self.assertEqual(seen, set(samples))
+
+    @staticmethod
+    def run_script(script, argv, names):
+        harness = ("import json, runpy, sys\n"
+                   "names = json.loads(sys.argv.pop(1))\n"
+                   "g = runpy.run_path(sys.argv[0], run_name='__main__')\n"
+                   "print(json.dumps({n: g[n] for n in names}))\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "activity.py"
+            path.write_text(script, encoding="utf-8")
+            result = subprocess.run([sys.executable, "-c", harness.replace("sys.argv[0]", repr(str(path))),
+                                     json.dumps(names), *argv],
+                                    capture_output=True, text=True, timeout=60, cwd=tmp)
+        if result.returncode:
+            raise AssertionError(result.stderr)
+        return json.loads(result.stdout)
+
+
+class PrepareImportTests(unittest.TestCase):
+    TARGET = "definition_target_" + "A" * 35
+    KEY = "definition_runtime_user_" + "B" * 35
+    REMOTE = "C" * 35
+
+    def client(self, key_type="runtime_user.terminal_key_credentials"):
+        replies = {
+            "targets": [{"unique_name": self.TARGET, "name": "TECOPS Script Server",
+                         "type": "terminal.unix_linux_endpoint"}],
+            f"targets/{self.TARGET}": {"unique_name": self.TARGET, "properties": {
+                "default_runtime_user_id": self.KEY, "ao_remote_id": self.REMOTE}},
+            "runtime_users": [{"unique_name": self.KEY, "type": key_type}],
+        }
+        return type("FakeClient", (), {"get": lambda _self, resource: replies[resource]})()
+
+    def test_fills_the_placeholders(self):
+        import prepare_import as pi
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pi.render(pi.discover(self.client(), "TECOPS Script Server"), Path(tmp) / "out")
+            text = (out / bw.DISPATCHER_FILE).read_text()
+            self.assertNotIn("REPLACE_WITH_", text)
+            self.assertIn(self.TARGET, text)
+            self.assertEqual((out / bw.EDITOR_FILE).read_text(), BUILT[bw.EDITOR_FILE])
+        with self.assertRaises(pi.SetupError):
+            pi.discover(self.client("runtime_user.web-service_bearer_credentials"), "TECOPS Script Server")
+        with self.assertRaises(pi.SetupError):
+            pi.render({}, FOLDER / "out")
+        with self.assertRaises(pi.SetupError):  # anywhere in the repository, not just under Support/
+            pi.render({}, FOLDER.parents[3] / "Projects" / "out")
+
+
+if __name__ == "__main__":
+    unittest.main()

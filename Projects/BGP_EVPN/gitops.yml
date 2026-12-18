@@ -1,0 +1,97 @@
+# GitOps model registry for the BGP_EVPN fabric.
+#
+# Lists the DEFN data models ({% set %} blocks in DEFN-*.j2 files) that the
+# Cisco Workflows GitOps Model Editor may change, how each one is checked, and
+# what runs when a DEFN file of this fabric changes. Only DEFN data files may be
+# listed here: FUNC and FABRIC templates (logic) and the composite definition
+# are never edited by the editor and never deployed by this pipeline.
+# Read by the Cisco Workflows GitOps Model Editor (what can be edited, and how it
+# is checked) and the GitOps Dispatcher (what to deploy after a merge).
+# Workflows: Support/Resources/Cisco Workflows/gitops/
+# Tutorial: Support/Resources/README.md#gitops-pipeline
+#
+# Keep this file outside DayNTemplates/: stage 06 treats every .yml file in
+# that folder as a composite template definition.
+
+version: 1
+
+fabric:
+  id: bgp_evpn
+  template_folder: Projects/BGP_EVPN/DayNTemplates
+
+# What runs when a DEFN file changes. Stage numbers are the Ansible playbooks in
+# Support/Resources/Ansible/playbooks; stages is [], ['06'] or ['06', '09'].
+# [] deploys nothing. deploy_scope "impacted" limits stage 09 to the devices the
+# editor recorded in the pull request (every target when the pull request has no
+# device list); "all" deploys every target.
+pipelines:
+  dayn-data:
+    description: A DEFN data model changed.
+    stages: ['06', '09']
+    deploy_scope: impacted
+
+# Models the editor can change. A model is one {% set %} block of one file.
+models:
+  - id: bgp_evpn.client_ports
+    title: Client ports
+    description: Front-panel ports on the leaf switches.
+    file: Projects/BGP_EVPN/DayNTemplates/DEFN-CLIENT-PORTS.j2
+    block: DEFN_CLIENT_PORTS
+    # {leaf: [port record, ...]}
+    shape: device_records
+    parent_label: Leaf
+    # The leaves are device hostnames, so a change deploys only to the leaves it touches.
+    devices_from_parent: true
+    key: port
+    label: "{parent} · {port} · vlan {vlan} · {description} · {mode} · {portfast}"
+    pipeline: dayn-data
+    # Kept equal to the keys of DEFN_CLIENT_PORTS: Catalyst Center templates
+    # cannot loop over dictionary keys.
+    derived:
+      - block: DEFN_CLIENT_PORT_DEVICES
+        rule: keys
+    validators: [client_port_vlans, port_overlap]
+    # Field order is the order of the keys in each record.
+    fields:
+      port:
+        type: string
+        required: true
+        max_length: 64
+        validators: [interface]
+        help: Interface name or range, for example GigabitEthernet1/0/3 or GigabitEthernet1/0/10-12.
+      vlan:
+        type: choice
+        multiple: true
+        join: ","
+        source:
+          file: DEFN-OVERLAY.j2
+          select: DEFN_OVERLAY[*].vlan_ids[*]
+        help: VLANs defined in DEFN-OVERLAY.j2. Access ports take exactly one; trunk ports take one or more.
+      description:
+        type: string
+        required: true
+        max_length: 200
+        validators: [ios_description]
+        help: Interface description. Letters, digits, spaces and common punctuation only.
+      portfast:
+        type: bool
+        required: true
+        help: true turns on spanning-tree portfast.
+      mode:
+        type: enum
+        values: [access, trunk, autoconf, ibns]
+        required: true
+        help: access and trunk produce configuration; autoconf and ibns are reserved.
+
+# Values the editor must never show in prompts, diffs or pull requests.
+secrets:
+  - file: DEFN-NAC.j2
+    select: DEFN_NAC_IOT[*].nac_key
+
+# DEFN files that are not editable models above, for example DEFN-VRF.j2 when it
+# is changed by hand in a pull request. They are deployed like a model change.
+# Patterns must match DEFN-*.j2 files in the template folder.
+deploy_rules:
+  - id: bgp_evpn.defn
+    pattern: Projects/BGP_EVPN/DayNTemplates/DEFN-*.j2
+    pipeline: dayn-data

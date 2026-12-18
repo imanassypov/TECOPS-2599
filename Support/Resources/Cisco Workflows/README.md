@@ -6,6 +6,8 @@
 
 This document describes the complete Cisco Catalyst Center GitOps workflow suite under this folder. The suite consists of seven ordered workflows that automate site foundation, settings and credentials, discovery and assignment, template synchronization, composite template construction, profile binding, and final composite deployment.
 
+The [gitops](gitops/README.md) folder adds two day-N workflows for the fabric once it is built: the GitOps Model Editor and the GitOps Dispatcher. They are described in [GitOps - Model Editor and Dispatcher](#gitops---model-editor-and-dispatcher).
+
 ---
 
 ## Table of Contents
@@ -21,6 +23,7 @@ This document describes the complete Cisco Catalyst Center GitOps workflow suite
    - [5.0 - Templates Composite](#50---templates-composite)
    - [6.0 - Network Profile](#60---network-profile)
    - [7.0 - Provision Composite](#70---provision-composite)
+   - [GitOps - Model Editor and Dispatcher](#gitops---model-editor-and-dispatcher)
 5. [Input Data Sources](#input-data-sources)
 6. [Installation Options](#installation-options)
 7. [Meraki Free Account Setup (Optional Lab On-Ramp)](#meraki-free-account-setup-optional-lab-on-ramp)
@@ -181,6 +184,20 @@ Primary outcome:
 Utilization statement:
 - Use this workflow for controlled production rollout, post-change re-provisioning, and repeatable remediation of target devices in a site.
 
+### GitOps - Model Editor and Dispatcher
+
+Workflow folder: [gitops](gitops/README.md) (not numbered: it changes a built fabric, and is named like [Ansible/gitops](../Ansible/gitops/README.md), its Script Server half)
+
+Function:
+- `GitOps-ModelEditor` shows the current values of a DEFN data model, for example the ports of each leaf in `DEFN-CLIENT-PORTS.j2`. It lets the operator update, add or remove records through prompts, asks when the change goes live, and opens a GitHub pull request.
+- `GitOps-Dispatcher` runs every 15 minutes. It labels the merged pull requests and, when a change is due, starts Ansible stages 06 and 09 on the Script Server over SSH, only for the changed DEFN files and the affected devices.
+
+Primary outcome:
+- Day-N data changes reach the devices only through a reviewed pull request, at the time the operator chose.
+
+Utilization statement:
+- Use these workflows for day-N changes to the fabric's data models after the fabric is built. They never change FUNC or FABRIC templates (logic). The steps are in the [GitOps Pipeline](../README.md#gitops-pipeline) tutorial.
+
 ---
 
 ## Input Data Sources
@@ -235,6 +252,8 @@ Use this path when you want rapid onboarding from published workflow content dir
 Recommended when:
 - You want faster first-time setup without manual file import.
 - Your team prefers catalog-driven lifecycle operations.
+
+The two GitOps workflows are imported from the [gitops](gitops/README.md) folder with Option A, after `scripts/prepare_import.py` has filled in the IDs of your Script Server target. Their README lists the steps.
 
 Post-install validation for either option:
 
@@ -306,6 +325,9 @@ The workflows are designed to run in strict order.
 
 7.0 Provision Composite
   -> requires managed site-assigned devices (3.0), composite templates (5.0), and profile binding (6.0)
+
+GitOps Model Editor and Dispatcher (day N, not numbered)
+  -> require a built fabric; the Dispatcher deploys with the Ansible stages 06 and 09
 ```
 
 Recommended rollback/deletion order is reverse execution order to preserve dependency integrity.

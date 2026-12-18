@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Change scheduling for the Cisco Workflows "GitOps-ScheduleChange" sub-workflow.
+
+The prompt offers dropdowns (Cisco Workflows has no date or time input):
+When, Date, Time (15-minute slots) and Time zone. schedule_resolve() turns the
+answers into a UTC time for the pull request's gitops block, or "on-merge".
+
+The GitOps Dispatcher checks for due changes every 15 minutes, so a change
+starts at the first check at or after its time. Standard library only.
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta, timezone
+
+try:
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+except ImportError:  # pragma: no cover - Python < 3.9
+    ZoneInfo = None
+    ZoneInfoNotFoundError = KeyError
+
+WHEN_ON_MERGE = "as soon as it is merged"
+WHEN_SCHEDULED = "at the date and time below"
+TIMEZONES = ["Europe/London", "UTC", "Europe/Paris", "Europe/Berlin", "America/New_York",
+             "America/Chicago", "America/Los_Angeles", "Asia/Singapore", "Asia/Tokyo", "Australia/Sydney"]
+SLOT_MINUTES = 15
+LEAD_MINUTES = 30
+HORIZON_DAYS = 14
+
+_DATE_RE = re.compile(r"[A-Z][a-z]{2} (\d{4})-(\d{2})-(\d{2})")
+_TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+
+
+class ScheduleError(ValueError):
+    """The chosen schedule is not valid."""
+
+
+def _zone(name):
+    if name == "UTC":
+        return timezone.utc
+    if ZoneInfo is None:
+        raise ScheduleError("only UTC is available on this system")
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ScheduleError(f"unknown time zone {name}") from None
+
+
+def available_timezones():
+    """The time zones from TIMEZONES that this Python can resolve (UTC always)."""
+    names = []
+    for name in TIMEZONES:
+        try:
+            _zone(name)
+            names.append(name)
+        except ScheduleError:
+            continue
+    return names
+
+
+def _now(now):
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        raise ScheduleError("now must include a time zone")
+    return now.astimezone(timezone.utc)
+
+
+def schedule_view(now=None, default_tz="Europe/London", days=HORIZON_DAYS, slot=SLOT_MINUTES, error="", context=""):
+    """Options and text for the schedule prompt. error is the reason the last answer was refused."""
+    zones = available_timezones()
+    if default_tz not in zones:
+        default_tz = "UTC"
+    today = _now(now).astimezone(_zone(default_tz)).date()
+    dates = [(today + timedelta(days=i)).strftime("%a %Y-%m-%d") for i in range(days + 1)]
+    times = [f"{m // 60:02d}:{m % 60:02d}" for m in range(0, 24 * 60, slot)]
+    zones = [default_tz] + [z for z in zones if z != default_tz]
+    body = ([context, ""] if context else []) + ([f"**Not accepted:** {error}", ""] if error else []) + [
+        "**When should this change go live?**",
+        "",
+        f"- Choose **{WHEN_ON_MERGE}** to deploy right after the pull request is merged.",
+        f"- Choose **{WHEN_SCHEDULED}** and pick a date, time and time zone. The time must be",
+        f"  at least {LEAD_MINUTES} minutes from now and at most {days} days ahead.",
+        "",
+        "The pull request must be merged before the chosen time. The GitOps Dispatcher checks every",
+        f"{SLOT_MINUTES} minutes, so the change starts within {SLOT_MINUTES} minutes of the time you pick.",
+    ]
+    return {"title": "Schedule the change", "when": [WHEN_ON_MERGE, WHEN_SCHEDULED],
+            "dates": dates, "times": times, "timezones": zones, "body": "\n".join(body)}
+
+
+def schedule_resolve(when, date_label, time_label, tz_name, now=None,
+                     lead=LEAD_MINUTES, horizon=HORIZON_DAYS):
+    """Turn the prompt answers into {mode, implement_at, timezone, display}."""
+    when = (when or "").strip()
+    if when in ("", WHEN_ON_MERGE):
+        return {"mode": "on-merge", "implement_at": "on-merge", "timezone": "UTC",
+                "display": "as soon as the pull request is merged"}
+    if when != WHEN_SCHEDULED:
+        raise ScheduleError("choose when the change should go live")
+    if tz_name not in available_timezones():
+        raise ScheduleError("choose a time zone from the list")
+    date_match = _DATE_RE.fullmatch((date_label or "").strip())
+    time_match = _TIME_RE.fullmatch((time_label or "").strip())
+    if not date_match:
+        raise ScheduleError("choose a date from the list")
+    if not time_match or int(time_match.group(2)) % SLOT_MINUTES:
+        raise ScheduleError(f"choose a time from the list ({SLOT_MINUTES}-minute steps)")
+    zone = _zone(tz_name)
+    try:
+        local = datetime(int(date_match.group(1)), int(date_match.group(2)), int(date_match.group(3)),
+                         int(time_match.group(1)), int(time_match.group(2)), tzinfo=zone)
+    except ValueError:
+        raise ScheduleError("that date does not exist") from None
+    utc = local.astimezone(timezone.utc)
+    if utc.astimezone(zone).replace(tzinfo=None) != local.replace(tzinfo=None):
+        raise ScheduleError("that local time does not exist on that day (clock change); choose another time")
+    now = _now(now)
+    if utc < now + timedelta(minutes=lead):
+        raise ScheduleError(f"the time must be at least {lead} minutes from now")
+    if utc > now + timedelta(days=horizon):
+        raise ScheduleError(f"the time must be at most {horizon} days from now")
+    stamp = utc.strftime("%Y-%m-%dT%H:%M:00Z")
+    display = local.strftime("%a %d %b %Y %H:%M") + f" {tz_name}"
+    if tz_name != "UTC":
+        display += f" ({utc.strftime('%H:%M')} UTC)"
+    return {"mode": "scheduled", "implement_at": stamp, "timezone": tz_name, "display": display}
+
+
+# --------------------------------------------------------------------------
+# Cisco Workflows entry point
+# --------------------------------------------------------------------------
+# The "GitOps-ScheduleChange" sub-workflow runs this file in a Python activity
+# and calls schedule_step() with the script arguments (the answers). The
+# outputs are read back as these Python variables (arrays as JSON text):
+SCHEDULE_OUTPUTS = ("when_options", "dates", "times", "timezones", "title", "body",
+                    "implement_at", "timezone", "display", "error", "next_step")
+
+
+def schedule_step(argv):
+    """view [default time zone] [last error] [context] | resolve <when> <date> <time> <time zone>
+
+    next_step is "ask" after view, "done" after a valid answer and "error" after
+    an answer that must be asked again (error says why).
+    """
+    import json
+    out = {name: "" for name in SCHEDULE_OUTPUTS}
+    for name in ("when_options", "dates", "times", "timezones"):
+        out[name] = "[]"
+    args = list(argv) + [""] * 6
+    try:
+        if args[0] == "view":
+            view = schedule_view(default_tz=args[1].strip() or "Europe/London", error=args[2].strip(),
+                                 context=args[3].strip())
+            out.update(when_options=json.dumps(view["when"]), dates=json.dumps(view["dates"]),
+                       times=json.dumps(view["times"]), timezones=json.dumps(view["timezones"]),
+                       title=view["title"], body=view["body"], next_step="ask")
+        elif args[0] == "resolve":
+            first = lambda v: (json.loads(v)[0] if v.strip().startswith("[") and json.loads(v) else v).strip()  # noqa: E731
+            result = schedule_resolve(first(args[1]), first(args[2]), first(args[3]), first(args[4]))
+            out.update(implement_at=result["implement_at"], timezone=result["timezone"],
+                       display=result["display"], next_step="done")
+        else:
+            raise ScheduleError(f"unknown command {args[0]!r}")
+    except (ScheduleError, ValueError, IndexError) as exc:
+        out.update(error=str(exc), next_step="error")
+    return out
