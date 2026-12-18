@@ -63,11 +63,6 @@
     fail_msg: "No DayNTemplateNames entries with DeployTemplate=true found in input JSON."
     success_msg: "{{ _deploy_entries | length }} composite deployment(s) to process."
 
-- name: --DEBUG-- Deploy entries
-  when: DEBUG
-  ansible.builtin.debug:
-    var: _deploy_entries
-
 # ── Step 3: Authenticate to Catalyst Center ───────────────────────────────
 #
 # Obtain a short-lived JWT used for subsequent REST API calls in the

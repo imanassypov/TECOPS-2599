@@ -40,16 +40,6 @@
     _nc_id:         "{{ (netconf_port_map.get(netconf_config.netconf_port | string, {})).get('id', '') }}"
     _nc_desc_match: "{{ (netconf_port_map.get(netconf_config.netconf_port | string, {})).get('description', '') == netconf_config.description }}"
 
-- name: "DEBUG | Step 1 — exists={{ _nc_exists }}  id={{ _nc_id }}  desc_match={{ _nc_desc_match }}"
-  ansible.builtin.debug:
-    msg:
-      desired_description: "{{ netconf_config.description }}"
-      desired_port:        "{{ netconf_config.netconf_port }}"
-      exists_by_port:      "{{ _nc_exists }}"
-      existing_id:         "{{ _nc_id }}"
-      description_matches: "{{ _nc_desc_match }}"
-  when: catc_debug | default(false) | bool
-
 # =============================================================================
 # CREATE — no credential with this port exists in CatC
 # =============================================================================
@@ -110,15 +100,6 @@
       {%- endfor -%}
       {{ netconf_port_map | combine({netconf_config.netconf_port | string: {'id': ns.new_id, 'description': netconf_config.description}}) }}
   when: not _nc_exists
-
-- name: "DEBUG | CREATE result  | {{ netconf_config.description }}"
-  ansible.builtin.debug:
-    msg:
-      create_status: "{{ _nc_create.status }}"
-      task_result:   "{{ _nc_create_task.json.response }}"
-  when:
-    - catc_debug | default(false) | bool
-    - not _nc_exists
 
 # =============================================================================
 # UPDATE — port already exists; description differs → rename

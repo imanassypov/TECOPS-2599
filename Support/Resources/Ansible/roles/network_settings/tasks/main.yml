@@ -37,11 +37,6 @@
       {%- endfor -%}
       {{ ns.result }}
 
-- name: "DEBUG | Site names derived from settings.json"
-  ansible.builtin.debug:
-    var: site_names
-  when: catc_debug | default(false) | bool
-
 # ── Step 3: Authenticate (required for raw URI PUT — see NCND01243 note) ──
 #
 # We intentionally retain the raw PUT to /dna/intent/api/v1/network/{siteId}
@@ -79,13 +74,6 @@
   cisco.catalystcenter.sites_info:
   register: _all_sites_info
 
-- name: "DEBUG | _all_sites_info (raw)"
-  ansible.builtin.debug:
-    msg:
-      response_count: "{{ _all_sites_info.catalyst_response.response | default([]) | length }}"
-      response:        "{{ _all_sites_info.catalyst_response.response | default([]) }}"
-  when: catc_debug | default(false) | bool
-
 - name: Build site name-to-ID map
   # The cisco.catalystcenter.sites_info module returns data under
   # catalyst_response (not catalystcenter_response), and the hierarchy
@@ -100,11 +88,6 @@
            named | map(attribute='nameHierarchy')
            | zip(named | map(attribute='id'))
          ) }}
-
-- name: "DEBUG | Site name-to-ID map"
-  ansible.builtin.debug:
-    var: _site_id_map
-  when: catc_debug | default(false) | bool
 
 # ── Step 4: Build v1 network settings payload list ────────────────────────
 #
@@ -273,11 +256,6 @@
         {%- endif -%}
       {%- endfor -%}
       {{ ns.result }}
-
-- name: "DEBUG | v1 network settings payload list"
-  ansible.builtin.debug:
-    var: network_settings_list
-  when: catc_debug | default(false) | bool
 
 - name: Validate network settings list is non-empty
   ansible.builtin.assert:

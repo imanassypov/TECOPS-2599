@@ -580,12 +580,6 @@ ansible-playbook playbooks/08_provision_devices.yml \
   -e force_reprovision=true
 ```
 
-### Enable debug output
-
-```bash
-DEBUG=true ansible-playbook playbooks/08_provision_devices.yml
-```
-
 ### Syntax check (no vault needed)
 
 ```bash
@@ -604,24 +598,7 @@ ansible-playbook playbooks/08_provision_devices.yml \
 
 ## Debug Mode
 
-Set the environment variable `DEBUG=true` before the `ansible-playbook` command to enable verbose task output at every step.
-
-```bash
-DEBUG=true ansible-playbook playbooks/08_provision_devices.yml
-```
-
-The `catc_common` debug tasks (resolved `settings.json` path and raw JSON) follow `catc_debug` instead: add `-e catc_debug=true`.
-
-| Debug variable | Contents |
-|----------------|----------|
-| `_site_device_map` | Dict of site_path → [device_ips] built from settings.json |
-| `_site_uuid` | Resolved UUID for the current site |
-| `_device_uuid_map` | Dict of ip → { uuid, hostname } for all devices in site |
-| `_already_provisioned_ids` | List of device UUIDs already provisioned at this site |
-| `_provision_payload` | Final list of `{ networkDeviceId, siteId }` objects sent to the API |
-| `_provision_result` | Raw HTTP response from the `POST /sda/provisionDevices` call |
-| `_provision_task_id` | Extracted async task UUID |
-| `_task_poll_result` | Final task status response (progress, isError, endTime, failureReason) |
+Stage 08 has no debug tasks. It calls the Catalyst Center REST API with `ansible.builtin.uri`, so `catc_debug` does not change its output. When a call fails, the failure message shows the HTTP status and response body, or the task `failureReason`.
 
 ---
 
@@ -703,7 +680,7 @@ This playbook sits at position **08** in the automation chain.  It must run **af
 |---------|-------------|------------|
 | `Site 'Global/…' was not found in Catalyst Center` | Site hierarchy path doesn't match exactly what's in CatC | Run stage 01 first; verify path with `GET /dna/intent/api/v1/site` |
 | `Device with management IP '…' was not found` | Device is not yet discovered or managed | Run stage 04 (Device Discovery) first; verify in CatC inventory |
-| `No taskId returned from provisionDevices POST` | API returned HTTP 4xx — bad payload or device state | Enable `DEBUG=true` and inspect `_provision_result` for the full response body |
+| `No taskId returned from provisionDevices POST` | API returned HTTP 4xx — bad payload or device state | Read the HTTP status and response body in the assert failure message |
 | Task polls time out (`retries exceeded`) | CatC provisioning is taking longer than 3 minutes | Increase `task_poll_retries` (role default `36`; override in `inventory.yml` or with `-e task_poll_retries=72` for 6 minutes) |
 | `isError: true` with `failureReason: Device is in error state` | Device lost connectivity during provisioning | Verify device reachability; check CatC device health; re-run with `force_reprovision=true` |
 | `isError: true` with `failureReason: Site not enabled for SDA` | Target site is not configured as a fabric site | Ensure the site was added to SDA fabric before running; stage 01 creates the hierarchy but SDA fabric enablement may be separate |

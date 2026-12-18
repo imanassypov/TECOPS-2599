@@ -11,8 +11,6 @@
 - name: Discover Devices in Catalyst Center from settings.json
   hosts: catalyst_center
   gather_facts: false
-  vars:
-    DEBUG: "{{ lookup('env', 'DEBUG') | default(false) | bool }}"
 
   module_defaults:
     cisco.dnac.discovery_workflow_manager:

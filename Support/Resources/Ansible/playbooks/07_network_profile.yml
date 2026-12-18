@@ -11,8 +11,6 @@
 - name: Create and Assign Network Switching Profiles from settings.json
   hosts: catalyst_center
   gather_facts: false
-  vars:
-    DEBUG: "{{ lookup('env', 'DEBUG') | default(false) | bool }}"
 
   module_defaults:
     cisco.dnac.network_profile_switching_workflow_manager:

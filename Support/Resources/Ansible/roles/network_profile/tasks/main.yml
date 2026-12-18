@@ -58,11 +58,6 @@
       {%- endfor -%}
       {{ ns.result }}
 
-- name: --DEBUG-- Network profile config list
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ profile_list }}"
-
 - name: Validate profile list is non-empty
   ansible.builtin.assert:
     that: profile_list | length > 0
@@ -74,12 +69,6 @@
   cisco.dnac.network_profile_switching_workflow_manager:
     state: merged
     config: "{{ profile_list }}"
-  register: profile_results
-
-- name: --DEBUG-- Profile results
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ profile_results }}"
 
 # ── Step 4: Summary ────────────────────────────────────────────────────────
 - name: Network profile creation complete

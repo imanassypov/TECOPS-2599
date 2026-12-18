@@ -12,8 +12,6 @@
 - name: Template Synchronization from Git using Template Workflow Manager
   hosts: catalyst_center
   gather_facts: true
-  vars:
-    DEBUG: "{{ lookup('env', 'DEBUG') | default(false) | bool }}"
 
   module_defaults:
     cisco.dnac.template_workflow_manager:

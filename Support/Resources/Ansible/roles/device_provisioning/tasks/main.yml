@@ -72,11 +72,6 @@
       {%- endfor -%}
       {{ ns.result }}
 
-- name: --DEBUG-- Per-site device map
-  when: DEBUG
-  ansible.builtin.debug:
-    var: _site_device_map
-
 - name: Validate site device map is non-empty
   ansible.builtin.assert:
     that: _site_device_map | length > 0

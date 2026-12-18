@@ -67,11 +67,6 @@
       {%- endfor -%}
       {{ {'project': ns.entries} }}
 
-- name: "DEBUG | site_data (synthesised from settings.json)"
-  ansible.builtin.debug:
-    var: site_data
-  when: catc_debug | default(false) | bool
-
 # ── Step 2: Build lookup maps from the JSON entries ───────────────────────
 #
 # site_type_map    : { "Global/X/Y": "area" | "building" | "floor" }
@@ -183,14 +178,6 @@
       {%- endfor -%}
       {{ m }}
 
-- name: "DEBUG | site_type_map / building_info_map / floor_info_map"
-  ansible.builtin.debug:
-    msg:
-      site_type_map:     "{{ site_type_map }}"
-      building_info_map: "{{ building_info_map }}"
-      floor_info_map:    "{{ floor_info_map }}"
-  when: catc_debug | default(false) | bool
-
 # ── Step 3: Generate all unique paths (including intermediates) ───────────
 #
 # Walk every HierarchyName, emit all prefix subpaths (depth >= 2), dedupe,
@@ -238,11 +225,6 @@
         {%- endfor -%}
       {%- endfor -%}
       {{ ns.result }}
-
-- name: "DEBUG | all_site_paths (ordered)"
-  ansible.builtin.debug:
-    var: all_site_paths
-  when: catc_debug | default(false) | bool
 
 - name: Display site paths to be provisioned ({{ all_site_paths | length }} total)
   # Informational — shows the ordered path list before any API calls are made.
@@ -342,11 +324,6 @@
       {%- endfor -%}
       {{ ns.result }}
 
-- name: "DEBUG | site_configs_list (full payload)"
-  ansible.builtin.debug:
-    var: site_configs_list
-  when: catc_debug | default(false) | bool
-
 - name: Display computed site payloads
   # Informational — shows the fully-resolved config dicts before any API
   # calls are made, making it easy to spot wrong types or missing fields.
@@ -376,11 +353,6 @@
   # (the CatC API server default returns all sites, sufficient for lab scale).
   cisco.catalystcenter.sites_info:
   register: catc_all_sites
-
-- name: "DEBUG | catc_all_sites raw response"
-  ansible.builtin.debug:
-    var: catc_all_sites.catalyst_response
-  when: catc_debug | default(false) | bool
 
 - name: "Phase A — Build initial site_id_map (nameHierarchy → UUID)"
   # Keys every returned site by its full nameHierarchy path.

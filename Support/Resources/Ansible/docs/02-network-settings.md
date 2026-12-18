@@ -648,20 +648,9 @@ ansible-playbook playbooks/02_network_settings.yml -e catc_debug=true
 
 ## Debug Mode
 
-Set `catc_debug: true` in `inventory.yml` (or pass `-e catc_debug=true` at runtime) to enable debug tasks after each build step. This also enables verbose `catalystcentersdk` tracing in the collection modules.
+Set `catc_debug: true` in `inventory.yml` (or pass `-e catc_debug=true` at runtime) to enable verbose `catalystcentersdk` tracing in the collection modules. Stage 02 has no debug tasks of its own.
 
-| Debug Task | Shows |
-|-----------|-------|
-| `DEBUG \| Resolved settings JSON path` (catc_common) | The absolute path resolved from `settings_json_path` |
-| `DEBUG \| settings_data (raw JSON)` (catc_common) | Full parsed JSON input |
-| `DEBUG \| Site names derived from settings.json` | The `site_names` list |
-| `DEBUG \| _all_sites_info (raw)` | Full `sites_info` module response |
-| `DEBUG \| Site name-to-ID map` | The `_site_id_map` dict (siteNameHierarchy → UUID) |
-| `DEBUG \| v1 network settings payload list` | The full `network_settings_list` with camelCase keys and `site_id` |
-| `DEBUG \| site_config` (per-site) | Site name, UUID, and camelCase settings payload |
-| `DEBUG \| Apply result` (per-site) | Raw `uri` response from the PUT call (includes `executionStatusUrl`) |
-| `DEBUG \| Execution status URL` (per-site) | The `executionStatusUrl` extracted from the 202 response |
-| `DEBUG \| Execution poll result` (per-site) | Full execution status object from CatC (`status`, `bapiError`, timing) |
+The settings `PUT` and the execution status poll use `ansible.builtin.uri`, which the SDK tracing does not cover. If Catalyst Center reports a failure, `Assert execution succeeded` prints the full execution status, including `bapiError`.
 
 ---
 
@@ -708,7 +697,7 @@ PLAY RECAP *********************************************************************
 catalyst_center : ok=27  changed=0  unreachable=0  failed=0  skipped=0
 ```
 
-`skipped=0` — debug tasks are now guarded by `catc_debug | default(false) | bool` (inventory variable), so there are no env-var-based conditionals to skip.
+`skipped=0` — stage 02 has no debug tasks, and the poll and assert steps run whenever Catalyst Center returns an `executionStatusUrl`.
 
 ---
 
@@ -716,7 +705,7 @@ catalyst_center : ok=27  changed=0  unreachable=0  failed=0  skipped=0
 
 | Symptom | Likely Cause | Resolution |
 |---------|-------------|------------|
-| Settings submitted but no change visible in CatC UI; playbook reports success | `PUT /dna/intent/api/v1/network/{siteId}` returned 202 but the background Rhino task failed silently — without polling `executionStatusUrl` there is no signal | Ensure the execution status polling + assert step is present in `roles/network_settings/tasks/apply_network_settings.yml`; run with `catc_debug=true` to see the `bapiError` detail |
+| Settings submitted but no change visible in CatC UI; playbook reports success | `PUT /dna/intent/api/v1/network/{siteId}` returned 202 but the background Rhino task failed silently — without polling `executionStatusUrl` there is no signal | Ensure the execution status polling + assert step is present in `roles/network_settings/tasks/apply_network_settings.yml`; the `Assert execution succeeded` failure message shows the `bapiError` detail |
 | `Assert execution succeeded` fails with `bapiError: TypeError: inputData.value[i].retainExistingBanner.toLowerCase is not a function` | `retainExistingBanner` was sent as a JSON boolean instead of the string `"false"` | Ensure `\| string \| lower` is applied to `retain_existing_banner` in the payload builder |
 | `Assert execution succeeded` fails with `bapiError: TypeError: Cannot read property "length" from undefined` | `snmpServer` or `syslogServer` was sent without an `ipAddresses` key; CatC's script calls `.ipAddresses.length` unconditionally | Ensure the payload builder initialises both with `{'ipAddresses': []}` before adding optional fields |
 | `Site not found` | Site path does not exist in CatC | Run stage 01 ([`playbooks/01_site_hierarchy.yml`](../playbooks/01_site_hierarchy.yml)) first to create the hierarchy |

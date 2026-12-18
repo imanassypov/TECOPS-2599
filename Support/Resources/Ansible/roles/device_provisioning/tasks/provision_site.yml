@@ -46,11 +46,6 @@
   ansible.builtin.set_fact:
     _site_uuid: "{{ _site_result.json.response[0].id }}"
 
-- name: "[{{ site_entry.key }}] --DEBUG-- Site UUID"
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "Site '{{ site_entry.key }}' → UUID: {{ _site_uuid }}"
-
 # ── Step B: Resolve device UUIDs ─────────────────────────────────────────
 #
 # GET /dna/intent/api/v1/network-device?managementIpAddress=<ip>
@@ -85,11 +80,6 @@
         {%- endif -%}
       {%- endfor -%}
       {{ ns.result }}
-
-- name: "[{{ site_entry.key }}] --DEBUG-- Device UUID map"
-  when: DEBUG
-  ansible.builtin.debug:
-    var: _device_uuid_map
 
 - name: "[{{ site_entry.key }}] Assert all target IPs resolved to device UUIDs"
   ansible.builtin.assert:
@@ -129,13 +119,6 @@
         {%- set ns.result = ns.result | combine({item.networkDeviceId: item.id}) -%}
       {%- endfor -%}
       {{ ns.result }}
-
-- name: "[{{ site_entry.key }}] --DEBUG-- Already-provisioned device UUIDs at site"
-  when: DEBUG
-  ansible.builtin.debug:
-    msg:
-      - "Already provisioned ({{ _already_provisioned_ids | length }} device(s)): {{ _already_provisioned_ids }}"
-      - "force_reprovision: {{ force_reprovision | default(false) | bool }}"
 
 # ── Step D: Build provision payloads ─────────────────────────────────────
 #
@@ -189,11 +172,6 @@
       Skipping {{ _skipped_ips | length }} already-provisioned device(s)
       (set force_reprovision=true to override): {{ _skipped_ips | join(', ') }}
 
-- name: "[{{ site_entry.key }}] --DEBUG-- Provision payload"
-  when: DEBUG
-  ansible.builtin.debug:
-    var: _provision_payload
-
 # ── Step E: Submit provision requests ────────────────────────────────────
 #
 # New devices (not previously provisioned):
@@ -236,13 +214,6 @@
   register: _reprovision_result
   ignore_errors: true
 
-- name: "[{{ site_entry.key }}] --DEBUG-- Raw provision API responses"
-  when: DEBUG and (_provision_payload | length > 0 or _reprovision_payload | length > 0)
-  ansible.builtin.debug:
-    msg:
-      - "POST result : {{ _provision_result | default({}) }}"
-      - "PUT  result : {{ _reprovision_result | default({}) }}"
-
 - name: "[{{ site_entry.key }}] Collect task IDs from both provision calls"
   ansible.builtin.set_fact:
     _provision_task_id: "{{ (_provision_result.json.response | default({})).taskId | default('') }}"
@@ -266,13 +237,6 @@
       No taskId returned from provisionDevices PUT.
       HTTP status: {{ _reprovision_result.status | default('unknown') }}
       Response: {{ _reprovision_result.json | default({}) | to_json }}
-
-- name: "[{{ site_entry.key }}] --DEBUG-- Provision task IDs"
-  when: DEBUG and _any_submitted | bool
-  ansible.builtin.debug:
-    msg:
-      - "POST task ID : {{ _provision_task_id if _provision_task_id else 'N/A' }}"
-      - "PUT  task ID : {{ _reprovision_task_id if _reprovision_task_id else 'N/A' }}"
 
 # ── Step F: Poll async tasks until completion ─────────────────────────────
 #
@@ -312,13 +276,6 @@
   retries: "{{ task_poll_retries | int }}"
   delay:   "{{ task_poll_delay   | int }}"
   ignore_errors: true
-
-- name: "[{{ site_entry.key }}] --DEBUG-- Task poll final responses"
-  when: DEBUG and _any_submitted | bool
-  ansible.builtin.debug:
-    msg:
-      - "POST poll: {{ _task_poll_result | default({}) }}"
-      - "PUT  poll: {{ _reprovision_task_poll_result | default({}) }}"
 
 # ── Step G: Summary ───────────────────────────────────────────────────────
 - name: "[{{ site_entry.key }}] Provisioning result summary"
@@ -406,11 +363,6 @@
         {%- endif -%}
       {%- endfor -%}
       {{ ns.ids }}
-
-- name: "[{{ site_entry.key }}] --DEBUG-- Child task IDs"
-  when: DEBUG and _any_submitted | bool
-  ansible.builtin.debug:
-    var: _child_task_ids
 
 - name: "[{{ site_entry.key }}] Fetch child task results"
   when: _any_submitted | bool and _child_task_ids | length > 0

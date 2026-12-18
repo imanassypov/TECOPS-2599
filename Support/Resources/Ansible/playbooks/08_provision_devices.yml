@@ -11,8 +11,6 @@
 - name: Provision Devices to Site in Catalyst Center from settings.json
   hosts: catalyst_center
   gather_facts: false
-  vars:
-    DEBUG: "{{ lookup('env', 'DEBUG') | default(false) | bool }}"
 
   # NOTE: Device provisioning uses ansible.builtin.uri (direct REST API calls)
   # throughout.  The cisco.dnac.provision_wired_device module targets the

@@ -465,7 +465,6 @@ Output discovery_list[0]:
     config:
       - "{{ item }}"
   loop: "{{ discovery_list }}"
-  register: discovery_results
 ```
 
 Each iteration submits one discovery job. CatC processes the job asynchronously — the module monitors the job status and waits for completion before returning.
@@ -611,15 +610,11 @@ ansible-playbook playbooks/04_device_discovery.yml \
 
 ## Debug Mode
 
+Stage 04 has no debug tasks. To trace the `cisco.dnac` SDK calls, add `-e catc_debug=true`:
+
 ```bash
-DEBUG=true ansible-playbook playbooks/04_device_discovery.yml
+ansible-playbook playbooks/04_device_discovery.yml -e catc_debug=true
 ```
-
-Prints:
-- `discovery_list` — the fully built config list before any API calls
-- `discovery_results` — raw module return including job IDs and reachability details
-
-The `catc_common` debug tasks (resolved `settings.json` path and raw JSON) and verbose SDK output follow `catc_debug` instead: add `-e catc_debug=true`.
 
 ---
 
@@ -645,7 +640,7 @@ ok: [catalyst_center] => {
 }
 
 PLAY RECAP *********************************************************************
-catalyst_center : ok=7   changed=1   unreachable=0   failed=0   skipped=1
+catalyst_center : ok=8   changed=1   unreachable=0   failed=0   skipped=0
 ```
 
 After discovery completes, devices appear in **CatC → Provision → Inventory** with status `Reachable`. They are not yet assigned to a site — proceed with [05 — Assign To Site](05-assign-to-site.md).

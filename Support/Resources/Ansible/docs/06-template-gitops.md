@@ -885,9 +885,6 @@ ansible-playbook playbooks/06_sync_templates.yml \
   -e "projectName=MyTestProject" \
   -e "git_branch=feature-xyz"
 
-# Debug mode — prints enriched template list, workflow configs, and CatC sync results
-DEBUG=true ansible-playbook playbooks/06_sync_templates.yml
-
 # Verbose SDK output (stage 06 used to run with dnac_debug: true)
 ansible-playbook playbooks/06_sync_templates.yml -e catc_debug=true
 
@@ -902,23 +899,13 @@ ansible-playbook playbooks/06_sync_templates.yml --check
 
 ## Debug Mode
 
-Set `DEBUG=true` as an environment variable before the playbook command to enable verbose output.
+Stage 06 has no debug tasks. To trace the `template_workflow_manager` SDK calls, add `-e catc_debug=true`:
 
 ```bash
-DEBUG=true ansible-playbook playbooks/06_sync_templates.yml
+ansible-playbook playbooks/06_sync_templates.yml -e catc_debug=true
 ```
 
-| Debug task | Variable / content shown |
-|---|---|
-| Execution timestamp | `start_timestamp.date + time` |
-| GitHub repo slug | `git_repo_slug` — confirms URL parsing |
-| Project name | `projectName` — confirms derived or overridden value |
-| Templates in composites | `composite_referenced_templates[]` — names extracted from `.yml` definitions |
-| Sorted template list | `sorted_template_files[].name` — final processing order |
-| Template workflow configs | `template_workflow_configs[]` — full list of config objects before sync |
-| Composite workflow configs | `composite_workflow_configs[]` — full composite config objects |
-| Template sync result | `template_sync_result` — full response from first `template_workflow_manager` call |
-| Composite sync result | `composite_sync_result` — full response from second `template_workflow_manager` call |
+The GitHub API calls use `ansible.builtin.uri`, which the SDK tracing does not cover.
 
 ---
 
@@ -1129,4 +1116,4 @@ Templates are synced in two separate `template_workflow_manager` calls: all indi
 | Template update not reflected in CatC | Template content appears identical to CatC | `template_workflow_manager` compares content — ensure the file actually changed in Git before running the sync |
 | `VAULT_CiPHER_SUITE unavailable` | Python `cryptography` package not installed | Run `pip install -r requirements.txt` |
 | Missing templates after partial run | Playbook was interrupted mid-run (process killed, connection lost) | Re-run the playbook — `state: merged` is idempotent; completed templates are skipped, missing ones are created |
-| Wrong templates synced (wrong project or subfolder) | `projectName` or `git_repo_subfolder` misconfigured | Verify both in `roles/template_gitops/defaults/main.yml` (or your overrides); use `DEBUG=true` to check `projectName` and the sorted template list |
+| Wrong templates synced (wrong project or subfolder) | `projectName` or `git_repo_subfolder` misconfigured | Verify both in `roles/template_gitops/defaults/main.yml` (or your overrides); the synchronization summary shows `Project`, and the `Fetch template file contents from GitHub` loop lists each template file |

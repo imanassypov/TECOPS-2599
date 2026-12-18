@@ -1189,30 +1189,7 @@ ansible-playbook playbooks/09_deploy_composite_template.yml \
 
 ## Debug Mode
 
-Set the `DEBUG` environment variable to `true` to enable verbose intermediate output:
-
-```bash
-DEBUG=true ansible-playbook playbooks/09_deploy_composite_template.yml
-```
-
-The `catc_common` debug tasks (resolved `settings.json` path and raw JSON) follow `catc_debug` instead: add `-e catc_debug=true`.
-
-Debug tasks emit:
-
-| Variable | Content |
-|----------|---------|
-| `_deploy_entries` | Full list of extracted deploy entries from `settings.json` |
-| `_template_version_map` | Complete name → `{rootId, versionId}` map for all templates in the project |
-| `_composite_raw_id` | Composite root UUID (used to call the detail endpoint in Step B) |
-| `_composite_template_id` | Composite version UUID (sent as `templateId` in the deploy payload) |
-| `_composite_main_id` | Composite root UUID (sent as `mainTemplateId` in the deploy payload) |
-| `_member_templates` | `containingTemplates` list from the detail endpoint (Step B) |
-| `_device_uuid_map` | IP → `{uuid, hostname}` mapping for all target devices |
-| `_target_info` | Top-level `targetInfo` list (all devices — before per-device split) |
-| `_member_deployment_info` | Final `memberTemplateDeploymentInfo` payload before split and submission |
-| `_deploy_results` | Raw `ansible.builtin.uri` module responses (one per device) |
-| `_deploy_task_ids` | List of `{ip, taskId}` dicts collected after per-device deploy calls |
-| `_deployment_status_ids` | List of `{ip, deploymentId, failureReason}` dicts extracted from task progress (Step F2) |
+Stage 09 has no debug tasks. It calls the Catalyst Center REST API with `ansible.builtin.uri`, so `catc_debug` does not change its output. The Step G deployment summary shows the result and any `failureReason` for each device.
 
 ---
 
@@ -1311,7 +1288,7 @@ PLAY RECAP *********************************************************************
 catalyst_center  : ok=25  changed=6  unreachable=0  failed=0
 ```
 
-> The `changed=6` count reflects one deploy call per device (six devices). Each deploy call that successfully submits to CatC is counted as `changed`. The `ok=25` count covers all non-debug tasks from loading input through the three Step G fail checks.
+> The `changed=6` count reflects one deploy call per device (six devices). Each deploy call that successfully submits to CatC is counted as `changed`. The `ok=25` count covers all tasks from loading input through the three Step G fail checks.
 
 ---
 

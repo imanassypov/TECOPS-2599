@@ -37,14 +37,6 @@
     _name:   "{{ site_config.site[site_config.site_type].name }}"
     _parent: "{{ site_config.site[site_config.site_type].parent_name }}"
 
-- name: "DEBUG | Step 1 — type={{ _type }}  name={{ _name }}  parent={{ _parent }}"
-  ansible.builtin.debug:
-    msg:
-      type:   "{{ _type }}"
-      name:   "{{ _name }}"
-      parent: "{{ _parent }}"
-  when: catc_debug | default(false) | bool
-
 # ── Step 2: Derive full path, parent UUID, existence flag ────────────────────
 # These cannot be set in the same task as Step 1 because Ansible resolves all
 # set_fact values in a single template pass — _type/_name/_parent would be
@@ -55,15 +47,6 @@
     _parent_id: "{{ site_id_map.get(_parent, '') }}"
     _exists:    "{{ (_parent + '/' + _name) in site_id_map }}"
     _site_id:   "{{ site_id_map.get(_parent + '/' + _name, '') }}"
-
-- name: "DEBUG | Step 2 — path={{ _path }}  parent_id={{ _parent_id }}  exists={{ _exists }}  site_id={{ _site_id }}"
-  ansible.builtin.debug:
-    msg:
-      path:      "{{ _path }}"
-      parent_id: "{{ _parent_id }}"
-      exists:    "{{ _exists }}"
-      site_id:   "{{ _site_id }}"
-  when: catc_debug | default(false) | bool
 
 # =============================================================================
 # AREAS
@@ -78,16 +61,7 @@
     state:    present
     name:     "{{ _name }}"
     parentId: "{{ _parent_id }}"
-  register: _area_create
   when:
-    - _type == 'area'
-    - not _exists
-
-- name: "DEBUG | Area CREATE result"
-  ansible.builtin.debug:
-    var: _area_create
-  when:
-    - catc_debug | default(false) | bool
     - _type == 'area'
     - not _exists
 
@@ -101,16 +75,7 @@
     id:       "{{ _site_id }}"
     name:     "{{ _name }}"
     parentId: "{{ _parent_id }}"
-  register: _area_update
   when:
-    - _type == 'area'
-    - _exists
-
-- name: "DEBUG | Area UPDATE result"
-  ansible.builtin.debug:
-    var: _area_update
-  when:
-    - catc_debug | default(false) | bool
     - _type == 'area'
     - _exists
 
@@ -129,16 +94,7 @@
     country:   "{{ site_config.site.building.country }}"
     latitude:  "{{ site_config.site.building.latitude }}"
     longitude: "{{ site_config.site.building.longitude }}"
-  register: _building_create
   when:
-    - _type == 'building'
-    - not _exists
-
-- name: "DEBUG | Building CREATE result"
-  ansible.builtin.debug:
-    var: _building_create
-  when:
-    - catc_debug | default(false) | bool
     - _type == 'building'
     - not _exists
 
@@ -154,16 +110,7 @@
     country:   "{{ site_config.site.building.country }}"
     latitude:  "{{ site_config.site.building.latitude }}"
     longitude: "{{ site_config.site.building.longitude }}"
-  register: _building_update
   when:
-    - _type == 'building'
-    - _exists
-
-- name: "DEBUG | Building UPDATE result"
-  ansible.builtin.debug:
-    var: _building_update
-  when:
-    - catc_debug | default(false) | bool
     - _type == 'building'
     - _exists
 
@@ -191,16 +138,7 @@
     width:          "{{ site_config.site.floor.width | float }}"
     length:         "{{ site_config.site.floor.length | float }}"
     height:         "{{ site_config.site.floor.height | float }}"
-  register: _floor_create
   when:
-    - _type == 'floor'
-    - not _exists
-
-- name: "DEBUG | Floor CREATE result"
-  ansible.builtin.debug:
-    var: _floor_create
-  when:
-    - catc_debug | default(false) | bool
     - _type == 'floor'
     - not _exists
 
@@ -219,16 +157,7 @@
     width:          "{{ site_config.site.floor.width }}"
     length:         "{{ site_config.site.floor.length }}"
     height:         "{{ site_config.site.floor.height }}"
-  register: _floor_update
   when:
-    - _type == 'floor'
-    - _exists
-
-- name: "DEBUG | Floor UPDATE result"
-  ansible.builtin.debug:
-    var: _floor_update
-  when:
-    - catc_debug | default(false) | bool
     - _type == 'floor'
     - _exists
 
@@ -256,13 +185,6 @@
   delay: 3
   when: not _exists
 
-- name: "DEBUG | New site query response"
-  ansible.builtin.debug:
-    var: _new_site_info
-  when:
-    - catc_debug | default(false) | bool
-    - not _exists
-
 # ── Add new UUID to site_id_map ───────────────────────────────────────────────
 # Because this is inside include_tasks (not a plain loop), this set_fact takes
 # effect immediately: the NEXT iteration of the include_tasks loop sees the
@@ -274,10 +196,3 @@
            { _path: _new_site_info.catalyst_response.response[0].id }
          ) }}
   when: not _exists
-
-- name: "DEBUG | site_id_map after update"
-  ansible.builtin.debug:
-    var: site_id_map
-  when:
-    - catc_debug | default(false) | bool
-    - not _exists

@@ -47,14 +47,6 @@
       playbook 1.0 (Site Hierarchy) before this playbook.
     success_msg: "Site ID resolved: {{ site_config.site_id }}"
 
-- name: "DEBUG | site_config  | {{ site_config.site_name }}"
-  ansible.builtin.debug:
-    msg:
-      site_name: "{{ site_config.site_name }}"
-      site_id:   "{{ site_config.site_id }}"
-      settings:  "{{ site_config.settings }}"
-  when: catc_debug | default(false) | bool
-
 # ── Step 2: Apply settings via composite-settings endpoint ────────────────────
 #
 # PUT /dna/intent/api/v1/network/{siteId}
@@ -80,11 +72,6 @@
       - 202
   register: _settings_result
 
-- name: "DEBUG | Apply result  | {{ site_config.site_name }}"
-  ansible.builtin.debug:
-    var: _settings_result
-  when: catc_debug | default(false) | bool
-
 # ── Step 3: Poll async execution status ───────────────────────────────────────
 #
 # PUT /dna/intent/api/v1/network/{siteId} responds 202 Accepted and includes an
@@ -100,11 +87,6 @@
   ansible.builtin.set_fact:
     _exec_status_url: "{{ _settings_result.json.executionStatusUrl | default('') }}"
 
-- name: "DEBUG | Execution status URL  | {{ site_config.site_name }}"
-  ansible.builtin.debug:
-    var: _exec_status_url
-  when: catc_debug | default(false) | bool
-
 - name: "Poll execution status  | {{ site_config.site_name }}"
   ansible.builtin.uri:
     url: "https://{{ catc_host }}:{{ catc_port }}{{ _exec_status_url }}"
@@ -118,13 +100,6 @@
   retries: 12
   delay: 5
   when: _exec_status_url | length > 0
-
-- name: "DEBUG | Execution poll result  | {{ site_config.site_name }}"
-  ansible.builtin.debug:
-    var: _exec_poll
-  when:
-    - catc_debug | default(false) | bool
-    - _exec_status_url | length > 0
 
 - name: "Assert execution succeeded  | {{ site_config.site_name }}"
   ansible.builtin.assert:

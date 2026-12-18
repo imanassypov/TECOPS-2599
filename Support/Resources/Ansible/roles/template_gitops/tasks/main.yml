@@ -8,11 +8,6 @@
   ansible.builtin.set_fact:
     start_timestamp: "{{ ansible_date_time }}"
 
-- name: --DEBUG-- Execution timestamp
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ start_timestamp.date + ' ' + start_timestamp.time }}"
-
 # starting with example repo url: "https://github.com/org/repo.git"
 # step 1: regex_replace('https://github\\.com/', '') - strips the https://github.com/ prefix. 
 # step 2: regex_replace('\\.git$', '') - strips the .git suffix.
@@ -74,11 +69,6 @@
 - name: Get Project name from template folder
   ansible.builtin.set_fact:
     projectName: "{{ projectName | default(api_template_files[0].path | dirname | basename) }}"
-
-- name: --DEBUG-- Project Name
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ projectName }}"
 
 - name: Fetch template file contents from GitHub
   ansible.builtin.uri:
@@ -184,11 +174,6 @@
   loop_control:
     label: "{{ item.name }}"
 
-- name: --DEBUG-- Templates referenced in composites
-  when: DEBUG and composite_referenced_templates is defined
-  ansible.builtin.debug:
-    msg: "{{ composite_referenced_templates }}"
-
 - name: Separate templates into priority and regular lists
   ansible.builtin.set_fact:
     priority_template_list: []
@@ -204,22 +189,12 @@
   ansible.builtin.set_fact:
     sorted_template_files: "{{ regular_template_list + priority_template_list }}"
 
-- name: --DEBUG-- show sorted template list
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ sorted_template_files | map(attribute='name') | list }}"
-
 - name: Process regular templates in correct order
   ansible.builtin.include_tasks: process_template.yml
   with_items: "{{ sorted_template_files }}"
   loop_control:
     loop_var: template_file
     index_var: template_idx
-
-- name: --DEBUG-- show template configurations
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ template_workflow_configs }}"
 
 - name: Process composite templates
   when: enriched_composite_files is defined and enriched_composite_files | length > 0
@@ -228,34 +203,17 @@
   loop_control:
     loop_var: composite_file
 
-- name: --DEBUG-- show composite configurations
-  when: DEBUG and composite_workflow_configs is defined
-  ansible.builtin.debug:
-    msg: "{{ composite_workflow_configs }}"
-
 - name: Synchronize all templates using template_workflow_manager
   when: template_workflow_configs is defined
   cisco.dnac.template_workflow_manager:
     state: merged
     config: "{{ template_workflow_configs }}"
-  register: template_sync_result
-
-- name: --DEBUG-- show template sync results
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ template_sync_result }}"
 
 - name: Synchronize composite templates using template_workflow_manager
   when: composite_workflow_configs is defined
   cisco.dnac.template_workflow_manager:
     state: merged
     config: "{{ composite_workflow_configs }}"
-  register: composite_sync_result
-
-- name: --DEBUG-- show composite sync results
-  when: DEBUG and composite_sync_result is defined
-  ansible.builtin.debug:
-    msg: "{{ composite_sync_result }}"
 
 - name: Display synchronization summary
   ansible.builtin.debug:

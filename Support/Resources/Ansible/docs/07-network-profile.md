@@ -563,7 +563,6 @@ Output profile_list (2 entries):
   cisco.dnac.network_profile_switching_workflow_manager:
     state: merged
     config: "{{ profile_list }}"
-  register: profile_results
 ```
 
 #### `state: merged` semantics
@@ -731,48 +730,17 @@ ansible-playbook playbooks/07_network_profile.yml \
 
 ### Dry-run (check mode)
 
-The `cisco.dnac` collection modules do not natively support `--check` mode; running with `--check` will skip the module task. Use [Debug Mode](#debug-mode) instead to inspect the payload before submitting.
+The `cisco.dnac` collection modules do not natively support `--check` mode; running with `--check` will skip the module task. To trace the API calls the module makes, see [Debug Mode](#debug-mode).
 
 ---
 
 ## Debug Mode
 
-Set the `DEBUG` environment variable to `true` to enable two additional debug tasks that print intermediate variables.
+Stage 07 has no debug tasks. To trace the `cisco.dnac` SDK calls, add `-e catc_debug=true`:
 
 ```bash
-DEBUG=true ansible-playbook playbooks/07_network_profile.yml
+ansible-playbook playbooks/07_network_profile.yml -e catc_debug=true
 ```
-
-This will print:
-
-**After Step 2** — the fully built `profile_list`:
-
-```
-TASK [network_profile : --DEBUG-- Network profile config list] *****
-ok: [catalyst_center] => {
-    "msg": [
-        {
-            "profile_name": "BGP-EVPN-Switching",
-            "site_names": ["Global/PODS/POD 0/Building P0/Floor 1"],
-            "day_n_templates": ["BGP-EVPN-BUILD.j2"]
-        }
-    ]
-}
-```
-
-**After Step 3** — the raw module return value including changed status and any API response details:
-
-```
-TASK [network_profile : --DEBUG-- Profile results] *****
-ok: [catalyst_center] => {
-    "msg": {
-        "changed": true,
-        "response": [...]
-    }
-}
-```
-
-Use these outputs to verify the payload structure before running in a production environment.
 
 ---
 
@@ -820,10 +788,9 @@ ok: [catalyst_center] => {
 }
 
 PLAY RECAP *********************************************************************
-catalyst_center  : ok=7   changed=1   unreachable=0   failed=0   skipped=1
+catalyst_center  : ok=8   changed=1   unreachable=0   failed=0   skipped=0
 ```
 
-> `skipped=1` is expected — the `--DEBUG--` tasks are skipped when `DEBUG=false`.  
 > `changed=1` on the module task indicates a new profile was created or an existing one was updated.  
 > On subsequent idempotent runs the module task will show `changed=0`.
 

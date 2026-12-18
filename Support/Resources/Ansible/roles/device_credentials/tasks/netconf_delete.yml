@@ -27,25 +27,9 @@
     _nc_exists: "{{ netconf_config.description in netconf_id_map }}"
     _nc_id:     "{{ netconf_id_map.get(netconf_config.description, '') }}"
 
-- name: "DEBUG | Step 1 — exists={{ _nc_exists }}  id={{ _nc_id }}"
-  ansible.builtin.debug:
-    msg:
-      description: "{{ netconf_config.description }}"
-      exists:      "{{ _nc_exists }}"
-      id:          "{{ _nc_id }}"
-  when: catc_debug | default(false) | bool
-
 # ── DELETE NETCONF credential ─────────────────────────────────────────────────
 # DELETE /dna/intent/api/v1/global-credential/{globalCredentialId}
 - name: "NETCONF | DELETE  | {{ netconf_config.description }}"
   cisco.dnac.global_credential_delete:
     globalCredentialId: "{{ _nc_id }}"
-  register: _nc_delete
   when: _nc_exists
-
-- name: "DEBUG | DELETE result  | {{ netconf_config.description }}"
-  ansible.builtin.debug:
-    var: _nc_delete
-  when:
-    - catc_debug | default(false) | bool
-    - _nc_exists

@@ -59,11 +59,6 @@
       {%- endfor -%}
       {{ ns.result }}
 
-- name: --DEBUG-- Discovery config list
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ discovery_list }}"
-
 - name: Validate discovery list is non-empty
   ansible.builtin.assert:
     that: discovery_list | length > 0
@@ -77,12 +72,6 @@
     config:
       - "{{ item }}"
   loop: "{{ discovery_list }}"
-  register: discovery_results
-
-- name: --DEBUG-- Discovery results
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ discovery_results }}"
 
 # ── Step 4: Summary ────────────────────────────────────────────────────────
 - name: Device discovery complete

@@ -119,7 +119,7 @@ The diagram below shows every decision point and state transition from startup t
 | Cisco Catalyst Center | >= 2.3.7.6 |
 | Site hierarchy | Must exist before assigning credentials to sites — run stage **01** first |
 
-> **Note:** `cisco.dnac` modules do not support `check_mode`. Review the `DEBUG | wfm_config` debug output before running to verify the payload structure.
+> **Note:** `cisco.dnac` modules do not support `check_mode`. The `Display CLI/SNMP credentials to be processed` and `Display NETCONF credentials to be processed` tasks show how many CLI/SNMP credential groups and which NETCONF credentials a run will process.
 
 > **Collection note:** `cisco.dnac >= 6.7.0` uses `dnac_*` parameter names (`dnac_host`, `dnac_port`, `dnac_username`, `dnac_password`, `dnac_verify`, `dnac_version`, `dnac_debug`) and the `dnac_response` response key. It requires `dnacentersdk >= 2.11.0` (installed: 2.11.2). `device_credential_workflow_manager` was introduced in collection version 6.7.0.
 >
@@ -240,7 +240,7 @@ all:
 | `catc_port` | API port (default 443) |
 | `catc_version` | SDK version string — must be ≤ appliance version |
 | `catc_verify` | SSL certificate verification (`false` for self-signed certs) |
-| `catc_debug` | Enable verbose `catalystcentersdk` tracing and extra debug tasks |
+| `catc_debug` | Enable verbose `catalystcentersdk` tracing and `config_verify` (see [Debug Mode](#debug-mode)) |
 | `settings_json_path` | Path to `settings.json` (single source of truth) — absolute, or relative to `Support/Resources/Ansible`; resolved by the `catc_common` role |
 
 [`playbooks/03_credentials.yml`](../playbooks/03_credentials.yml) maps these `catc_*` values (and `catc_username` / `catc_password` from the vault) onto the `dnac_*` module parameters in its `module_defaults` block.
@@ -669,7 +669,7 @@ ansible-playbook playbooks/03_credentials.yml \
   -e catc_debug=true
 ```
 
-> **Note:** `cisco.dnac` modules do **not** support `--check` mode. Review the `DEBUG | wfm_config` and `DEBUG | netconf_list` task output to verify payloads before committing.
+> **Note:** `cisco.dnac` modules do **not** support `--check` mode. The `Display CLI/SNMP credentials to be processed` and `Display NETCONF credentials to be processed` task output shows what a run will process.
 
 ---
 
@@ -682,26 +682,11 @@ ansible-playbook playbooks/03_credentials.yml -e catc_debug=true
 Setting `catc_debug=true` enables two things simultaneously:
 
 1. **Verbose SDK HTTP tracing** — every `dnacentersdk` API request (URL, method, headers) and response is printed to stderr alongside the normal Ansible output.
-2. **Ansible debug tasks** — extra `debug:` tasks gated on `catc_debug | default(false) | bool` fire throughout the play and per-credential task files.
+2. **`config_verify: true`** — `device_credential_workflow_manager` re-queries CatC after applying changes and emits a diff (see [Phase A](#phase-a-manage-cli-and-snmp-credentials)).
 
-> **Note:** The `-e catc_debug=true` CLI flag passes a string; `| bool` coercion in every `when:` condition handles the type conversion correctly.
+Stage 03 has no debug tasks of its own.
 
-### Debug Task Reference
-
-| File | Debug Task | Variable(s) Printed |
-|------|-----------|---------------------|
-| `roles/catc_common/tasks/load_settings.yml` | `DEBUG \| Resolved settings JSON path` | `catc_common_settings_path` — absolute path used to load the JSON |
-| `roles/catc_common/tasks/load_settings.yml` | `DEBUG \| settings_data (raw JSON)` | `settings_data` — full parsed JSON document |
-| `roles/device_credentials/tasks/main.yml` | `DEBUG \| wfm_config` | `wfm_config` — full config list passed to `device_credential_workflow_manager` |
-| `roles/device_credentials/tasks/main.yml` | `DEBUG \| netconf_list` | `netconf_list` — de-duplicated NETCONF credential entries |
-| `roles/device_credentials/tasks/main.yml` | `DEBUG \| Phase A — workflow manager result` | `_wfm_result` — full `device_credential_workflow_manager` response (CLI + SNMP + assignments) |
-| `roles/device_credentials/tasks/main.yml` | `DEBUG \| Phase B — raw NETCONF credential info` | `_netconf_info` — raw `global_credential_info` response (Phase B) |
-| `roles/device_credentials/tasks/netconf_create_or_update.yml` | `DEBUG \| Step 1 — exists/id` | `description`, `_nc_exists`, `_nc_id` for current iteration |
-| `roles/device_credentials/tasks/netconf_create_or_update.yml` | `DEBUG \| CREATE result` | `_nc_create` — POST response (only on CREATE; may show error due to empty-body 201 quirk) |
-| `roles/device_credentials/tasks/netconf_create_or_update.yml` | `DEBUG \| Resolve result` | `_nc_resolve` — UUID resolution re-query response (only on CREATE) |
-| `roles/device_credentials/tasks/netconf_create_or_update.yml` | `DEBUG \| UPDATE result` | `_nc_update` — PUT response (only on UPDATE) |
-| `roles/device_credentials/tasks/netconf_delete.yml` | `DEBUG \| Step 1 — exists/id` | `description`, `_nc_exists`, `_nc_id` for current iteration |
-| `roles/device_credentials/tasks/netconf_delete.yml` | `DEBUG \| DELETE result` | `_nc_delete` — DELETE response (only when credential exists) |
+> **Note:** The `-e catc_debug=true` CLI flag passes a string; the role applies `| bool` before passing it to `config_verify`.
 
 ---
 

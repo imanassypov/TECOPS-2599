@@ -37,11 +37,6 @@
       {%- endfor -%}
       {{ ns.result }}
 
-- name: --DEBUG-- Per-site assignment map
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ site_device_map }}"
-
 - name: Validate assignment map is non-empty
   ansible.builtin.assert:
     that: site_device_map | length > 0
@@ -54,11 +49,6 @@
     name: "{{ item.key }}"
   loop: "{{ site_device_map | dict2items }}"
   register: site_info_results
-
-- name: --DEBUG-- Site info results
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ site_info_results }}"
 
 # ── Step 4: Assign devices to their site ─────────────────────────────────
 - name: Assign devices to site
@@ -73,12 +63,6 @@
   loop: "{{ site_info_results.results }}"
   loop_control:
     label: "{{ item.item.key }}"
-  register: assignment_results
-
-- name: --DEBUG-- Assignment results
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: "{{ assignment_results }}"
 
 # ── Step 5: Summary ────────────────────────────────────────────────────────
 - name: Site assignment complete

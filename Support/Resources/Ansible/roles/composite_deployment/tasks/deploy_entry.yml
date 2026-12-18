@@ -84,14 +84,6 @@
     _composite_template_id:   "{{ _template_version_map[deploy_entry.template_name].versionId }}"
     _composite_main_id:       "{{ _template_version_map[deploy_entry.template_name].rootId }}"
 
-- name: "[{{ deploy_entry.template_name }}] --DEBUG-- Composite template version/root IDs"
-  when: DEBUG
-  ansible.builtin.debug:
-    msg:
-      - "Composite root ID    : {{ _composite_raw_id }}"
-      - "Composite templateId : {{ _composite_template_id }} (latest version by versionTime, used in deploy)"
-      - "Composite mainTplId  : {{ _composite_main_id }} (root)"
-
 # ── Step B: Fetch composite template detail (for containingTemplates) ───────
 #
 # GET /dna/intent/api/v1/template-programmer/template/<rootId>
@@ -120,14 +112,6 @@
       Composite template '{{ deploy_entry.template_name }}' has no
       containingTemplates. Ensure the template is composite and has been
       configured with member templates in Catalyst Center.
-
-- name: "[{{ deploy_entry.template_name }}] --DEBUG-- Composite template IDs and members"
-  when: DEBUG
-  ansible.builtin.debug:
-    msg:
-      - "Composite templateId    : {{ _composite_template_id }} (version)"
-      - "Composite mainTemplateId: {{ _composite_main_id }} (root)"
-      - "Member templates        : {{ _member_templates | map(attribute='name') | list }}"
 
 # ── Step C: Resolve device UUIDs for each target management IP ──────────────
 #
@@ -163,11 +147,6 @@
       {%- endfor -%}
       {{ ns.result }}
 
-- name: "[{{ deploy_entry.template_name }}] --DEBUG-- Device UUID map"
-  when: DEBUG
-  ansible.builtin.debug:
-    var: _device_uuid_map
-
 - name: "[{{ deploy_entry.template_name }}] Validate all target IPs resolved to device UUIDs"
   ansible.builtin.assert:
     that: item in _device_uuid_map
@@ -177,57 +156,28 @@
   loop: "{{ deploy_entry.template_target }}"
 
 
-# ── Step D: Build targetInfo and memberTemplateDeploymentInfo payloads ──────
+# ── Step D: Build memberTemplateDeploymentInfo ──────────────────────────────
 #
 # The CatC v2 composite deploy API requires device targets in the top-level
 # `targetInfo` field.  Providing targets only inside `memberTemplateDeploymentInfo`
 # without a populated top-level `targetInfo` causes NCTP10028 ("At least one
-# device should data should be provided").
+# device should data should be provided").  Step E builds the top-level
+# targetInfo for each device; this step builds the targetInfo of each member.
 #
 # Each targetInfo entry carries:
 #   id             — device UUID resolved in Step C
 #   hostName       — device hostname (informational)
 #   type           — MANAGED_DEVICE_UUID
-#   params         — template parameter key/value dict (empty {} for top-level)
-#   resourceParams — three entries matching the CatC v2 deploy API schema
+#   params         — template parameter key/value dict (empty {} at the top level)
+#   resourceParams — [{type: MANAGED_DEVICE_UUID, scope: RUNTIME, value: <uuid>}]
 #
 # resourceParams entries per CatC Template Deploy API spec (ResourceParam object):
 #   type  — enum: MANAGED_DEVICE_UUID | MANAGED_DEVICE_IP | MANAGED_DEVICE_HOSTNAME | ...
 #   value — actual value for the param type
 #   scope — RUNTIME (provided at deploy time, may differ per deployment)
+# Only MANAGED_DEVICE_UUID is sent.
 #
-#   [{type: MANAGED_DEVICE_UUID, scope: RUNTIME, value: <uuid>}]
-#
-# Note: Only MANAGED_DEVICE_UUID is sent in resourceParams.
-- name: "[{{ deploy_entry.template_name }}] Build top-level targetInfo"
-  ansible.builtin.set_fact:
-    _target_info: >-
-      {%- set tns = namespace(targets=[]) -%}
-      {%- for ip in deploy_entry.template_target -%}
-        {%- if ip in _device_uuid_map -%}
-          {%- set d = _device_uuid_map[ip] -%}
-          {%- set tns.targets = tns.targets + [{
-              'id':       d.uuid,
-              'hostName': d.hostname,
-              'type':     'MANAGED_DEVICE_UUID',
-              'params':   {},
-              'resourceParams': [
-                {'type': 'MANAGED_DEVICE_UUID', 'scope': 'RUNTIME', 'value': d.uuid}
-              ]
-          }] -%}
-        {%- endif -%}
-      {%- endfor -%}
-      {{ tns.targets }}
-
-- name: "[{{ deploy_entry.template_name }}] --DEBUG-- targetInfo"
-  when: DEBUG
-  ansible.builtin.debug:
-    var: _target_info
-
-# ── Step D2: Build memberTemplateDeploymentInfo ─────────────────────────────
-#
-# Per-member deployment spec with the same resourceParams structure as the
-# top-level targetInfo.  copyingConfig: true is required at both levels.
+# copyingConfig: true is required at both the top level and each member.
 #
 # Per-template params are keyed by template name in the inventory variable
 # `member_template_params`.  Example:
@@ -272,34 +222,6 @@
         }] -%}
       {%- endfor -%}
       {{ ns.result }}
-
-- name: "[{{ deploy_entry.template_name }}] --DEBUG-- memberTemplateDeploymentInfo"
-  when: DEBUG
-  ansible.builtin.debug:
-    var: _member_deployment_info
-
-- name: "[{{ deploy_entry.template_name }}] --DEBUG-- Full deploy payload (first device)"
-  when: DEBUG and (_device_uuid_map | dict2items | length > 0)
-  vars:
-    _first_dev: "{{ (_device_uuid_map | dict2items | first).value }}"
-  ansible.builtin.debug:
-    msg: "{{ {
-      'templateId': _composite_template_id,
-      'mainTemplateId': _composite_main_id,
-      'isComposite': true,
-      'forcePushTemplate': true,
-      'copyingConfig': true,
-      'targetInfo': [{
-        'id': _first_dev.uuid,
-        'hostName': _first_dev.hostname,
-        'type': 'MANAGED_DEVICE_UUID',
-        'params': {},
-        'resourceParams': [
-          {'type': 'MANAGED_DEVICE_UUID', 'scope': 'RUNTIME', 'value': _first_dev.uuid}
-        ]
-      }],
-      'memberTemplateDeploymentInfo': _member_deployment_info
-    } | to_nice_json }}"
 
 # ── Step E: Deploy composite template via direct REST API call ───────────────
 #
@@ -364,11 +286,6 @@
   register: _deploy_results
   ignore_errors: true
 
-- name: "[{{ deploy_entry.template_name }}] --DEBUG-- Raw deploy module responses"
-  when: DEBUG
-  ansible.builtin.debug:
-    var: _deploy_results
-
 - name: "[{{ deploy_entry.template_name }}] Extract async task IDs from deploy responses"
   # The v2 deploy API returns { "response": { "taskId": "...", "url": "..." } }.
   # With ansible.builtin.uri the response is under .json (not .dnac_response).
@@ -382,11 +299,6 @@
         {%- endif -%}
       {%- endfor -%}
       {{ ns.ids }}
-
-- name: "[{{ deploy_entry.template_name }}] --DEBUG-- Deploy task IDs per device"
-  when: DEBUG
-  ansible.builtin.debug:
-    var: _deploy_task_ids
 
 # ── Step F: Poll async task status per device ────────────────────────────────
 #
@@ -413,27 +325,6 @@
   retries: "{{ task_poll_retries | int }}"
   delay:   "{{ task_poll_delay   | int }}"
   ignore_errors: true
-
-- name: "[{{ deploy_entry.template_name }}] --DEBUG-- Task poll responses (progress/isError/endTime)"
-  when: DEBUG
-  ansible.builtin.debug:
-    msg: >-
-      {%- set member_names = _member_templates | map(attribute='name') | list | join(', ') -%}
-      {%- set ns = namespace(out=[]) -%}
-      {%- for r in (_task_poll_results.results | default([])) -%}
-        {%- set resp     = r.json.response | default({}) -%}
-        {%- set dev_info = _device_uuid_map[r.item.ip] | default({}) -%}
-        {%- set hostname = dev_info.hostname | default(r.item.ip) -%}
-        {%- set ns.out = ns.out + [
-          'Device: ' + r.item.ip + ' (' + hostname + ')' +
-          ' | member templates: ' + member_names +
-          ' | isError: ' + (resp.isError | default('n/a') | string) +
-          ' | endTime: ' + (resp.endTime | default('n/a') | string) +
-          ' | progress: ' + (resp.progress | default('n/a') | string) +
-          ' | failureReason: ' + (resp.failureReason | default('') | string)
-        ] -%}
-      {%- endfor -%}
-      {{ ns.out }}
 
 - name: "[{{ deploy_entry.template_name }}] Extract Template Deployment IDs and failure reasons from task progress"
   # ── Step F2: Extract deployment result from task progress ─────────────────

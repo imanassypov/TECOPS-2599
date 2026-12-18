@@ -11,8 +11,6 @@
 - name: Deploy Composite Templates to Managed Devices from settings.json
   hosts: catalyst_center
   gather_facts: false
-  vars:
-    DEBUG: "{{ lookup('env', 'DEBUG') | default(false) | bool }}"
 
   # NOTE: The deploy step uses ansible.builtin.uri (direct REST API call)
   # instead of cisco.dnac.configuration_template_deploy_v2 because the module

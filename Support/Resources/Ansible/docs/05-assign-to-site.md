@@ -444,7 +444,6 @@ The UUID (`id`) is extracted in Step 4 using: `item.dnac_response.response[0].id
   loop: "{{ site_info_results.results }}"
   loop_control:
     label: "{{ item.item.key }}"
-  register: assignment_results
 ```
 
 #### Understanding the loop variable structure
@@ -607,16 +606,11 @@ ansible-playbook playbooks/05_assign_to_site.yml \
 
 ## Debug Mode
 
+Stage 05 has no debug tasks. To trace the `cisco.dnac` SDK calls, add `-e catc_debug=true`:
+
 ```bash
-DEBUG=true ansible-playbook playbooks/05_assign_to_site.yml
+ansible-playbook playbooks/05_assign_to_site.yml -e catc_debug=true
 ```
-
-Prints:
-- `site_device_map` — the fully-built site-to-IP-list dictionary
-- `site_info_results` — the raw site UUID lookup responses
-- `assignment_results` — the raw assignment API responses
-
-The `catc_common` debug tasks (resolved `settings.json` path and raw JSON) and verbose SDK output follow `catc_debug` instead: add `-e catc_debug=true`.
 
 ---
 
@@ -645,7 +639,7 @@ ok: [catalyst_center] => {
 }
 
 PLAY RECAP *********************************************************************
-catalyst_center : ok=8   changed=1   unreachable=0   failed=0   skipped=1
+catalyst_center : ok=9   changed=1   unreachable=0   failed=0   skipped=0
 ```
 
 After assignment, devices appear under the correct site in **CatC → Provision → Inventory**. They are now eligible for template deployment and network profile application.
