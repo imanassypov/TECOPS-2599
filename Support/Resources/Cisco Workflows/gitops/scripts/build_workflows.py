@@ -43,9 +43,11 @@ DISPATCHER_FILE = "GitOps-Dispatcher.json"
 # (HTTP Bearer Authentication) holds the GitHub token.
 GITHUB_TARGET = "REPLACE_WITH_GITHUB_TARGET_ID"
 GITHUB_KEY = "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID"
-# Shared with workflows 1.0 to 7.0 of this suite: the two categories.
-CATEGORY_SUITE = "category_02UJO8Z2XI6AT0BYbZkV9h8zti20Fia4NT1"
-CATEGORY_GITHUB = "category_02Q3JWJZSKWMQ7NII1RMc7xi2WDcAAW9SHo"
+# System categories: every tenant has them, with these IDs. (A custom category of
+# another tenant, such as the suite's "Catalyst Center GitOps", makes the import
+# fail with "Read empty unique_name or given unique_name is not valid definition".)
+CATEGORY_MAIN = "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6"   # Catalyst Center
+CATEGORY_GITHUB = "category_02Q3JWJZSKWMQ7NII1RMc7xi2WDcAAW9SHo"  # GITHUB UTILITIES
 # The Script Server target (Unix/Linux Endpoint) uses the tenant's Remote.
 SERVER_TARGET = "REPLACE_WITH_SCRIPT_SERVER_TARGET_ID"
 SERVER_KEY = "REPLACE_WITH_SCRIPT_SERVER_ACCOUNT_KEY_ID"
@@ -394,7 +396,7 @@ body = _action.get("body") or "{}"
 # --------------------------------------------------------------------------
 
 def step_flow(key, name, description, modules, entry, outputs_constant, arrays, arg_count):
-    flow = Flow(key, name, description, CATEGORY_SUITE)
+    flow = Flow(key, name, description, CATEGORY_MAIN)
     flow.var("input", "Command", description="The step to run.", required=True)
     for i in range(1, arg_count + 1):
         flow.var("input", f"Argument {i}", description="Text for the step; see the script for its meaning.")
@@ -433,7 +435,7 @@ def schedule_flow():
     """The reusable scheduling sub-workflow: asks when a change goes live."""
     flow = Flow("schedule-change", "GitOps-ScheduleChange",
                 "Asks the operator when a change goes live: as soon as it is merged, or at a date and time. "
-                "Asks again until the answer is valid. Any model editor can call it.", CATEGORY_SUITE)
+                "Asks again until the answer is valid. Any model editor can call it.", CATEGORY_MAIN)
     flow.var("input", "Assignee", description="Who answers the prompt, for example the editor's started_by.",
              required=True)
     flow.var("input", "Context", description="Markdown shown above the question, for example what changes.")
@@ -595,7 +597,7 @@ def editor_flow(step, schedule, get, branch, update, pull):
                 "for example the ports of each leaf in DEFN-CLIENT-PORTS.j2, lets the operator update, add or "
                 "remove records field by field, asks when the change goes live, and opens a pull request. "
                 "It never writes to the chosen branch itself, and never changes FUNC or FABRIC templates.",
-                CATEGORY_SUITE)
+                CATEGORY_MAIN)
     repo = flow.var("input", "Repository", value=DEFAULT_REPOSITORY, required=True,
                     description="GitHub repository as owner/name.")
     base = flow.var("input", "Branch", value="main", required=True,
@@ -742,7 +744,7 @@ def dispatcher_flow(step, apply):
                 "to main (webhook rule). It labels each merged pull request (gitops-pending, gitops-deploying, "
                 "gitops-deployed, gitops-failed, gitops-reschedule or gitops-none) and, when a change is due, "
                 "starts gitops-run.sh on the Script Server over SSH: Ansible stage 06 for the changed DEFN files "
-                "and stage 09 for the affected devices.", CATEGORY_SUITE)
+                "and stage 09 for the affected devices.", CATEGORY_MAIN)
     repo = flow.var("input", "Repository", value=DEFAULT_REPOSITORY, required=True,
                     description="GitHub repository as owner/name.")
     runner = flow.var("input", "Runner", value=DEFAULT_RUNNER, required=True,
@@ -825,12 +827,12 @@ def dispatcher_flow(step, apply):
 # --------------------------------------------------------------------------
 
 CATEGORIES = {
-    CATEGORY_SUITE: {"unique_name": CATEGORY_SUITE, "name": "Catalyst Center GitOps", "title": "Catalyst Center GitOps",
-                     "type": "basic.category", "base_type": "category", "description": "Catalyst Center GitOps",
-                     "category_type": "custom", "object_type": "category"},
+    CATEGORY_MAIN: {"unique_name": CATEGORY_MAIN, "name": "Catalyst Center", "title": "Catalyst Center",
+                    "type": "basic.category", "base_type": "category", "description": "Catalyst Center",
+                    "category_type": "system", "object_type": "category"},
     CATEGORY_GITHUB: {"unique_name": CATEGORY_GITHUB, "name": "GITHUB UTILITIES", "title": "GITHUB UTILITIES",
                       "type": "basic.category", "base_type": "category", "description": "GitHub Adapter",
-                      "category_type": "custom", "object_type": "category"},
+                      "category_type": "system", "object_type": "category"},
 }
 GITHUB_OBJECTS = {
     "targets": {GITHUB_TARGET: {
@@ -871,7 +873,6 @@ def export(main, subs, server=False):
         "targets": targets,
         "runtime_users": users,
         "subworkflows": [{"workflow": s.definition()} for s in subs],
-        "atomic_workflows": [],
         "dependent_workflows": [s.id for s in subs],
     }
 

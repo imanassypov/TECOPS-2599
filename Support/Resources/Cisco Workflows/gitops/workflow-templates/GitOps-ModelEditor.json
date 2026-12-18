@@ -1792,18 +1792,18 @@
       }
     ],
     "categories": [
-      "category_02UJO8Z2XI6AT0BYbZkV9h8zti20Fia4NT1"
+      "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6"
     ]
   },
   "categories": {
-    "category_02UJO8Z2XI6AT0BYbZkV9h8zti20Fia4NT1": {
-      "unique_name": "category_02UJO8Z2XI6AT0BYbZkV9h8zti20Fia4NT1",
-      "name": "Catalyst Center GitOps",
-      "title": "Catalyst Center GitOps",
+    "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6": {
+      "unique_name": "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6",
+      "name": "Catalyst Center",
+      "title": "Catalyst Center",
       "type": "basic.category",
       "base_type": "category",
-      "description": "Catalyst Center GitOps",
-      "category_type": "custom",
+      "description": "Catalyst Center",
+      "category_type": "system",
       "object_type": "category"
     },
     "category_02Q3JWJZSKWMQ7NII1RMc7xi2WDcAAW9SHo": {
@@ -1813,7 +1813,7 @@
       "type": "basic.category",
       "base_type": "category",
       "description": "GitHub Adapter",
-      "category_type": "custom",
+      "category_type": "system",
       "object_type": "category"
     }
   },
@@ -2520,7 +2520,7 @@
           }
         ],
         "categories": [
-          "category_02UJO8Z2XI6AT0BYbZkV9h8zti20Fia4NT1"
+          "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6"
         ]
       }
     },
@@ -3069,7 +3069,7 @@
           }
         ],
         "categories": [
-          "category_02UJO8Z2XI6AT0BYbZkV9h8zti20Fia4NT1"
+          "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6"
         ]
       }
     },
@@ -3942,7 +3942,6 @@
       }
     }
   ],
-  "atomic_workflows": [],
   "dependent_workflows": [
     "definition_workflow_030QWMN4O0SL1IqoCTYYCPtSQ4JjBIRb2nr",
     "definition_workflow_030QWLSOGWWPRZj5OOGRnaxsnLZL80J0DM4",

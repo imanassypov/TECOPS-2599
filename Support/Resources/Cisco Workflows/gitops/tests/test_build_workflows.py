@@ -127,6 +127,15 @@ class BuildTests(unittest.TestCase):
         else:
             self.fail(f"{where}: cannot read the output of a {kind}")
 
+    def test_only_system_categories(self):
+        # Custom categories are tenant objects; a missing one fails the import.
+        for text in BUILT.values():
+            export = json.loads(text)
+            used = {c for f in flows(export) for c in f["categories"]}
+            self.assertEqual(set(export["categories"]), used)
+            for uid in used:
+                self.assertEqual(export["categories"][uid]["category_type"], "system", uid)
+
     def test_sub_workflow_calls_set_every_input(self):
         for name, text in BUILT.items():
             export = json.loads(text)
@@ -302,7 +311,7 @@ class PrepareImportTests(unittest.TestCase):
             lines = pi.diagnose(Fake(), Path(tmp))
             text = "\n".join(lines)
             self.assertIn(f"category {bw.CATEGORY_GITHUB}: found", text)
-            self.assertIn(f"category {bw.CATEGORY_SUITE}: NOT in the tenant", text)
+            self.assertIn(f"category {bw.CATEGORY_MAIN}: NOT in the tenant", text)
             self.assertIn(f"variable type {bw.ARRAY_SCHEMA}: found", text)
             self.assertEqual(json.loads((Path(tmp) / "tenant-export-sample.json").read_text()), export)
             self.assertIn("workflows", json.loads((Path(tmp) / "tenant-report.json").read_text()))

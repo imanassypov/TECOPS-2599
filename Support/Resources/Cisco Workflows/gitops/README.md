@@ -49,7 +49,9 @@ The two templates are generated. Change the Python files, never the JSON; see
 [Change the workflows](#change-the-workflows).
 
 Each file is one self-contained export, like workflows 1.0-7.0 of this suite: the
-sub-workflows travel inside it, and they use the suite's two categories. Target and account
+sub-workflows travel inside it. They use the system categories **Catalyst Center** and
+**GITHUB UTILITIES**, which every tenant has; a custom category from another tenant would
+make the import fail. Target and account
 key IDs differ per tenant, so the templates hold placeholders for them, and
 `prepare_import.py` fills them in with the IDs of your targets, found by name. The GitHub
 target can be the suite's `GITHUB` target or one of your own. Import the files from
