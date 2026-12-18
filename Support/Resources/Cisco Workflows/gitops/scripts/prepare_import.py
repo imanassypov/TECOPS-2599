@@ -111,13 +111,34 @@ def _name(obj):
     return (obj.get("properties") or {}).get("display_name") or obj.get("title") or obj.get("name")
 
 
+KEY_PREFIX = "definition_runtime_user_"
+
+
+def _key(keys, key_id, target_name, key_type):
+    """(ID, name) of the account key key_id. An account key has two ID fields, id and
+    unique_name, and the API may give either one, with or without the prefix."""
+    found = [k for k in keys if key_id in (_norm(k.get("unique_name"), KEY_PREFIX), _norm(k.get("id"), KEY_PREFIX))]
+    bare = key_id[len(KEY_PREFIX):]
+    if not found:
+        raise SetupError(f"the default account key of target {target_name!r} ({bare}) is not among the "
+                         f"{len(keys)} account keys the API lists")
+    if len(found) > 1:
+        raise SetupError(f"the default account key of target {target_name!r} ({bare}) is listed {len(found)} times")
+    if found[0].get("type") != key_type:
+        raise SetupError(f"the default account key of target {target_name!r} must be a {TYPES[key_type]} "
+                         f"account key ({key_type}), not {found[0].get('type')!r}")
+    # Workflow files refer to an account key by its unique_name.
+    return _norm(found[0].get("unique_name"), KEY_PREFIX) or key_id, _name(found[0])
+
+
 def _target(client, targets, keys, name, target_type, key_type):
     """(target ID, key ID, target properties, key name) of the target called name."""
     found = [t for t in targets if name in (t.get("name"), t.get("title"), (t.get("properties") or {}).get("display_name"))]
     if len(found) != 1:
         raise SetupError(f"expected one target named {name!r}; found {len(found)}")
     if found[0].get("type") != target_type:
-        raise SetupError(f"target {name!r} must be an {TYPES[target_type]} target")
+        raise SetupError(f"target {name!r} must be an {TYPES[target_type]} target ({target_type}), "
+                         f"not {found[0].get('type')!r}")
     target_id = _id(found[0].get("unique_name"), "definition_target_", f"target {name!r}")
     detail = client.get(f"targets/{target_id}")
     properties = detail.get("properties") if isinstance(detail, dict) else None
@@ -125,12 +146,9 @@ def _target(client, targets, keys, name, target_type, key_type):
         raise SetupError(f"target {name!r}: the detail has no properties")
     if not properties.get("default_runtime_user_id"):
         raise SetupError(f"target {name!r} has no default account key; choose one in the target's settings")
-    key_id = _id(properties.get("default_runtime_user_id"), "definition_runtime_user_",
-                 f"default account key of target {name!r}")
-    key = [k for k in keys if _norm(k.get("unique_name"), "definition_runtime_user_") == key_id]
-    if len(key) != 1 or key[0].get("type") != key_type:
-        raise SetupError(f"the default account key of target {name!r} must be a {TYPES[key_type]} account key")
-    return target_id, key_id, properties, _name(key[0])
+    key_id = _id(properties.get("default_runtime_user_id"), KEY_PREFIX, f"default account key of target {name!r}")
+    key_id, key_name = _key(keys, key_id, name, key_type)
+    return target_id, key_id, properties, key_name
 
 
 def discover(client, github_name, server_name=None):

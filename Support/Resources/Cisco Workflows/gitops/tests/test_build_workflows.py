@@ -215,7 +215,9 @@ class PrepareImportTests(unittest.TestCase):
                                                           "protocol": "https"}},
             f"targets/{self.SRV_TARGET}": {"properties": {"default_runtime_user_id": self.SRV_KEY,
                                                            "ao_remote_id": self.REMOTE}},
-            "runtime_users": [{"unique_name": self.GH_KEY, "name": "github-gitops", "type": gh_key_type},
+            # Here the default key above matches the key's bare id field, not its unique_name.
+            "runtime_users": [{"unique_name": self.GH_KEY, "id": self.GH_KEY[24:], "name": "github-gitops",
+                               "type": gh_key_type},
                               {"unique_name": self.SRV_KEY, "name": "script-server-dcloud",
                                "type": "runtime_user.terminal_key_credentials"}],
         }
@@ -256,6 +258,11 @@ class PrepareImportTests(unittest.TestCase):
                                (self.client(), "TECOPS Script Server")):
             with self.assertRaises(pi.SetupError, msg=target):
                 pi.discover(client, target)
+        with self.assertRaisesRegex(pi.SetupError, "not 'runtime_user.terminal_key_credentials'"):
+            pi.discover(self.client(gh_key_type="runtime_user.terminal_key_credentials"), "GitHub TECOPS-2599")
+        with self.assertRaisesRegex(pi.SetupError, "is not among the 1 account keys"):
+            pi._key([{"unique_name": self.SRV_KEY, "id": "x"}], self.GH_KEY, "GitHub TECOPS-2599",
+                    "runtime_user.web-service_bearer_credentials")
         with self.assertRaisesRegex(pi.SetupError, "default account key of target 'GitHub TECOPS-2599'.*'x-1'"):
             pi._id("x-1", "definition_runtime_user_", "default account key of target 'GitHub TECOPS-2599'")
         with self.assertRaises(pi.SetupError):
