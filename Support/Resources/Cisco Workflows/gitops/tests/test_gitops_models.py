@@ -460,6 +460,15 @@ class WorkflowStepTests(unittest.TestCase):
         self.assertEqual(self.step("decide", "cancel")["next_step"], "cancel")
         self.assertEqual(self.step("decide", "")["next_step"], "cancel")
 
+    def test_base64_with_literal_line_breaks(self):
+        # Cisco Workflows passed GitHub's content with its line breaks as backslash + n.
+        text = READ(REGISTRY_PATH)
+        literal = self.github_b64(text).replace("\n", "\\n")
+        self.assertIn("\\n", literal)
+        out = gm.workflow_step(["needed", literal, REGISTRY_PATH, PORTS, "200"])
+        self.assertEqual(out["error"], "")
+        self.assertEqual(json.loads(out["paths"])[0], PORTS)
+
     def test_branch_dropdown(self):
         repo = json.dumps({"default_branch": "main"})
         listed = json.dumps([{"name": n} for n in ("feature/gitops-pipeline", "dev", "main", "bad..name")])

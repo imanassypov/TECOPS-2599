@@ -1366,8 +1366,9 @@ NONE = "-"
 
 
 def _clean_b64(data):
-    """GitHub returns base64 with line breaks; keep only the base64 characters."""
-    return re.sub(r"[^A-Za-z0-9+/=]", "", data or "")
+    """GitHub returns base64 with line breaks, and Cisco Workflows may pass them on as the
+    two characters backslash and n. Drop both forms, then keep only base64 characters."""
+    return re.sub(r"\\[nrt]|[^A-Za-z0-9+/=]", "", data or "")
 
 
 def editor_branches(repository, repo_status, repo_reply, branches_status, branches_reply):
