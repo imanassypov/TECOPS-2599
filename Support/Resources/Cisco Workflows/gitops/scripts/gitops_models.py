@@ -1359,6 +1359,14 @@ def _update(model, rids, values):
     _need(changed > 0, "these changes leave every chosen record as it is")
 
 
+def _shorten(text, limit):
+    """text cut to at most limit characters, at a word boundary, with "..." when cut."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 3].rsplit(" ", 1)[0].rstrip(" :,;")
+    return cut + "..."
+
+
 def _json_inner(text):
     """text escaped for use inside a JSON string, without the surrounding quotes.
 
@@ -1374,7 +1382,7 @@ def editor_review(state, operator="", implement_at="on-merge", timezone="UTC", s
     secrets = _secrets(registry, model)
     summary = model.changes or ["no changes"]
     short = model.id.split(".", 1)[-1]
-    subject = (f"gitops({short}): " + (summary[0] if len(summary) == 1 else f"{len(summary)} changes"))[:72]
+    subject = _shorten(f"gitops({short}): " + (summary[0] if len(summary) == 1 else f"{len(summary)} changes"), 72)
     devices = model.impacted_devices()
     message = "\n".join([subject, ""] + [f"- {c}" for c in summary]
                         + (["", f"Requested-by: {operator}"] if operator else []))

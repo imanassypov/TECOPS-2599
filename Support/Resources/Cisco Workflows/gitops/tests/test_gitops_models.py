@@ -187,7 +187,8 @@ class ClientPortsModelTests(unittest.TestCase):
         model = ports_model()
         labels = [r.label for r in model.records()]
         self.assertEqual(len(labels), 10)
-        self.assertEqual(labels[0], "Leaf-01 · GigabitEthernet1/0/3 · vlan 101 · client-red-01 · access · portfast")
+        # The description is example data that editor runs change, so only the format is checked.
+        self.assertRegex(labels[0], r"^Leaf-01 · GigabitEthernet1/0/3 · vlan \d+ · [^·]+ · access · portfast$")
         self.assertEqual(model.options("vlan"), ["101", "102", "201", "221"])
         self.assertEqual(model.parents(), [LEAF1, LEAF2])
 
@@ -504,6 +505,12 @@ class WorkflowStepTests(unittest.TestCase):
             st, _ = gm.editor_choose(state, [model.records()[0].label], "update selected", ["vlan"], None)
             st, _ = gm.editor_answer(st, answer, "")
             self.assertIn(message, st["error"])
+
+    def test_long_titles_end_at_a_word(self):
+        title = gm._shorten("gitops(client_ports): update Leaf-01 GigabitEthernet1/0/3: description client-red-01", 72)
+        self.assertEqual(title, "gitops(client_ports): update Leaf-01 GigabitEthernet1/0/3...")
+        self.assertLessEqual(len(title), 72)
+        self.assertEqual(gm._shorten("short", 72), "short")
 
     def test_missing_files_are_explained(self):
         out = gm.workflow_step(["needed", "", REGISTRY_PATH, PORTS, "404"])
