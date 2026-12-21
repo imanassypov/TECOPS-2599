@@ -1370,6 +1370,20 @@ def _clean_b64(data):
     return re.sub(r"[^A-Za-z0-9+/=]", "", data or "")
 
 
+def _github_status(status, path):
+    """Explain a failed GitHub file read (status is the HTTP code, or empty when unknown)."""
+    status = (status or "").strip()
+    if status in ("", "200"):
+        return
+    if status == "404":
+        raise ModelError(f"{path} was not found (GitHub answered 404). Check the Repository and Branch "
+                         "inputs: the branch must hold this file, and the token must be allowed to read it.")
+    if status in ("401", "403"):
+        raise ModelError(f"GitHub refused to read {path} (HTTP {status}). Check the GitHub token in the "
+                         "account key of the GitHub target.")
+    raise ModelError(f"GitHub answered HTTP {status} for {path}")
+
+
 def workflow_step(argv):
     """Run one editor step. argv: command, then the command's arguments (all text).
 
@@ -1398,9 +1412,11 @@ def workflow_step(argv):
                   "Model path must be a DEFN-*.j2 file under Projects/<fabric>/")
             out["value"] = registry_path_for(model_path)
         elif command == "needed":
+            _github_status(args[4], args[2])
             registry_text = _unb64(_clean_b64(args[1]))
             out["paths"] = json.dumps(editor_needed_files(registry_text, args[2], args[3]))
         elif command == "collect":
+            _github_status(args[4], args[2])
             files = json.loads(args[1]) if args[1].strip() else {}
             _need(isinstance(files, dict), "files must be a JSON object")
             files[args[2]] = _clean_b64(args[3])

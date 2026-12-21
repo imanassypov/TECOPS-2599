@@ -460,6 +460,15 @@ class WorkflowStepTests(unittest.TestCase):
         self.assertEqual(self.step("decide", "cancel")["next_step"], "cancel")
         self.assertEqual(self.step("decide", "")["next_step"], "cancel")
 
+    def test_missing_files_are_explained(self):
+        out = gm.workflow_step(["needed", "", REGISTRY_PATH, PORTS, "404"])
+        self.assertEqual(out["next_step"], "error")
+        self.assertIn(f"{REGISTRY_PATH} was not found (GitHub answered 404). Check the Repository and Branch", out["error"])
+        out = gm.workflow_step(["collect", "", PORTS, "", "403"])
+        self.assertIn("GitHub refused to read", out["error"])
+        ok = gm.workflow_step(["collect", "", PORTS, self.github_b64("x"), "200"])
+        self.assertEqual(ok["error"], "")
+
     def test_bad_inputs_are_reported(self):
         for argv in [("inputs", "not a repo", "main", PORTS), ("inputs", "a/b", "main;rm", PORTS),
                      ("inputs", "a/b", "main", f"{FOLDER}/FABRIC-NVE.j2"), ("inputs", "a/b", "main", "Projects/../x/DEFN-A.j2"),

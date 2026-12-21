@@ -336,12 +336,14 @@ def http(flow, title, description, method, url, body=None, accept_errors=False):
     return activity(flow, "web-service.http_request", "HTTP Request", title, description, props)
 
 
-def jsonpath(flow, title, description, source, queries):
+def jsonpath(flow, title, description, source, queries, empty_if_missing=False):
+    """empty_if_missing: a field the JSON does not have gives "" instead of failing."""
+    extra = {"default_value": "", "set_default_value": True} if empty_if_missing else {}
     return activity(flow, "corejava.jsonpathquery", "JSONPath Query", title, description, {
         "action_timeout": 180,
         "input_json": source,
         "jsonpath_queries": [{"jsonpath_query": q, "jsonpath_query_name": n, "jsonpath_query_type": t,
-                              "zdate_type_format": "yyyy-MM-dd'T'HH:mm:ssZ"} for n, q, t in queries],
+                              "zdate_type_format": "yyyy-MM-dd'T'HH:mm:ssZ", **extra} for n, q, t in queries],
     })
 
 
@@ -508,17 +510,20 @@ def schedule_flow():
 def github_flows():
     """Small GitHub sub-workflows on the GitHub target."""
     get = Flow("github-get-file", "GitOps-GitHub-GetFile",
-               "Reads one file and its blob SHA from a branch of a GitHub repository.")
+               "Reads one file and its blob SHA from a branch of a GitHub repository. A missing file does not "
+               "fail it: Status Code is then 404 and the content is empty, so the caller can explain.")
     repo, ref, path = (get.var("input", n, required=True) for n in ("Repository", "Ref", "File Path"))
     get.var("output", "Content Base64")
     get.var("output", "SHA")
+    get.var("output", "Status Code", "integer", value=0, description="HTTP status code of the GitHub reply.")
     read = http(get, "Get Repository Content", "GET /repos/{repository}/contents/{file path}?ref={ref}.",
-                "GET", f"/repos/{repo}/contents/{path}?ref={ref}")
+                "GET", f"/repos/{repo}/contents/{path}?ref={ref}", accept_errors=True)
     fields = jsonpath(get, "Extract Content and SHA", "Reads the content and sha fields.", read.out("response_body"),
-                      [("content", "$.content", "string"), ("sha", "$.sha", "string")])
-    get.actions = [read, fields, set_vars(get, "Set Outputs", "Copies the content and SHA to the outputs.", [
+                      [("content", "$.content", "string"), ("sha", "$.sha", "string")], empty_if_missing=True)
+    get.actions = [read, fields, set_vars(get, "Set Outputs", "Copies the content, SHA and status to the outputs.", [
         (get.ref("Content Base64"), fields.out("jsonpath_queries", "content")),
-        (get.ref("SHA"), fields.out("jsonpath_queries", "sha"))])]
+        (get.ref("SHA"), fields.out("jsonpath_queries", "sha")),
+        (get.ref("Status Code"), read.out("status_code"))])]
 
     branch = Flow("github-create-branch", "GitOps-GitHub-CreateBranch",
                   "Creates a branch at the head of another branch.")
@@ -651,13 +656,14 @@ def editor_flow(step, schedule, get, branch, update, pull):
                "inputs", repo, base, model)
     registry = read_file("Read Registry", check.get("value"))
     needed = ms("List Needed Files", "Lists the model file and the files its dropdowns and secrets come from.",
-                "needed", registry.get("Content Base64"), check.get("value"), model)
+                "needed", registry.get("Content Base64"), check.get("value"), model, registry.get("Status Code"))
     files = for_each(flow, "Read Each File", "Reads every needed file.", flow.ref("Paths"))
     one = read_file("Read File", files.item)
     collect = ms("Collect File", "Adds the file to the set of files.", "collect", flow.ref("Files"), files.item,
-                 one.get("Content Base64"))
-    files["actions"] += [one, collect, set_vars(flow, "Store File", "Keeps the set of files.",
-                                                [(flow.ref("Files"), collect.get("value"))])]
+                 one.get("Content Base64"), one.get("Status Code"))
+    files["actions"] += [one, collect, stop_on_error(flow, "Stop On Unreadable File", collect, "Reading a file"),
+                         set_vars(flow, "Store File", "Keeps the set of files.",
+                                  [(flow.ref("Files"), collect.get("value"))])]
     model_file = read_file("Read Model SHA", model)
     start = ms("Start Session", "Reads the model and starts the editing session.", "start", check.get("value"),
                registry.get("Content Base64"), model, flow.ref("Files"), model_file.get("SHA"))
