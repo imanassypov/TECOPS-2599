@@ -299,6 +299,9 @@ class PrepareImportTests(unittest.TestCase):
             "workflows": [{"id": "w1", "unique_name": "definition_workflow_" + "W" * 35, "name": "GitHub sample"}],
             "/exchange/v1/workflows/export?workflow_id=w1": export,
         }
+        editor = json.loads(BUILT[bw.EDITOR_FILE])["workflow"]["unique_name"]
+        replies[f"workflows/{editor}"] = {"name": "GitOps-ModelEditor", "valid": False, "status": {
+            "state": "import_failed", "details": {"message": "activity X: bad property"}}}
 
         class Fake:
             @staticmethod
@@ -313,8 +316,42 @@ class PrepareImportTests(unittest.TestCase):
             self.assertIn(f"category {bw.CATEGORY_GITHUB}: found", text)
             self.assertIn(f"category {bw.CATEGORY_MAIN}: NOT in the tenant", text)
             self.assertIn(f"variable type {bw.ARRAY_SCHEMA}: found", text)
+            self.assertIn("workflow GitOps-ModelEditor: state 'import_failed', valid False, activity X: bad property", text)
+            self.assertIn("workflow GitOps-ModelStep: not in the tenant", text)
             self.assertEqual(json.loads((Path(tmp) / "tenant-export-sample.json").read_text()), export)
             self.assertIn("workflows", json.loads((Path(tmp) / "tenant-report.json").read_text()))
+
+    def test_saved_ids_are_reused_without_an_api_key(self):
+        import prepare_import as pi
+        ids, names = pi.discover(self.client(), "GitHub TECOPS-2599", "TECOPS Script Server")
+        github = {k: ids[k] for k in pi.GITHUB_IDS}
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp) / "tenant-ids.json"
+            pi.save_cache(cache, "443964", "GitHub TECOPS-2599", None, github, names, "2026-12-21T10:00:00Z")
+            loaded = pi.load_cache(cache, None, "GitHub TECOPS-2599", None)
+            self.assertEqual(loaded[0], github)
+            self.assertIsNone(pi.load_cache(cache, "999", "GitHub TECOPS-2599", None))  # other organization
+            self.assertIsNone(pi.load_cache(cache, None, "GITHUB", None))  # other target name
+            self.assertIsNone(pi.load_cache(cache, None, "GitHub TECOPS-2599", "TECOPS Script Server"))
+            pi.save_cache(cache, "443964", "GitHub TECOPS-2599", "TECOPS Script Server", ids, names, "later")
+            pi.save_cache(cache, "443964", "GitHub TECOPS-2599", None, github, names, "latest")
+            self.assertEqual(pi.load_cache(cache, None, "GitHub TECOPS-2599", "TECOPS Script Server")[0], ids)
+
+            def no_key(_organization):
+                raise AssertionError("asked for an API key")
+
+            old = (pi.CACHE, pi._ask_key)
+            pi.CACHE, pi._ask_key = cache, no_key
+            try:
+                out = Path(tmp) / "out"
+                args = ["--editor-only", "--github-target", "GitHub TECOPS-2599", "--output", str(out)]
+                self.assertEqual(pi.main(args), 0)
+                self.assertIn(self.GH_KEY, (out / bw.EDITOR_FILE).read_text())
+                self.assertEqual(pi.main(args[:-2] + ["--github-target", "GITHUB", "--output", str(out)]), 1)
+                cache.unlink()
+                self.assertEqual(pi.main(args), 1)  # no saved IDs and no organization ID
+            finally:
+                pi.CACHE, pi._ask_key = old
 
     def test_import_folder_is_ignored_by_git(self):
         import prepare_import as pi

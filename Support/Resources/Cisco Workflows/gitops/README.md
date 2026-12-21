@@ -273,13 +273,19 @@ Steps:
    python3 workflow-templates/prepare_import.py --organization-id <your organization ID>
    ```
 
-   It asks for a Meraki Dashboard API key at a hidden prompt and never saves it. It reads
-   (and never changes) the GitHub target `GITHUB` and the Script Server target
+   The Workflows API accepts only a Meraki Dashboard API key, so the first run asks for one
+   at a hidden prompt. It never saves the key and never changes the tenant: it only reads
+   the GitHub target `GITHUB` and the Script Server target
    `TECOPS Script Server`, their default account keys and the Remote. It checks their
    types and that the GitHub target uses `https://api.github.com`, then writes both files
    to `workflow-import/` with the IDs filled in and the targets and keys named as in your
    tenant, replacing earlier copies. Git ignores that folder. If your targets have other
    names, add `--github-target "<name>"` or `--server-target "<name>"`.
+
+   The IDs it found are not secret. It saves them in `workflow-import/tenant-ids.json`, so
+   later runs (`python3 workflow-templates/prepare_import.py`) need no API key and no
+   organization ID. Add `--refresh` to look them up again, for example after you change a
+   target's default account key.
 
    To try the editor before the Script Server is set up (steps 2 and 3), add
    `--editor-only`: it needs only the GitHub target and writes only
@@ -380,8 +386,9 @@ Run, from this folder:
 python3 workflow-templates/prepare_import.py --organization-id <your organization ID> --diagnose
 ```
 
-It only reads from the tenant. It checks that the categories and variable types the
-templates refer to exist in your tenant, lists your targets, account keys and workflows
+It only reads from the tenant. It shows the import state of each GitOps workflow and, for
+a failed one, the error the tenant recorded. It checks that the categories and variable
+types the templates refer to exist in your tenant, lists your targets, account keys and workflows
 (names and IDs) in `workflow-import/tenant-report.json`, and saves an export of one of your
 existing workflows as `workflow-import/tenant-export-sample.json`, to compare with the
 templates. Both files stay in `workflow-import/`, which Git ignores.

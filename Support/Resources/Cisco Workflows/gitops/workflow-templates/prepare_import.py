@@ -12,17 +12,22 @@ files hold placeholders:
   REPLACE_WITH_REMOTE_ID                     the Remote the Script Server target uses
 
 Both files use the GitHub target; only GitOps-Dispatcher.json uses the Script
-Server. This script finds the targets by name through the Cisco Workflows API
-(read only), checks their type and default account key, and writes the files
-to import into ../workflow-import, which Git ignores, replacing earlier copies.
-It never changes anything in the tenant and never saves the API key.
+Server. The first run finds the targets by name through the Cisco Workflows API
+(read only; it asks for a Meraki Dashboard API key, which it never saves),
+checks their type and default account key, and saves the IDs it found, which
+are not secret, in ../workflow-import/tenant-ids.json. Later runs reuse them and
+need no API key; --refresh looks them up again. Every run writes the files to
+import into ../workflow-import, which Git ignores, replacing earlier copies. It
+never changes anything in the tenant.
 
-    python3 workflow-templates/prepare_import.py --organization-id 123456
     python3 workflow-templates/prepare_import.py --organization-id 123456 --editor-only
+    python3 workflow-templates/prepare_import.py --editor-only          # with saved IDs
+    python3 workflow-templates/prepare_import.py --organization-id 123456 --refresh
 """
 from __future__ import annotations
 
 import argparse
+import datetime
 import getpass
 import json
 import re
@@ -37,6 +42,11 @@ TEMPLATES = Path(__file__).resolve().parent
 REPOSITORY = TEMPLATES.parents[4]
 # Ignored by Git (see the repository's .gitignore): its files hold tenant IDs.
 IMPORT_FOLDER = TEMPLATES.parent / "workflow-import"
+# The tenant IDs found by the last lookup (not secret), so that later runs need no API key.
+CACHE = IMPORT_FOLDER / "tenant-ids.json"
+GITHUB_IDS = ("REPLACE_WITH_GITHUB_TARGET_ID", "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID")
+SERVER_IDS = ("REPLACE_WITH_SCRIPT_SERVER_TARGET_ID", "REPLACE_WITH_SCRIPT_SERVER_ACCOUNT_KEY_ID",
+              "REPLACE_WITH_REMOTE_ID")
 EDITOR_FILE = "GitOps-ModelEditor.json"
 DISPATCHER_FILE = "GitOps-Dispatcher.json"
 MAX_RESPONSE = 10 * 1024 * 1024
@@ -92,9 +102,10 @@ class Client:
 
 
 def diagnose(client, output, templates=(EDITOR_FILE, DISPATCHER_FILE)):
-    """Read-only checks for a failed import. Writes tenant-report.json and an export of
-    one existing workflow (a reference for the import format) to output; returns lines
-    to print. Nothing in the tenant changes."""
+    """Read-only checks for a failed import: the import state and error of each GitOps
+    workflow, and the categories and variable types the templates use. Writes
+    tenant-report.json and an export of one existing workflow (a reference for the
+    import format) to output; returns lines to print. Nothing in the tenant changes."""
     output = check_output(output)
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     report, lines = {}, []
@@ -109,11 +120,28 @@ def diagnose(client, output, templates=(EDITOR_FILE, DISPATCHER_FILE)):
     for name in templates:
         data = json.loads((TEMPLATES / name).read_text(encoding="utf-8"))
         for flow in [data["workflow"]] + [s["workflow"] for s in data.get("subworkflows") or []]:
+            wanted.setdefault("workflows", {})[flow["unique_name"]] = flow["name"]
             for category in flow.get("categories") or []:
                 wanted.setdefault("categories", set()).add(category)
             for variable in flow.get("variables") or []:
                 if variable["schema_id"].startswith("variable_type_"):
                     wanted.setdefault("variable_types", set()).add(variable["schema_id"])
+    # The import state of these workflows, if an import created them.
+    for unique_name, flow_name in wanted.get("workflows", {}).items():
+        flow, error = get(f"workflows/{unique_name}")
+        if not isinstance(flow, dict):
+            lines.append(f"workflow {flow_name}: not in the tenant")
+            report[unique_name] = error
+            continue
+        status = flow.get("status") or {}
+        details = status.get("details") or {}
+        report[unique_name] = {"name": flow.get("name"), "status": status, "valid": flow.get("valid"),
+                               "workflow_valid": flow.get("workflow_valid"),
+                               "invalid_properties": flow.get("invalid_properties")}
+        text = "; ".join(str(details.get(k)) for k in ("code", "message", "description") if details.get(k))
+        invalid = json.dumps(flow.get("invalid_properties"))[:300] if flow.get("invalid_properties") else ""
+        lines.append(f"workflow {flow_name}: state {status.get('state')!r}, valid {flow.get('valid')}"
+                     + (f", {text}" if text else "") + (f", invalid properties {invalid}" if invalid else ""))
     categories, error = get("categories")
     report["categories"] = [{k: c.get(k) for k in ("id", "unique_name", "name", "category_type")}
                             for c in categories or []] or error
@@ -276,9 +304,57 @@ def render(ids, names, output=IMPORT_FOLDER, files=(EDITOR_FILE, DISPATCHER_FILE
     return output
 
 
+def load_cache(path, organization, github_name, server_name):
+    """(ids, names, organization, looked-up time) saved by an earlier lookup for these
+    targets, or None when there is none or it does not cover them."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("ids"), dict):
+        return None
+    if organization and data.get("organization_id") != organization:
+        return None
+    if data.get("github_target") != github_name or (server_name and data.get("server_target") != server_name):
+        return None
+    needed = GITHUB_IDS + (SERVER_IDS if server_name else ())
+    ids = {k: data["ids"].get(k) for k in needed}
+    prefixes = {"TARGET": "definition_target_", "ACCOUNT_KEY": "definition_runtime_user_", "REMOTE": ""}
+    for placeholder, value in ids.items():
+        prefix = next(v for k, v in prefixes.items() if placeholder.endswith(k + "_ID"))
+        if _norm(value, prefix) != value:
+            return None
+    names = {k: v for k, v in (data.get("names") or {}).items() if isinstance(v, str)}
+    return ids, names, data.get("organization_id"), data.get("looked_up", "")
+
+
+def save_cache(path, organization, github_name, server_name, ids, names, when):
+    """Save the IDs of a lookup, keeping the Script Server IDs of an earlier one."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or data.get("organization_id") != organization:
+            data = {}
+    except (OSError, ValueError):
+        data = {}
+    data.update(organization_id=organization, github_target=github_name, looked_up=when)
+    if server_name:
+        data["server_target"] = server_name
+    data["ids"] = {**(data.get("ids") or {}), **ids}
+    data["names"] = {**(data.get("names") or {}), **names}
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _ask_key(organization):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        return Client(organization, getpass.getpass("Meraki Dashboard API key (not saved): "))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--organization-id", required=True, help="Meraki Dashboard organization ID")
+    parser.add_argument("--organization-id",
+                        help="Meraki Dashboard organization ID (needed for the first lookup, --refresh and --diagnose)")
     parser.add_argument("--output", type=Path, default=IMPORT_FOLDER,
                         help="where to write the files (default: ../workflow-import, ignored by Git)")
     parser.add_argument("--github-target", default="GITHUB", help="name of the GitHub target (default GITHUB)")
@@ -286,22 +362,34 @@ def main(argv=None):
                         help="name of the Script Server target (default 'TECOPS Script Server')")
     parser.add_argument("--editor-only", action="store_true",
                         help="prepare only GitOps-ModelEditor.json (no Script Server target needed)")
+    parser.add_argument("--refresh", action="store_true",
+                        help="look the IDs up again in the tenant instead of using the saved ones")
     parser.add_argument("--diagnose", action="store_true",
                         help="after a failed import: check the IDs the templates use against the tenant and "
                              "save an export of one existing workflow (read only)")
     args = parser.parse_args(argv)
+    server_name = None if args.editor_only else args.server_target
+    files = (EDITOR_FILE,) if args.editor_only else (EDITOR_FILE, DISPATCHER_FILE)
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", getpass.GetPassWarning)
-            api_key = getpass.getpass("Meraki Dashboard API key (not saved): ")
-        client = Client(args.organization_id, api_key)
         if args.diagnose:
-            for line in diagnose(client, args.output):
+            if not args.organization_id:
+                raise SetupError("--diagnose needs --organization-id")
+            for line in diagnose(_ask_key(args.organization_id), args.output):
                 print(line)
             print("Nothing in the tenant was changed.")
             return 0
-        ids, names = discover(client, args.github_target, None if args.editor_only else args.server_target)
-        files = (EDITOR_FILE,) if args.editor_only else (EDITOR_FILE, DISPATCHER_FILE)
+        cached = None if args.refresh else load_cache(CACHE, args.organization_id, args.github_target, server_name)
+        if cached:
+            ids, names, organization, when = cached
+            print(f"Using the IDs of organization {organization} saved in {CACHE} ({when}); "
+                  "add --refresh to look them up again.")
+        else:
+            if not args.organization_id:
+                raise SetupError("give --organization-id: no saved IDs cover these targets yet")
+            ids, names = discover(_ask_key(args.organization_id), args.github_target, server_name)
+            when = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            save_cache(CACHE, args.organization_id, args.github_target, server_name, ids, names, when)
+            print(f"Saved the IDs in {CACHE}; later runs need no API key.")
         output = render(ids, names, args.output, files)
     except getpass.GetPassWarning:
         print("Setup failed: run this in a terminal, so the API key is not shown.", file=sys.stderr)
