@@ -27,7 +27,9 @@ SLOT_MINUTES = 15
 LEAD_MINUTES = 30
 HORIZON_DAYS = 14
 
-_DATE_RE = re.compile(r"[A-Z][a-z]{2} (\d{4})-(\d{2})-(\d{2})")
+# Prompt dropdowns list their options in alphabetical order, so a date label starts with
+# the date ("2027-02-12 Fri"): alphabetical order is then also date order.
+_DATE_RE = re.compile(r"(\d{4})-(\d{2})-(\d{2}) [A-Z][a-z]{2}")
 _TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 
 
@@ -75,7 +77,7 @@ def schedule_view(now=None, default_tz="Europe/London", days=HORIZON_DAYS, slot=
     if default_tz not in zones:
         default_tz = "UTC"
     today = _now(now).astimezone(_zone(default_tz)).date()
-    dates = [(today + timedelta(days=i)).strftime("%a %Y-%m-%d") for i in range(days + 1)]
+    dates = [(today + timedelta(days=i)).strftime("%Y-%m-%d %a") for i in range(days + 1)]
     times = [f"{m // 60:02d}:{m % 60:02d}" for m in range(0, 24 * 60, slot)]
     zones = [default_tz] + [z for z in zones if z != default_tz]
     body = ([context, ""] if context else []) + ([f"**Not accepted:** {error}", ""] if error else []) + [

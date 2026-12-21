@@ -158,7 +158,7 @@ future editor can call it the same way.
 |-------|---------|
 | Assignee | Who answers the prompt, for example the calling workflow's `started_by`. |
 | Context | Markdown shown above the question, for example what is changing. |
-| Default Time Zone | The first time zone in the list (`Europe/London`). |
+| Default Time Zone | Listed first in the time zones the script offers (`Europe/London`). The prompt shows every dropdown in alphabetical order, so it may not appear first. |
 
 | Output | Meaning |
 |--------|---------|
@@ -168,7 +168,7 @@ future editor can call it the same way.
 
 The **Ask When** prompt asks one thing: *as soon as it is merged* or *at a date and time I
 choose*. Only for the second, the **Ask Date and Time** prompt follows, with Date (today
-and the next 14 days), Time (15-minute steps) and Timezone. A time must be at least 30
+and the next 14 days, shown as `2027-02-12 Fri`), Time (15-minute steps) and Timezone. Prompts list dropdown options in alphabetical order, so each date starts with the year, month and day. A time must be at least 30
 minutes ahead and at most 14 days ahead; a local time that does not exist on that day
 (clock change) is refused. A refused answer is asked again, with the reason.
 
