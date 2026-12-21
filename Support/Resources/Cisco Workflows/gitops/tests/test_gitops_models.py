@@ -479,21 +479,6 @@ class WorkflowStepTests(unittest.TestCase):
         self.assertEqual(out["error"], "")
         self.assertEqual(json.loads(out["paths"])[0], PORTS)
 
-    def test_branch_dropdown(self):
-        repo = json.dumps({"default_branch": "main"})
-        listed = json.dumps([{"name": n} for n in ("feature/gitops-pipeline", "dev", "main", "bad..name")])
-        out = gm.workflow_step(["branches", "imanassypov/TECOPS-2599", "200", repo, "200", listed])
-        self.assertEqual((out["error"], out["value"]), ("", "main"))
-        self.assertEqual(json.loads(out["options"]), ["main", "dev", "feature/gitops-pipeline"])
-        missing = gm.workflow_step(["branches", "a/b", "404", '{"message": "Not Found"}', "404", "{}"])
-        self.assertIn("repository a/b could not be found", missing["error"])
-        self.assertEqual(gm.workflow_step(["branch", '["dev"]', ""])["value"], "dev")
-        self.assertEqual(gm.workflow_step(["branch", '["dev"]', " feature/x "])["value"], "feature/x")
-        retry = gm.workflow_step(["branch", "", ""])
-        self.assertEqual((retry["value"], retry["next_step"]), ("", "ask"))
-        self.assertIn("Not accepted", gm.workflow_step(["branch", "", "a..b"])["body"])
-        self.assertEqual(gm.workflow_step(["inputs", "a/b", "", PORTS])["error"], "")
-
     def test_missing_files_are_explained(self):
         out = gm.workflow_step(["needed", "", REGISTRY_PATH, PORTS, "404"])
         self.assertEqual(out["next_step"], "error")

@@ -632,20 +632,15 @@ Each change is checked at once. Nothing is written to GitHub until you confirm t
 def editor_flow(step, schedule, get, branch, update, pull):
     flow = Flow("model-editor", "GitOps-ModelEditor",
                 "Network operator editor for DEFN data models in GitHub. Shows the current values of a model, "
-                "for example the ports of each leaf in DEFN-CLIENT-PORTS.j2, on a branch chosen from a list, "
-                "lets the operator update, add or "
+                "for example the ports of each leaf in DEFN-CLIENT-PORTS.j2, lets the operator update, add or "
                 "remove records field by field, asks when the change goes live, and opens a pull request. "
                 "It never writes to the chosen branch itself, and never changes FUNC or FABRIC templates.")
     repo = flow.var("input", "Repository", value=DEFAULT_REPOSITORY, required=True,
                     description="GitHub repository as owner/name.")
+    base = flow.var("input", "Branch", value="main", required=True,
+                    description="Branch the model is read from and the pull request goes to.")
     model = flow.var("input", "Model Path", value=DEFAULT_MODEL, required=True,
                      description="Path of the DEFN data model file, under Projects/<fabric>/.")
-    # The branch is not a run input: a run input's choices are fixed when the workflow is
-    # built, so the branches GitHub lists are offered in the "Choose Branch" prompt.
-    base = flow.var("local", "Branch", description="Branch the model is read from and the pull request goes to.")
-    flow.var("local", "Branch Step", value="ask")
-    flow.var("local", "Branch Note")
-    flow.var("local", "Branches", "array")
     for name in ("Files", "State", "Next Step", "Last Error"):
         flow.var("local", name)
     flow.var("local", "Editing", value="true")
@@ -664,25 +659,8 @@ def editor_flow(step, schedule, get, branch, update, pull):
         return call(flow, title, get, {"Repository": repo, "Ref": base, "File Path": path},
                     "Reads a file and its blob SHA from the branch.")
 
-    check = ms("Check Inputs", "Checks the repository and model path, and finds the fabric registry.",
-               "inputs", repo, "", model)
-    repo_info = http(flow, "Read Repository", "GET /repos/{repository}: its default branch.", "GET",
-                     f"/repos/{repo}", accept_errors=True)
-    branch_list = http(flow, "List Branches", "GET /repos/{repository}/branches: the first 100 branches.", "GET",
-                       f"/repos/{repo}/branches?per_page=100", accept_errors=True)
-    branches = ms("Build Branch List", "Puts the default branch first, or explains why GitHub refused.", "branches",
-                  repo, repo_info.out("status_code"), repo_info.out("response_body"),
-                  branch_list.out("status_code"), branch_list.out("response_body"))
-    pick = prompt(flow, "Choose Branch", "Asks which branch to edit.", branches.get("title"),
-                  flow.ref("Branch Note") + "\n\n" + branches.get("body"),
-                  [("Branch", "select", flow.ref("Branches"), False)], flow.started_by)
-    picked = ms("Check Branch", "Checks the chosen branch.", "branch", pick.answer("Branch"))
-    branch_loop = while_loop(flow, "Branch Loop", "Asks until a valid branch is chosen.", flow.ref("Branch Step"),
-                             "ne", "done", [
-                                 pick, picked,
-                                 set_vars(flow, "Store Branch", "Keeps the branch, or the reason to ask again.", [
-                                     (base, picked.get("value")), (flow.ref("Branch Step"), picked.get("next_step")),
-                                     (flow.ref("Branch Note"), picked.get("body"))])])
+    check = ms("Check Inputs", "Checks the repository, branch and model path, and finds the fabric registry.",
+               "inputs", repo, base, model)
     registry = read_file("Read Registry", check.get("value"))
     needed = ms("List Needed Files", "Lists the model file and the files its dropdowns and secrets come from.",
                 "needed", registry.get("Content Base64"), check.get("value"), model, registry.get("Status Code"))
@@ -775,11 +753,6 @@ def editor_flow(step, schedule, get, branch, update, pull):
 
     flow.actions = [
         check, stop_on_error(flow, "Stop On Bad Inputs", check, "Checking the inputs"),
-        repo_info, branch_list,
-        branches, stop_on_error(flow, "Stop On Unreadable Repository", branches, "Listing the branches"),
-        set_vars(flow, "Set Branch Options", "Fills the branch dropdown.",
-                 [(flow.ref("Branches"), branches.get("options"))]),
-        branch_loop,
         registry,
         needed, stop_on_error(flow, "Stop On Bad Registry", needed, "Reading the registry"),
         set_vars(flow, "Set File List", "Stores the files to read.", [(flow.ref("Paths"), needed.get("paths"))]),
