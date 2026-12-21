@@ -68,20 +68,23 @@ _UPPER = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _ALNUM = _UPPER + "abcdefghijklmnopqrstuvwxyz"
 
 
-# A Cisco Workflows ID is 14 base-36 characters that grow with the creation time, then
-# 21 random letters and digits. The import refuses an ID whose time part lies in the
-# future, so these IDs use a fixed time one day before an account key created in a
-# tenant on 2026-12-18 (030R3DLJ2C0PJ2...), plus a small offset per object.
-_ID_TIME = int("030R3DLJ2C0PJ2", 36) - 8 * 86_400 * 10**9
-_ID_SPREAD = 8 * 10**12
+# A Cisco Workflows ID is 35 characters. In 4,203 real IDs (tenant 443964, the 1.0-7.0
+# suite and the SWIM exports) the first 13 are base 36 and grow with the creation time,
+# the 14th is always a digit 0-7, and the last 21 are base 62. The import refuses an ID
+# that breaks this ("invalid workflow_unique_name", "not valid definition"). These IDs
+# use a time one day before an account key made on 2026-12-18 (030R3DLJ2C0PJ...), plus
+# a small offset per object, so a rebuild gives the same IDs.
+ID_PATTERN = re.compile(r"0[0-3][0-9A-Z]{11}[0-7][0-9A-Za-z]{21}")
+_ID_TIME = int("030R3DLJ2C0PJ", 36) - 8 * 86_400 * 10**9 // 36
+_ID_SPREAD = 8 * 10**12 // 36
 
 
-def _base36(number):
+def _base36(number, width):
     digits = ""
     while number:
         number, rest = divmod(number, 36)
         digits = _UPPER[rest] + digits
-    return digits.rjust(14, "0")
+    return digits.rjust(width, "0")
 
 
 def make_id(key):
@@ -89,7 +92,9 @@ def make_id(key):
     seed = hashlib.sha256(f"tecops-2599/gitops/{key}".encode()).digest()
     seed += hashlib.sha256(seed).digest()
     when = _ID_TIME + int.from_bytes(seed[:8], "big") % _ID_SPREAD
-    return _base36(when) + "".join(_ALNUM[b % 62] for b in seed[8:29])
+    uid = _base36(when, 13) + str(seed[8] % 8) + "".join(_ALNUM[b % 62] for b in seed[9:30])
+    assert ID_PATTERN.fullmatch(uid), uid
+    return uid
 
 
 # --------------------------------------------------------------------------
