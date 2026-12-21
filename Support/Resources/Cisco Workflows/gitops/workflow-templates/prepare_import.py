@@ -142,6 +142,15 @@ def diagnose(client, output, templates=(EDITOR_FILE, DISPATCHER_FILE)):
         invalid = json.dumps(flow.get("invalid_properties"))[:300] if flow.get("invalid_properties") else ""
         lines.append(f"workflow {flow_name}: state {status.get('state')!r}, valid {flow.get('valid')}"
                      + (f", {text}" if text else "") + (f", invalid properties {invalid}" if invalid else ""))
+        for act in _walk(flow.get("actions")):
+            if act.get("valid") is False or act.get("subworkflow_valid") is False or act.get("invalid_properties"):
+                reasons = json.dumps(act.get("invalid_properties") or {})[:600]
+                lines.append(f"  invalid activity {act.get('title')!r} ({act.get('type')}): valid {act.get('valid')}, "
+                             f"subworkflow_valid {act.get('subworkflow_valid')}, {reasons}")
+                report.setdefault("invalid_activities", []).append(
+                    {"workflow": flow_name, "title": act.get("title"), "type": act.get("type"),
+                     "valid": act.get("valid"), "subworkflow_valid": act.get("subworkflow_valid"),
+                     "invalid_properties": act.get("invalid_properties")})
     categories, error = get("categories")
     report["categories"] = [{k: c.get(k) for k in ("id", "unique_name", "name", "category_type")}
                             for c in categories or []] or error
@@ -175,6 +184,14 @@ def diagnose(client, output, templates=(EDITOR_FILE, DISPATCHER_FILE)):
     path.write_text(json.dumps(report, indent=2, default=sorted) + "\n", encoding="utf-8")
     lines.append(f"wrote {path}")
     return lines
+
+
+def _walk(actions):
+    for act in actions or []:
+        if isinstance(act, dict):
+            yield act
+            yield from _walk(act.get("blocks"))
+            yield from _walk(act.get("actions"))
 
 
 def _norm(value, prefix):

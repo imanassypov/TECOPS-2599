@@ -300,7 +300,10 @@ class PrepareImportTests(unittest.TestCase):
         }
         editor = json.loads(BUILT[bw.EDITOR_FILE])["workflow"]["unique_name"]
         replies[f"workflows/{editor}"] = {"name": "GitOps-ModelEditor", "valid": False, "status": {
-            "state": "import_failed", "details": {"message": "activity X: bad property"}}}
+            "state": "import_failed", "details": {"message": "activity X: bad property"}},
+            "actions": [{"title": "Edit Loop", "valid": True, "blocks": [{"title": "Repeat", "actions": [
+                {"title": "Schedule Change", "type": "workflow.sub_workflow", "valid": False,
+                 "subworkflow_valid": False, "invalid_properties": {"input": "bad"}}]}]}]}
 
         class Fake:
             @staticmethod
@@ -315,6 +318,8 @@ class PrepareImportTests(unittest.TestCase):
             self.assertIn(f"variable type {bw.ARRAY_SCHEMA}: found", text)
             self.assertIn("workflow GitOps-ModelEditor: state 'import_failed', valid False, activity X: bad property", text)
             self.assertIn("workflow GitOps-ModelStep: not in the tenant", text)
+            self.assertIn("invalid activity 'Schedule Change' (workflow.sub_workflow): valid False, "
+                          'subworkflow_valid False, {"input": "bad"}', text)
             self.assertEqual(json.loads((Path(tmp) / "tenant-export-sample.json").read_text()), export)
             self.assertIn("workflows", json.loads((Path(tmp) / "tenant-report.json").read_text()))
 
