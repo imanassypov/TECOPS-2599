@@ -133,6 +133,8 @@ def diagnose(client, output, templates=(EDITOR_FILE, DISPATCHER_FILE)):
             lines.append(f"workflow {flow_name}: not in the tenant")
             report[unique_name] = error
             continue
+        # The workflow as the tenant stored it, to compare with the template (no credentials in it).
+        (output / f"tenant-{flow_name}.json").write_text(json.dumps(flow, indent=2) + "\n", encoding="utf-8")
         status = flow.get("status") or {}
         details = status.get("details") or {}
         report[unique_name] = {"name": flow.get("name"), "status": status, "valid": flow.get("valid"),

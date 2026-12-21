@@ -387,7 +387,8 @@ python3 workflow-templates/prepare_import.py --organization-id <your organizatio
 ```
 
 It only reads from the tenant. It shows the import state of each GitOps workflow and, for
-a failed one, the error the tenant recorded. It checks that the categories and variable
+a failed one, the error the tenant recorded, lists every invalid activity with the reason,
+and saves each workflow as the tenant stored it (`workflow-import/tenant-<name>.json`). It checks that the categories and variable
 types the templates refer to exist in your tenant, lists your targets, account keys and workflows
 (names and IDs) in `workflow-import/tenant-report.json`, and saves an export of one of your
 existing workflows as `workflow-import/tenant-export-sample.json`, to compare with the

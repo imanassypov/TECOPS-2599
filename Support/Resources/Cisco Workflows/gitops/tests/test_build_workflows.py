@@ -318,6 +318,8 @@ class PrepareImportTests(unittest.TestCase):
             self.assertIn(f"variable type {bw.ARRAY_SCHEMA}: found", text)
             self.assertIn("workflow GitOps-ModelEditor: state 'import_failed', valid False, activity X: bad property", text)
             self.assertIn("workflow GitOps-ModelStep: not in the tenant", text)
+            self.assertEqual(json.loads((Path(tmp) / "tenant-GitOps-ModelEditor.json").read_text())["name"],
+                             "GitOps-ModelEditor")
             self.assertIn("invalid activity 'Schedule Change' (workflow.sub_workflow): valid False, "
                           'subworkflow_valid False, {"input": "bad"}', text)
             self.assertEqual(json.loads((Path(tmp) / "tenant-export-sample.json").read_text()), export)
