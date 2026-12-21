@@ -88,15 +88,28 @@ Run inputs:
 | Input | Default | Meaning |
 |-------|---------|---------|
 | Repository | `imanassypov/TECOPS-2599` | GitHub repository, as `owner/name`. |
-| Branch | `main` | The branch the model is read from. The pull request goes into this branch. |
 | Model Path | `Projects/BGP_EVPN/DayNTemplates/DEFN-CLIENT-PORTS.j2` | The DEFN data model file. It must be a model in its fabric's `gitops.yml`. |
+
+The branch is not a run input: a run input's choices are fixed when the workflow is built,
+so the editor asks for the branch in a prompt that lists the branches GitHub has.
 
 What a run does:
 
-1. Checks the inputs and reads `Projects/<fabric>/gitops.yml` from the branch.
-2. Reads the model and the files its dropdowns need. For client ports these are
+1. Checks the inputs, then reads the repository's branches from GitHub (the first 100).
+2. Shows the **Choose Branch** prompt:
+
+   | Field | What to choose |
+   |-------|----------------|
+   | Branch | A branch from the list. The repository's default branch, usually `main`, is first. |
+   | Other Branch | Or type a branch name, for one that is not in the list. It wins over the list. |
+
+   The model is read from this branch, and the pull request goes into it. With no valid
+   choice the prompt comes back and says why.
+3. Reads `Projects/<fabric>/gitops.yml` from the branch. If the branch does not have it,
+   the run stops and says so.
+4. Reads the model and the files its dropdowns need. For client ports these are
    `DEFN-OVERLAY.j2` (the VLANs) and `DEFN-NAC.j2` (a secret value that must never be shown).
-3. Shows the **Choose Change** prompt until you choose *review and submit* or *cancel*. The
+5. Shows the **Choose Change** prompt until you choose *review and submit* or *cancel*. The
    prompt shows a table of the current values and any pending changes, and asks:
 
    | Field | What to choose |
@@ -117,16 +130,16 @@ What a run does:
    Each change is checked at once: for example the interface name, the description
    characters, a VLAN that exists, and no two records for the same port. A change that
    fails a check is not applied, and the next Choose Change prompt says why.
-4. Calls [GitOps-ScheduleChange](#gitops-schedulechange): when should the change go live?
-5. Shows the **Review Change** prompt: the changes, the time, the affected devices and the
+6. Calls [GitOps-ScheduleChange](#gitops-schedulechange): when should the change go live?
+7. Shows the **Review Change** prompt: the changes, the time, the affected devices and the
    difference in the file. *create pull request* goes on; *cancel* ends the run.
-6. Creates the branch `gitops/<model>/<date>-<time>-<operator>` from the chosen branch,
+8. Creates the branch `gitops/<model>/<date>-<time>-<operator>` from the chosen branch,
    commits the file and opens a pull request into the chosen branch. The commit fails if
    someone changed the file on that branch since the editor read it; the run then stops
    and leaves the new branch, which you can delete. The run's output `Pull Request URL` is
    the new pull request.
 
-Nothing is written to GitHub before step 6. Each prompt is a task assigned to the person
+Nothing is written to GitHub before step 8. Each prompt is a task assigned to the person
 who started the run, and expires after 72 hours.
 
 The pull request description lists the changes, the time, the devices and the difference,
@@ -368,6 +381,8 @@ Do not change the workflows in the Workflow Editor: the next build overwrites th
 
 ## Limits
 
+- The editor lists the first 100 branches of the repository; type any other branch in
+  **Other Branch**.
 - The Dispatcher looks at the 100 most recently updated merged pull requests, and at the
   first 100 files of each.
 - A pull request merged without a label more than 2 days before the Dispatcher sees it is

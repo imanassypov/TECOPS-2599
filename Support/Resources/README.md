@@ -404,15 +404,16 @@ Dispatcher deploys those that changed DEFN files. Label any you do not want depl
 
 You move port `GigabitEthernet1/0/3` of `Leaf-01` from VLAN 101 to VLAN 102.
 
-1. Run `GitOps-ModelEditor`. Keep the three inputs as they are: Repository `imanassypov/TECOPS-2599` (or your fork), Branch `main` and Model Path `Projects/BGP_EVPN/DayNTemplates/DEFN-CLIENT-PORTS.j2`.
-2. The **Choose Change** prompt shows the ports of each leaf. Choose:
+1. Run `GitOps-ModelEditor`. Keep the two inputs as they are: Repository `imanassypov/TECOPS-2599` (or your fork) and Model Path `Projects/BGP_EVPN/DayNTemplates/DEFN-CLIENT-PORTS.j2`.
+2. The **Choose Branch** prompt lists the repository's branches, with `main` first. Choose `main`. The editor reads the data model from this branch, and the pull request goes into it.
+3. The **Choose Change** prompt shows the ports of each leaf. Choose:
    - **Action:** `update selected`
    - **Records:** `Leaf-01 · GigabitEthernet1/0/3 · vlan 101 · client-red-01 · access · portfast`
    - **Fields:** `vlan`
-3. The **Set vlan** prompt shows the current value and lists the VLANs defined in `DEFN-OVERLAY.j2`. In **Choose**, pick `102`.
-4. The Choose Change prompt comes back and lists your pending change. You can make more changes. When you are done, choose **Action:** `review and submit`.
-5. The **Ask When** prompt asks when the change goes live. Choose `as soon as it is merged`.
-6. The **Review Change** prompt shows the difference: one line of `DEFN-CLIENT-PORTS.j2` changes, and the device is `Leaf-01.dcloud.cisco.com`. Choose `create pull request`.
+4. The **Set vlan** prompt shows the current value and lists the VLANs defined in `DEFN-OVERLAY.j2`. In **Choose**, pick `102`.
+5. The Choose Change prompt comes back and lists your pending change. You can make more changes. When you are done, choose **Action:** `review and submit`.
+6. The **Ask When** prompt asks when the change goes live. Choose `as soon as it is merged`.
+7. The **Review Change** prompt shows the difference: one line of `DEFN-CLIENT-PORTS.j2` changes, and the device is `Leaf-01.dcloud.cisco.com`. Choose `create pull request`.
 
 The run ends with the address of the new pull request. Nothing reaches the network yet.
 

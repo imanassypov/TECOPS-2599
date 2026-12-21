@@ -1370,6 +1370,52 @@ def _clean_b64(data):
     return re.sub(r"[^A-Za-z0-9+/=]", "", data or "")
 
 
+def editor_branches(repository, repo_status, repo_reply, branches_status, branches_reply):
+    """The branch dropdown: (branch names with the default branch first, default branch, prompt text).
+
+    repo_* is the reply to GET /repos/{repository}, branches_* the reply to
+    GET /repos/{repository}/branches?per_page=100.
+    """
+    for status, what in ((repo_status, f"repository {repository}"), (branches_status, f"branches of {repository}")):
+        status = (status or "").strip()
+        if status == "404":
+            raise ModelError(f"The {what} could not be found (GitHub answered 404). Check the Repository input, "
+                             "and that the token of the GitHub target may read this repository.")
+        _github_status(status, what)
+    try:
+        repo = json.loads(repo_reply or "{}")
+        listed = json.loads(branches_reply or "[]")
+    except ValueError:
+        raise ModelError("GitHub's reply about the branches is not JSON") from None
+    _need(isinstance(repo, dict) and isinstance(listed, list), "GitHub's reply about the branches is not as expected")
+    names = [b.get("name") for b in listed if isinstance(b, dict) and isinstance(b.get("name"), str)
+             and _BRANCH_RE.fullmatch(b["name"])]
+    default = repo.get("default_branch") if isinstance(repo.get("default_branch"), str) else ""
+    options = ([default] if default in names else []) + sorted(n for n in names if n != default)
+    _need(bool(options), f"GitHub lists no branches for {repository}")
+    lines = [f"**Repository:** `{repository}`", "",
+             "Choose the branch to read the data model from. The pull request with your change goes into "
+             "this branch. The branch must hold the fabric's model registry (`Projects/<fabric>/gitops.yml`).",
+             "", f"The default branch, `{options[0]}`, is first in the list." if default in names else ""]
+    if len(listed) >= 100:
+        lines += ["", "GitHub lists only the first 100 branches. For another branch, type its name in "
+                      "**Other Branch**."]
+    else:
+        lines += ["", "To use a branch that is not in the list, type its name in **Other Branch**."]
+    return options, default, "\n".join(lines)
+
+
+def editor_branch(chosen, typed):
+    """The branch from the "Choose Branch" answers: (branch, "") or ("", reason to show)."""
+    typed = (typed or "").strip()
+    branch = typed or ((as_list(chosen) or [""])[0]).strip()
+    if not branch:
+        return "", "**Not accepted:** choose a branch, or type one in Other Branch."
+    if not _BRANCH_RE.fullmatch(branch):
+        return "", f"**Not accepted:** `{branch[:100]}` is not a valid branch name."
+    return branch, ""
+
+
 def _github_status(status, path):
     """Explain a failed GitHub file read (status is the HTTP code, or empty when unknown)."""
     status = (status or "").strip()
@@ -1407,10 +1453,18 @@ def workflow_step(argv):
         if command == "inputs":
             repository, branch, model_path = (a.strip() for a in args[1:4])
             _need(_REPO_RE.fullmatch(repository) is not None, "Repository must look like owner/name")
-            _need(_BRANCH_RE.fullmatch(branch) is not None, "Branch is not a valid branch name")
+            # The branch is chosen later, from the branches GitHub lists, when it is not given here.
+            _need(not branch or _BRANCH_RE.fullmatch(branch) is not None, "Branch is not a valid branch name")
             _need(_MODEL_PATH_RE.fullmatch(model_path) is not None and ".." not in model_path,
                   "Model path must be a DEFN-*.j2 file under Projects/<fabric>/")
             out["value"] = registry_path_for(model_path)
+        elif command == "branches":
+            options, default, body = editor_branches(args[1].strip(), args[2], args[3], args[4], args[5])
+            out.update(options=json.dumps(options), value=default, body=body, title="GitOps Model Editor: choose the branch",
+                       next_step="ask")
+        elif command == "branch":
+            branch, note = editor_branch(args[1], args[2])
+            out.update(value=branch, body=note, next_step="done" if branch else "ask")
         elif command == "needed":
             _github_status(args[4], args[2])
             registry_text = _unb64(_clean_b64(args[1]))
