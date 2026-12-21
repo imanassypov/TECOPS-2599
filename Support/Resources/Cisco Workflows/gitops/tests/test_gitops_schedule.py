@@ -15,25 +15,32 @@ class ScheduleTests(unittest.TestCase):
     def test_view(self):
         view = gs.schedule_view(NOW)
         self.assertEqual(view["when"], [gs.WHEN_ON_MERGE, gs.WHEN_SCHEDULED])
-        self.assertEqual(len(view["dates"]), gs.HORIZON_DAYS + 1)
-        self.assertEqual(view["dates"][0], "2027-02-01 Mon")
+        self.assertEqual((view["dates"][0], view["dates"][-1]), ("2027-02-01 Mon", "2027-02-15 Mon"))
+        # 03:00 UTC is still 31 January in the US and already 1 February in Sydney: both are listed.
+        early = gs.schedule_view(datetime(2027, 2, 1, 3, 0, tzinfo=timezone.utc))
+        self.assertEqual((early["dates"][0], early["dates"][-1]), ("2027-01-31 Sun", "2027-02-15 Mon"))
         self.assertEqual(view["dates"], sorted(view["dates"]))  # the prompt sorts them alphabetically
         self.assertEqual((len(view["times"]), view["times"][1], view["times"][-1]), (96, "00:15", "23:45"))
-        self.assertEqual(view["timezones"][0], "Europe/London")
+        self.assertEqual(view["timezones"], sorted(view["timezones"]))
+        self.assertIn("UTC", view["timezones"])
+        self.assertIn("US Eastern (EST/EDT)", view["timezones"])
 
     def test_on_merge(self):
         self.assertEqual(gs.schedule_resolve(gs.WHEN_ON_MERGE, "", "", "", NOW)["implement_at"], "on-merge")
         self.assertEqual(gs.schedule_resolve("", "", "", "", NOW)["mode"], "on-merge")
 
     def test_scheduled_times_are_converted_to_utc(self):
-        winter = gs.schedule_resolve(gs.WHEN_SCHEDULED, "2027-02-12 Fri", "22:00", "Europe/London", NOW)
+        winter = gs.schedule_resolve(gs.WHEN_SCHEDULED, "2027-02-12 Fri", "22:00", "UK (GMT/BST)", NOW)
         self.assertEqual(winter["implement_at"], "2027-02-12T22:00:00Z")
-        ny = gs.schedule_resolve(gs.WHEN_SCHEDULED, "2027-02-12 Fri", "22:00", "America/New_York", NOW)
-        self.assertEqual(ny["implement_at"], "2027-02-13T03:00:00Z")
-        self.assertIn("(03:00 UTC)", ny["display"])
+        ny = gs.schedule_resolve(gs.WHEN_SCHEDULED, "2027-02-12 Fri", "22:00", "US Eastern (EST/EDT)", NOW)
+        self.assertEqual((ny["implement_at"], ny["timezone"]), ("2027-02-13T03:00:00Z", "America/New_York"))
+        self.assertEqual(ny["display"], "Fri 12 Feb 2027 22:00 EST (03:00 UTC)")
+        utc = gs.schedule_resolve(gs.WHEN_SCHEDULED, "2027-02-12 Fri", "22:00", "UTC", NOW)
+        self.assertEqual((utc["implement_at"], utc["display"]), ("2027-02-12T22:00:00Z", "Fri 12 Feb 2027 22:00 UTC"))
         summer_now = datetime(2027, 6, 1, 8, 0, tzinfo=timezone.utc)
-        summer = gs.schedule_resolve(gs.WHEN_SCHEDULED, "2027-06-10 Thu", "22:00", "Europe/London", summer_now)
+        summer = gs.schedule_resolve(gs.WHEN_SCHEDULED, "2027-06-10 Thu", "22:00", "UK (GMT/BST)", summer_now)
         self.assertEqual(summer["implement_at"], "2027-06-10T21:00:00Z")
+        self.assertIn("22:00 BST", summer["display"])
 
     def test_rejected_choices(self):
         cases = [
@@ -53,7 +60,7 @@ class ScheduleTests(unittest.TestCase):
     def test_clock_change_gap(self):
         now = datetime(2027, 3, 20, 0, 0, tzinfo=timezone.utc)
         with self.assertRaises(gs.ScheduleError) as ctx:
-            gs.schedule_resolve(gs.WHEN_SCHEDULED, "2027-03-28 Sun", "01:30", "Europe/London", now)
+            gs.schedule_resolve(gs.WHEN_SCHEDULED, "2027-03-28 Sun", "01:30", "UK (GMT/BST)", now)
         self.assertIn("clock change", str(ctx.exception))
 
 
@@ -62,9 +69,9 @@ class ScheduleTests(unittest.TestCase):
 class ScheduleStepTests(unittest.TestCase):
     def test_view_and_resolve_as_text(self):
         import json
-        view = gs.schedule_step(["view", "Europe/London"])
+        view = gs.schedule_step(["view"])
         self.assertEqual(json.loads(view["when_options"]), [gs.WHEN_ON_MERGE, gs.WHEN_SCHEDULED])
-        self.assertEqual(json.loads(view["timezones"])[0], "Europe/London")
+        self.assertIn("US Eastern (EST/EDT)", json.loads(view["timezones"]))
         out = gs.schedule_step(["resolve", json.dumps([gs.WHEN_ON_MERGE]), "", "", ""])
         self.assertEqual((out["implement_at"], out["next_step"]), ("on-merge", "done"))
         bad = gs.schedule_step(["resolve", gs.WHEN_SCHEDULED, "2000-01-03 Mon", "10:00", "UTC"])

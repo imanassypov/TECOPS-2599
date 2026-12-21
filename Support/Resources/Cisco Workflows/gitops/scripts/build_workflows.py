@@ -58,7 +58,6 @@ ARRAY_SCHEMA = "variable_type_array_01JhSTW61I3ZU2IfL7dwQox83eFDzE1qUiA"
 DEFAULT_REPOSITORY = "imanassypov/TECOPS-2599"
 DEFAULT_MODEL = "Projects/BGP_EVPN/DayNTemplates/DEFN-CLIENT-PORTS.j2"
 DEFAULT_RUNNER = "~/TECOPS-2599/Support/Resources/Ansible/gitops/gitops-run.sh"
-DEFAULT_TIMEZONE = "Europe/London"
 GITHUB_HEADERS = [{"name": "Accept", "value": "application/vnd.github+json"},
                   {"name": "User-Agent", "value": "cisco-workflows"},
                   {"name": "X-GitHub-Api-Version", "value": "2022-11-28"}]
@@ -469,7 +468,6 @@ def schedule_flow():
     flow.var("input", "Assignee", description="Who answers the prompt, for example the editor's started_by.",
              required=True)
     flow.var("input", "Context", description="Markdown shown above the question, for example what changes.")
-    flow.var("input", "Default Time Zone", value=DEFAULT_TIMEZONE, description="First time zone in the list.")
     flow.var("local", "Next Step", value="ask")
     flow.var("local", "Error")
     for name in ("When Options", "Dates", "Times", "Time Zones"):
@@ -482,7 +480,7 @@ def schedule_flow():
     script = step_script("GitOps-ScheduleChange", ["gitops_schedule.py"], "schedule_step", outputs, arrays)
     queries = [(n, "array" if n in arrays else "string") for n in outputs]
     view = python(flow, "Build Schedule Prompt", "Lists the dates, times and time zones, and the last error.",
-                  script, ["view", flow.ref("Default Time Zone"), flow.ref("Error"), flow.ref("Context")], queries)
+                  script, ["view", flow.ref("Error"), flow.ref("Context")], queries)
     # Every field of a prompt must be filled in, so the date and time are asked in a second
     # prompt, only for a scheduled change.
     ask = prompt(flow, "Ask When", "Asks when the change goes live.", view.query("title"), view.query("body"),
@@ -730,7 +728,6 @@ def editor_flow(step, schedule, get, branch, update, pull):
     when = call(flow, "Schedule Change", schedule, {
         "Assignee": flow.started_by,
         "Context": f"**Change to** `{model}` in `{repo}`, branch `{base}`.",
-        "Default Time Zone": DEFAULT_TIMEZONE,
     }, "Asks when the change goes live.")
     review = ms("Prepare Pull Request", "Builds the difference, commit message, pull request text and branch name.",
                 "review", flow.ref("State"), flow.started_by, when.get("Implement At"), when.get("Time Zone"),

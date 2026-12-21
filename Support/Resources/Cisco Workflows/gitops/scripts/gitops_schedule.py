@@ -21,8 +21,19 @@ except ImportError:  # pragma: no cover - Python < 3.9
 
 WHEN_ON_MERGE = "as soon as it is merged"
 WHEN_SCHEDULED = "at a date and time I choose"
-TIMEZONES = ["Europe/London", "UTC", "Europe/Paris", "Europe/Berlin", "America/New_York",
-             "America/Chicago", "America/Los_Angeles", "Asia/Singapore", "Asia/Tokyo", "Australia/Sydney"]
+# The Timezone dropdown: the label the operator sees, and the time zone it stands for.
+# The prompt lists the labels in alphabetical order.
+TIMEZONES = [
+    ("UTC", "UTC"),
+    ("US Eastern (EST/EDT)", "America/New_York"),
+    ("US Central (CST/CDT)", "America/Chicago"),
+    ("US Pacific (PST/PDT)", "America/Los_Angeles"),
+    ("UK (GMT/BST)", "Europe/London"),
+    ("Central Europe (CET/CEST)", "Europe/Paris"),
+    ("Singapore (SGT)", "Asia/Singapore"),
+    ("Japan (JST)", "Asia/Tokyo"),
+    ("Australia Eastern (AEST/AEDT)", "Australia/Sydney"),
+]
 SLOT_MINUTES = 15
 LEAD_MINUTES = 30
 HORIZON_DAYS = 14
@@ -49,15 +60,22 @@ def _zone(name):
 
 
 def available_timezones():
-    """The time zones from TIMEZONES that this Python can resolve (UTC always)."""
-    names = []
-    for name in TIMEZONES:
+    """{label: time zone} for the TIMEZONES this Python can resolve (UTC always)."""
+    found = {}
+    for label, name in TIMEZONES:
         try:
             _zone(name)
-            names.append(name)
+            found[label] = name
         except ScheduleError:
             continue
-    return names
+    return found
+
+
+def _zone_name(choice):
+    """The time zone for a dropdown label (or a time zone name), or None."""
+    zones = available_timezones()
+    choice = (choice or "").strip()
+    return zones.get(choice) or (choice if choice in zones.values() else None)
 
 
 def _now(now):
@@ -67,19 +85,19 @@ def _now(now):
     return now.astimezone(timezone.utc)
 
 
-def schedule_view(now=None, default_tz="Europe/London", days=HORIZON_DAYS, slot=SLOT_MINUTES, error="", context=""):
+def schedule_view(now=None, days=HORIZON_DAYS, slot=SLOT_MINUTES, error="", context=""):
     """Options and text for the two schedule prompts. error is the reason the last answer was refused.
 
     Every field of a Cisco Workflows prompt must be filled in, so "Ask When" has only the
     When choice, and "Ask Date and Time" (shown only for a scheduled change) the rest.
     """
     zones = available_timezones()
-    if default_tz not in zones:
-        default_tz = "UTC"
-    today = _now(now).astimezone(_zone(default_tz)).date()
-    dates = [(today + timedelta(days=i)).strftime("%Y-%m-%d %a") for i in range(days + 1)]
+    # "Today" differs between the time zones: list every date that is today in one of them.
+    todays = [_now(now).astimezone(_zone(name)).date() for name in zones.values()]
+    first, last = min(todays), max(todays) + timedelta(days=days)
+    dates = [(first + timedelta(days=i)).strftime("%Y-%m-%d %a") for i in range((last - first).days + 1)]
     times = [f"{m // 60:02d}:{m % 60:02d}" for m in range(0, 24 * 60, slot)]
-    zones = [default_tz] + [z for z in zones if z != default_tz]
+    zones = sorted(zones)
     body = ([context, ""] if context else []) + ([f"**Not accepted:** {error}", ""] if error else []) + [
         "**When should this change go live?**",
         "",
@@ -107,7 +125,8 @@ def schedule_resolve(when, date_label, time_label, tz_name, now=None,
                 "display": "as soon as the pull request is merged"}
     if when != WHEN_SCHEDULED:
         raise ScheduleError("choose when the change should go live")
-    if tz_name not in available_timezones():
+    tz_name = _zone_name(tz_name)
+    if not tz_name:
         raise ScheduleError("choose a time zone from the list")
     date_match = _DATE_RE.fullmatch((date_label or "").strip())
     time_match = _TIME_RE.fullmatch((time_label or "").strip())
@@ -130,7 +149,7 @@ def schedule_resolve(when, date_label, time_label, tz_name, now=None,
     if utc > now + timedelta(days=horizon):
         raise ScheduleError(f"the time must be at most {horizon} days from now")
     stamp = utc.strftime("%Y-%m-%dT%H:%M:00Z")
-    display = local.strftime("%a %d %b %Y %H:%M") + f" {tz_name}"
+    display = local.strftime("%a %d %b %Y %H:%M") + f" {local.tzname() or tz_name}"
     if tz_name != "UTC":
         display += f" ({utc.strftime('%H:%M')} UTC)"
     return {"mode": "scheduled", "implement_at": stamp, "timezone": tz_name, "display": display}
@@ -147,7 +166,7 @@ SCHEDULE_OUTPUTS = ("when_options", "dates", "times", "timezones", "title", "bod
 
 
 def schedule_step(argv):
-    """view [default time zone] [last error] [context] | when <when> | resolve <when> <date> <time> <time zone>
+    """view [last error] [context] | when <when> | resolve <when> <date> <time> <time zone>
 
     next_step is "ask" after view; "date" after when, if a date and time must be asked;
     "done" after a valid answer; and "error" after an answer that must be asked again
@@ -160,8 +179,7 @@ def schedule_step(argv):
     args = list(argv) + [""] * 6
     try:
         if args[0] == "view":
-            view = schedule_view(default_tz=args[1].strip() or "Europe/London", error=args[2].strip(),
-                                 context=args[3].strip())
+            view = schedule_view(error=args[1].strip(), context=args[2].strip())
             out.update(when_options=json.dumps(view["when"]), dates=json.dumps(view["dates"]),
                        times=json.dumps(view["times"]), timezones=json.dumps(view["timezones"]),
                        title=view["title"], body=view["body"], date_body=view["date_body"], next_step="ask")

@@ -187,7 +187,7 @@ class BuildTests(unittest.TestCase):
                                  {"value": "Projects/BGP_EVPN/gitops.yml", "next_step": "ok"}),
             "GitOps-DispatchStep": (["inputs", "imanassypov/TECOPS-2599", bw.DEFAULT_RUNNER, "", "", "", ""],
                                     {"owner": "imanassypov", "next_step": "ok"}),
-            "Build Schedule Prompt": (["view", "Europe/London", "", ""], {"next_step": "ask"}),
+            "Build Schedule Prompt": (["view", "", ""], {"next_step": "ask"}),
             "Check Schedule": (["resolve", "as soon as it is merged", "", "", ""], {"implement_at": "on-merge"}),
             "Read When": (["when", "as soon as it is merged"], {"implement_at": "on-merge", "next_step": "done"}),
             "Read Actions": (['["{\\"method\\": \\"DELETE\\", \\"path\\": \\"/repos/a/b/issues/1/labels/x\\"}"]'], {}),

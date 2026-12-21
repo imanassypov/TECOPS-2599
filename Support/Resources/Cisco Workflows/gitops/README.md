@@ -158,19 +158,26 @@ future editor can call it the same way.
 |-------|---------|
 | Assignee | Who answers the prompt, for example the calling workflow's `started_by`. |
 | Context | Markdown shown above the question, for example what is changing. |
-| Default Time Zone | Listed first in the time zones the script offers (`Europe/London`). The prompt shows every dropdown in alphabetical order, so it may not appear first. |
 
 | Output | Meaning |
 |--------|---------|
 | Implement At | `on-merge`, or a UTC time such as `2027-02-12T22:00:00Z`. |
-| Time Zone | The time zone the operator chose. |
-| Display | The time in words, for example `Fri 12 Feb 2027 22:00 Europe/London`. |
+| Time Zone | The time zone the operator chose, for example `America/New_York`. |
+| Display | The time in words, for example `Fri 12 Feb 2027 22:00 EST (03:00 UTC)`. |
 
 The **Ask When** prompt asks one thing: *as soon as it is merged* or *at a date and time I
-choose*. Only for the second, the **Ask Date and Time** prompt follows, with Date (today
-and the next 14 days, shown as `2027-02-12 Fri`), Time (15-minute steps) and Timezone. Prompts list dropdown options in alphabetical order, so each date starts with the year, month and day. A time must be at least 30
-minutes ahead and at most 14 days ahead; a local time that does not exist on that day
-(clock change) is refused. A refused answer is asked again, with the reason.
+choose*. Only for the second, the **Ask Date and Time** prompt follows:
+
+| Field | Choices |
+|-------|---------|
+| Date | Today and the next 14 days, shown as `2027-02-12 Fri`. Prompts list options in alphabetical order, so each date starts with the year, month and day. The list starts on the earliest "today" of the time zones below. |
+| Time | `00:00` to `23:45`, in 15-minute steps. |
+| Timezone | `UTC`, `US Eastern (EST/EDT)`, `US Central (CST/CDT)`, `US Pacific (PST/PDT)`, `UK (GMT/BST)`, `Central Europe (CET/CEST)`, `Singapore (SGT)`, `Japan (JST)`, `Australia Eastern (AEST/AEDT)`. Summer time follows the date. |
+
+A time must be at least 30 minutes ahead and at most 14 days ahead; a local time that
+does not exist on that day (clock change) is refused. A refused answer is asked again,
+with the reason. To offer other time zones, change `TIMEZONES` in
+[scripts/gitops_schedule.py](scripts/gitops_schedule.py) and build again.
 
 ## GitOps-Dispatcher
 
