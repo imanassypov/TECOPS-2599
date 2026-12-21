@@ -43,11 +43,9 @@ DISPATCHER_FILE = "GitOps-Dispatcher.json"
 # (HTTP Bearer Authentication) holds the GitHub token.
 GITHUB_TARGET = "REPLACE_WITH_GITHUB_TARGET_ID"
 GITHUB_KEY = "REPLACE_WITH_GITHUB_ACCOUNT_KEY_ID"
-# System categories: every tenant has them, with these IDs. (A custom category of
-# another tenant, such as the suite's "Catalyst Center GitOps", makes the import
-# fail with "Read empty unique_name or given unique_name is not valid definition".)
-CATEGORY_MAIN = "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6"   # Catalyst Center
-CATEGORY_GITHUB = "category_02Q3JWJZSKWMQ7NII1RMc7xi2WDcAAW9SHo"  # GITHUB UTILITIES
+# No categories: an import creates or updates the categories it lists, and a tenant
+# refuses that for its own categories ("Category create/update errored: conflict",
+# tenant 443964), while a category it does not have fails the import too.
 # The Script Server target (Unix/Linux Endpoint) uses the tenant's Remote.
 SERVER_TARGET = "REPLACE_WITH_SCRIPT_SERVER_TARGET_ID"
 SERVER_KEY = "REPLACE_WITH_SCRIPT_SERVER_ACCOUNT_KEY_ID"
@@ -104,12 +102,11 @@ def make_id(key):
 class Flow:
     """One workflow definition: its variables and its activities."""
 
-    def __init__(self, key, name, description, category):
+    def __init__(self, key, name, description):
         self.key = key
         self.name = name
         self.id = "definition_workflow_" + make_id(key)
         self.description = description
-        self.category = category
         self.variables = []
         self.scopes = {}
         self.uids = {}
@@ -164,7 +161,7 @@ class Flow:
             },
             "object_type": "definition_workflow",
             "actions": self.actions,
-            "categories": [self.category],
+            "categories": [],
         }
 
 
@@ -401,7 +398,7 @@ body = _action.get("body") or "{}"
 # --------------------------------------------------------------------------
 
 def step_flow(key, name, description, modules, entry, outputs_constant, arrays, arg_count):
-    flow = Flow(key, name, description, CATEGORY_MAIN)
+    flow = Flow(key, name, description)
     flow.var("input", "Command", description="The step to run.", required=True)
     for i in range(1, arg_count + 1):
         flow.var("input", f"Argument {i}", description="Text for the step; see the script for its meaning.")
@@ -440,7 +437,7 @@ def schedule_flow():
     """The reusable scheduling sub-workflow: asks when a change goes live."""
     flow = Flow("schedule-change", "GitOps-ScheduleChange",
                 "Asks the operator when a change goes live: as soon as it is merged, or at a date and time. "
-                "Asks again until the answer is valid. Any model editor can call it.", CATEGORY_MAIN)
+                "Asks again until the answer is valid. Any model editor can call it.")
     flow.var("input", "Assignee", description="Who answers the prompt, for example the editor's started_by.",
              required=True)
     flow.var("input", "Context", description="Markdown shown above the question, for example what changes.")
@@ -486,7 +483,7 @@ def schedule_flow():
 def github_flows():
     """Small GitHub sub-workflows on the GitHub target."""
     get = Flow("github-get-file", "GitOps-GitHub-GetFile",
-               "Reads one file and its blob SHA from a branch of a GitHub repository.", CATEGORY_GITHUB)
+               "Reads one file and its blob SHA from a branch of a GitHub repository.")
     repo, ref, path = (get.var("input", n, required=True) for n in ("Repository", "Ref", "File Path"))
     get.var("output", "Content Base64")
     get.var("output", "SHA")
@@ -499,7 +496,7 @@ def github_flows():
         (get.ref("SHA"), fields.out("jsonpath_queries", "sha"))])]
 
     branch = Flow("github-create-branch", "GitOps-GitHub-CreateBranch",
-                  "Creates a branch at the head of another branch.", CATEGORY_GITHUB)
+                  "Creates a branch at the head of another branch.")
     repo, base, new = (branch.var("input", n, required=True) for n in ("Repository", "Base Branch", "New Branch"))
     head = http(branch, "Get Base Branch", "GET /repos/{repository}/git/ref/heads/{base branch}.",
                 "GET", f"/repos/{repo}/git/ref/heads/{base}")
@@ -511,8 +508,7 @@ def github_flows():
         '{"ref": "refs/heads/' + new + '", "sha": "' + sha.out("jsonpath_queries", "sha") + '"}')]
 
     update = Flow("github-update-file", "GitOps-GitHub-UpdateFile",
-                  "Commits new content of one file to a branch. Text inputs must already be JSON-escaped.",
-                  CATEGORY_GITHUB)
+                  "Commits new content of one file to a branch. Text inputs must already be JSON-escaped.")
     repo, path, br, content, blob, message = (update.var("input", n, required=True) for n in (
         "Repository", "File Path", "Branch", "Content Base64", "File SHA", "Commit Message JSON"))
     update.var("output", "Commit SHA")
@@ -527,7 +523,7 @@ def github_flows():
                                             [(update.ref("Commit SHA"), commit.out("jsonpath_queries", "sha"))])]
 
     pull = Flow("github-create-pull-request", "GitOps-GitHub-CreatePullRequest",
-                "Opens a pull request. Title and description must already be JSON-escaped.", CATEGORY_GITHUB)
+                "Opens a pull request. Title and description must already be JSON-escaped.")
     repo, head_, base, title, body = (pull.var("input", n, required=True) for n in (
         "Repository", "Head Branch", "Base Branch", "Title JSON", "Description JSON"))
     pull.var("output", "Pull Request URL")
@@ -545,7 +541,7 @@ def github_flows():
 def apply_flow():
     """Applies the label and comment changes the Dispatcher decided, in order."""
     flow = Flow("github-apply-actions", "GitOps-GitHub-ApplyActions",
-                "Applies a list of GitHub changes (add or remove a label, add a comment) in order.", CATEGORY_GITHUB)
+                "Applies a list of GitHub changes (add or remove a label, add a comment) in order.")
     flow.var("input", "Actions", description="JSON list; each entry is a JSON text with method, path and body.",
              required=True)
     flow.var("local", "Items", "array")
@@ -601,8 +597,7 @@ def editor_flow(step, schedule, get, branch, update, pull):
                 "Network operator editor for DEFN data models in GitHub. Shows the current values of a model, "
                 "for example the ports of each leaf in DEFN-CLIENT-PORTS.j2, lets the operator update, add or "
                 "remove records field by field, asks when the change goes live, and opens a pull request. "
-                "It never writes to the chosen branch itself, and never changes FUNC or FABRIC templates.",
-                CATEGORY_MAIN)
+                "It never writes to the chosen branch itself, and never changes FUNC or FABRIC templates.")
     repo = flow.var("input", "Repository", value=DEFAULT_REPOSITORY, required=True,
                     description="GitHub repository as owner/name.")
     base = flow.var("input", "Branch", value="main", required=True,
@@ -749,7 +744,7 @@ def dispatcher_flow(step, apply):
                 "to main (webhook rule). It labels each merged pull request (gitops-pending, gitops-deploying, "
                 "gitops-deployed, gitops-failed, gitops-reschedule or gitops-none) and, when a change is due, "
                 "starts gitops-run.sh on the Script Server over SSH: Ansible stage 06 for the changed DEFN files "
-                "and stage 09 for the affected devices.", CATEGORY_MAIN)
+                "and stage 09 for the affected devices.")
     repo = flow.var("input", "Repository", value=DEFAULT_REPOSITORY, required=True,
                     description="GitHub repository as owner/name.")
     runner = flow.var("input", "Runner", value=DEFAULT_RUNNER, required=True,
@@ -831,14 +826,6 @@ def dispatcher_flow(step, apply):
 # Export files
 # --------------------------------------------------------------------------
 
-CATEGORIES = {
-    CATEGORY_MAIN: {"unique_name": CATEGORY_MAIN, "name": "Catalyst Center", "title": "Catalyst Center",
-                    "type": "basic.category", "base_type": "category", "description": "Catalyst Center",
-                    "category_type": "system", "object_type": "category"},
-    CATEGORY_GITHUB: {"unique_name": CATEGORY_GITHUB, "name": "GITHUB UTILITIES", "title": "GITHUB UTILITIES",
-                      "type": "basic.category", "base_type": "category", "description": "GitHub Adapter",
-                      "category_type": "system", "object_type": "category"},
-}
 GITHUB_OBJECTS = {
     "targets": {GITHUB_TARGET: {
         "unique_name": GITHUB_TARGET, "name": "GITHUB", "title": "GITHUB", "type": "web-service.endpoint",
@@ -874,7 +861,6 @@ def export(main, subs, server=False):
         users.update(SERVER_OBJECTS["runtime_users"])
     return {
         "workflow": main.definition(),
-        "categories": CATEGORIES,
         "targets": targets,
         "runtime_users": users,
         "subworkflows": [{"workflow": s.definition()} for s in subs],

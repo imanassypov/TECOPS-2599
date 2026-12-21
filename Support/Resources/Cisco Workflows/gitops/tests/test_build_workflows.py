@@ -127,14 +127,13 @@ class BuildTests(unittest.TestCase):
         else:
             self.fail(f"{where}: cannot read the output of a {kind}")
 
-    def test_only_system_categories(self):
-        # Custom categories are tenant objects; a missing one fails the import.
+    def test_no_categories(self):
+        # An import creates or updates the categories it lists; tenants refuse that.
         for text in BUILT.values():
             export = json.loads(text)
-            used = {c for f in flows(export) for c in f["categories"]}
-            self.assertEqual(set(export["categories"]), used)
-            for uid in used:
-                self.assertEqual(export["categories"][uid]["category_type"], "system", uid)
+            self.assertNotIn("categories", export)
+            for flow in flows(export):
+                self.assertEqual(flow["categories"], [], flow["name"])
 
     def test_sub_workflow_calls_set_every_input(self):
         for name, text in BUILT.items():
@@ -293,7 +292,7 @@ class PrepareImportTests(unittest.TestCase):
         import prepare_import as pi
         export = {"workflow": {"name": "GitHub sample"}, "categories": {}}
         replies = {
-            "categories": [{"unique_name": bw.CATEGORY_GITHUB, "id": "x", "name": "GITHUB UTILITIES"}],
+            "categories": [{"unique_name": "category_" + "G" * 35, "id": "x", "name": "GITHUB UTILITIES"}],
             f"variable_types/{bw.ARRAY_SCHEMA}": {"id": "y", "unique_name": bw.ARRAY_SCHEMA, "name": "array"},
             "targets": [], "runtime_users": [],
             "workflows": [{"id": "w1", "unique_name": "definition_workflow_" + "W" * 35, "name": "GitHub sample"}],
@@ -313,8 +312,6 @@ class PrepareImportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             lines = pi.diagnose(Fake(), Path(tmp))
             text = "\n".join(lines)
-            self.assertIn(f"category {bw.CATEGORY_GITHUB}: found", text)
-            self.assertIn(f"category {bw.CATEGORY_MAIN}: NOT in the tenant", text)
             self.assertIn(f"variable type {bw.ARRAY_SCHEMA}: found", text)
             self.assertIn("workflow GitOps-ModelEditor: state 'import_failed', valid False, activity X: bad property", text)
             self.assertIn("workflow GitOps-ModelStep: not in the tenant", text)

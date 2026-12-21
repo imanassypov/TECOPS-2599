@@ -1084,31 +1084,7 @@
         "object_type": "definition_activity"
       }
     ],
-    "categories": [
-      "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6"
-    ]
-  },
-  "categories": {
-    "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6": {
-      "unique_name": "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6",
-      "name": "Catalyst Center",
-      "title": "Catalyst Center",
-      "type": "basic.category",
-      "base_type": "category",
-      "description": "Catalyst Center",
-      "category_type": "system",
-      "object_type": "category"
-    },
-    "category_02Q3JWJZSKWMQ7NII1RMc7xi2WDcAAW9SHo": {
-      "unique_name": "category_02Q3JWJZSKWMQ7NII1RMc7xi2WDcAAW9SHo",
-      "name": "GITHUB UTILITIES",
-      "title": "GITHUB UTILITIES",
-      "type": "basic.category",
-      "base_type": "category",
-      "description": "GitHub Adapter",
-      "category_type": "system",
-      "object_type": "category"
-    }
+    "categories": []
   },
   "targets": {
     "REPLACE_WITH_GITHUB_TARGET_ID": {
@@ -1733,9 +1709,7 @@
             "object_type": "definition_activity"
           }
         ],
-        "categories": [
-          "category_02MUX7XANKJ0021xFUT7Z2Sjn1EYQyKSTQ6"
-        ]
+        "categories": []
       }
     },
     {
@@ -2057,9 +2031,7 @@
             ]
           }
         ],
-        "categories": [
-          "category_02Q3JWJZSKWMQ7NII1RMc7xi2WDcAAW9SHo"
-        ]
+        "categories": []
       }
     }
   ],
