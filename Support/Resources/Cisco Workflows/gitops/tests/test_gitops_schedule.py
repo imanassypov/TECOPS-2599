@@ -70,6 +70,14 @@ class ScheduleStepTests(unittest.TestCase):
         self.assertEqual(bad["next_step"], "error")
         self.assertIn("at least 30 minutes", bad["error"])
         self.assertEqual(set(view), set(gs.SCHEDULE_OUTPUTS))
+        self.assertIn("date and time", view["date_body"])
+
+    def test_when_asks_the_date_only_for_a_scheduled_change(self):
+        import json
+        merge = gs.schedule_step(["when", json.dumps([gs.WHEN_ON_MERGE])])
+        self.assertEqual((merge["next_step"], merge["implement_at"]), ("done", "on-merge"))
+        self.assertEqual(gs.schedule_step(["when", gs.WHEN_SCHEDULED])["next_step"], "date")
+        self.assertEqual(gs.schedule_step(["when", "sometime"])["next_step"], "error")
 
 
 if __name__ == "__main__":

@@ -93,6 +93,10 @@ Run inputs:
 The branch is not a run input: a run input's choices are fixed when the workflow is built,
 so the editor asks for the branch in a prompt that lists the branches GitHub has.
 
+Every field of a Cisco Workflows prompt must be filled in; there is no optional field.
+So the prompts offer `-` where a field does not apply, and a field is asked either with a
+list or with a text box, never both.
+
 What a run does:
 
 1. Checks the inputs, then reads the repository's branches from GitHub (the first 100).
@@ -101,10 +105,8 @@ What a run does:
    | Field | What to choose |
    |-------|----------------|
    | Branch | A branch from the list. The repository's default branch, usually `main`, is first. |
-   | Other Branch | Or type a branch name, for one that is not in the list. It wins over the list. |
 
-   The model is read from this branch, and the pull request goes into it. With no valid
-   choice the prompt comes back and says why.
+   The model is read from this branch, and the pull request goes into it.
 3. Reads `Projects/<fabric>/gitops.yml` from the branch. If the branch does not have it,
    the run stops and says so.
 4. Reads the model and the files its dropdowns need. For client ports these are
@@ -115,17 +117,15 @@ What a run does:
    | Field | What to choose |
    |-------|----------------|
    | Action | *update selected*, *add new*, *remove selected*, *review and submit* or *cancel*. |
-   | Records | The records to update or remove, for example `Leaf-01 · GigabitEthernet1/0/3 · vlan 101 · client-red-01 · access · portfast`. Leave it on `-` to add a record. |
-   | Fields | The fields to change when you update, for example `vlan`. |
-   | Parent | Where a new record goes, for example `Leaf-01.dcloud.cisco.com`. Used only when you add. |
+   | Records | The records to update or remove, for example `Leaf-01 · GigabitEthernet1/0/3 · vlan 101 · client-red-01 · access · portfast`. Choose `-` to add a record. |
+   | Fields | The fields to change when you update, for example `vlan`. Choose `-` to add or remove. |
+   | Parent | Where a new record goes, for example `Leaf-01.dcloud.cisco.com`. Choose `-` unless you add. |
 
-   For each field to set, the **Set Field** prompt explains the field, shows the current
-   values and asks:
-
-   | Field | What to choose |
-   |-------|----------------|
-   | Choose | A value from the list, for example the VLANs from `DEFN-OVERLAY.j2`. `-` means no choice. |
-   | Type | Or type the value, for example a description. For an update, leave both empty to keep the current value. |
+   Then one prompt per field, titled **Set** and the field name, for example **Set vlan**.
+   It explains the field and shows the current values. A field with a list of allowed values
+   (VLANs from `DEFN-OVERLAY.j2`, `access` or `trunk`, `true` or `false`) is asked with a
+   **Choose** list; any other field, for example a description, with a **Value** text box.
+   `-` keeps the current value on an update, and leaves an optional field empty when you add.
 
    Each change is checked at once: for example the interface name, the description
    characters, a VLAN that exists, and no two records for the same port. A change that
@@ -176,11 +176,11 @@ future editor can call it the same way.
 | Time Zone | The time zone the operator chose. |
 | Display | The time in words, for example `Fri 12 Feb 2027 22:00 Europe/London`. |
 
-The **Ask When** prompt has four dropdowns: When (*as soon as it is merged* or *at the date
-and time below*), Date (today and the next 14 days), Time (15-minute steps) and Timezone.
-A time must be at least 30 minutes ahead and at most 14 days ahead; a local time that
-does not exist on that day (clock change) is refused. A refused answer is asked again,
-with the reason.
+The **Ask When** prompt asks one thing: *as soon as it is merged* or *at a date and time I
+choose*. Only for the second, the **Ask Date and Time** prompt follows, with Date (today
+and the next 14 days), Time (15-minute steps) and Timezone. A time must be at least 30
+minutes ahead and at most 14 days ahead; a local time that does not exist on that day
+(clock change) is refused. A refused answer is asked again, with the reason.
 
 ## GitOps-Dispatcher
 
@@ -381,8 +381,7 @@ Do not change the workflows in the Workflow Editor: the next build overwrites th
 
 ## Limits
 
-- The editor lists the first 100 branches of the repository; type any other branch in
-  **Other Branch**.
+- The editor lists the first 100 branches of the repository.
 - The Dispatcher looks at the 100 most recently updated merged pull requests, and at the
   first 100 files of each.
 - A pull request merged without a label more than 2 days before the Dispatcher sees it is

@@ -139,6 +139,16 @@ class BuildTests(unittest.TestCase):
         # IDs that were valid before keep their value.
         self.assertTrue(bw.make_id("model-editor").startswith("030QWLTRNCJUC3FkZDmeDwsX"))
 
+    def test_prompts_have_no_text_box_next_to_other_fields(self):
+        # Every field of a Cisco Workflows prompt must be filled in (there is no optional
+        # flag), so a text box is only ever the only field of its prompt.
+        for text in BUILT.values():
+            for flow in flows(json.loads(text)):
+                for act, _ in walk(flow["actions"]):
+                    elements = act["properties"].get("form_elements") or []
+                    if any(e["form_element"] == "text" for e in elements):
+                        self.assertEqual(len(elements), 1, act["title"])
+
     def test_no_categories(self):
         # An import creates or updates the categories it lists; tenants refuse that.
         for text in BUILT.values():
@@ -179,6 +189,7 @@ class BuildTests(unittest.TestCase):
                                     {"owner": "imanassypov", "next_step": "ok"}),
             "Build Schedule Prompt": (["view", "Europe/London", "", ""], {"next_step": "ask"}),
             "Check Schedule": (["resolve", "as soon as it is merged", "", "", ""], {"implement_at": "on-merge"}),
+            "Read When": (["when", "as soon as it is merged"], {"implement_at": "on-merge", "next_step": "done"}),
             "Read Actions": (['["{\\"method\\": \\"DELETE\\", \\"path\\": \\"/repos/a/b/issues/1/labels/x\\"}"]'], {}),
             "Read Action": (['{"method": "POST", "path": "/repos/a/b/issues/1/labels", "body": "{}"}'],
                             {"method": "POST"}),

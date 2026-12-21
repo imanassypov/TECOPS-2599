@@ -1238,12 +1238,19 @@ def editor_choose(state, records, action, fields, parent):
 
 
 def editor_ask(state):
-    """What the "Set Field" prompt shows for the next field in the queue."""
+    """What the "Set Field" prompt shows for the next field in the queue.
+
+    Every field of a Cisco Workflows prompt must be filled in, so a field is asked with
+    a list (kind "choose") or a text box (kind "type"), never both; "-" means no value.
+    """
     registry, model = _model_from_state(state)
     secrets = _secrets(registry, model)
     pending = state["pending"]
     field = pending["queue"][0]
     spec = model.fields[field]
+    options = model.options(field)
+    kind = "choose" if options else "type"
+    verb = "Choose" if options else "Type"
     lines = [f"**Field:** {field}", ""]
     if spec.get("help"):
         lines += [spec["help"], ""]
@@ -1252,19 +1259,18 @@ def editor_ask(state):
         for rid in pending["records"]:
             rec = model.find(tuple(rid))
             lines.append(f"- {rec.label}: {model.display(field, rec.values.get(field))}")
-        lines += ["", "Leave both answers empty to keep the current value."]
+        lines += ["", f"{verb} `{NONE}` to keep the current value."]
     else:
         where = f" on {pending['parent']}" if pending.get("parent") else ""
         lines.append(f"Adding a new record{where}.")
         if not spec.get("required"):
-            lines.append("This field is optional.")
-    options = model.options(field)
+            lines.append(f"This field is optional: {verb.lower()} `{NONE}` to leave it empty.")
     if options:
         more = " You can choose more than one." if spec.get("multiple") else ""
         lines += ["", "Choose from the list." + more]
     else:
         lines += ["", "Type the value."]
-    return {"title": f"Set {field}", "field": field, "options": options,
+    return {"title": f"Set {field}", "field": field, "options": options, "kind": kind,
             "body": mask("\n".join(lines), secrets)}
 
 
@@ -1355,7 +1361,7 @@ def editor_review(state, operator="", implement_at="on-merge", timezone="UTC", s
 # workflow_step() with the script arguments. Every value arrives as a script argument, never
 # pasted into the script text, so operator input cannot change the code. The
 # outputs are read back as these Python variables (arrays as JSON text):
-WORKFLOW_OUTPUTS = ("state", "next_step", "editing", "title", "body", "records", "fields", "parents", "actions",
+WORKFLOW_OUTPUTS = ("state", "next_step", "editing", "input_kind", "title", "body", "records", "fields", "parents", "actions",
                     "options", "paths", "value", "field", "error", "changed", "content_b64",
                     "commit_message_json", "pr_title_json", "pr_body_json", "branch_name")
 _ARRAY_OUTPUTS = ("records", "fields", "parents", "actions", "options", "paths")
@@ -1399,19 +1405,17 @@ def editor_branches(repository, repo_status, repo_reply, branches_status, branch
              "this branch. The branch must hold the fabric's model registry (`Projects/<fabric>/gitops.yml`).",
              "", f"The default branch, `{options[0]}`, is first in the list." if default in names else ""]
     if len(listed) >= 100:
-        lines += ["", "GitHub lists only the first 100 branches. For another branch, type its name in "
-                      "**Other Branch**."]
-    else:
-        lines += ["", "To use a branch that is not in the list, type its name in **Other Branch**."]
+        lines += ["", "GitHub lists only the first 100 branches."]
     return options, default, "\n".join(lines)
 
 
 def editor_branch(chosen, typed):
-    """The branch from the "Choose Branch" answers: (branch, "") or ("", reason to show)."""
+    """The branch from the "Choose Branch" answer: (branch, "") or ("", reason to show).
+    typed is an optional typed name that wins over the list (the editor sends none)."""
     typed = (typed or "").strip()
     branch = typed or ((as_list(chosen) or [""])[0]).strip()
     if not branch:
-        return "", "**Not accepted:** choose a branch, or type one in Other Branch."
+        return "", "**Not accepted:** choose a branch."
     if not _BRANCH_RE.fullmatch(branch):
         return "", f"**Not accepted:** `{branch[:100]}` is not a valid branch name."
     return branch, ""
@@ -1494,11 +1498,12 @@ def workflow_step(argv):
             out.update(state=json.dumps(state), next_step=nxt, error=state.get("error", ""))
         elif command == "ask":
             ask = editor_ask(load_state(args[1]))
-            out.update(title=ask["title"], body=ask["body"], field=ask["field"],
+            out.update(title=ask["title"], body=ask["body"], field=ask["field"], input_kind=ask["kind"],
                        options=json.dumps([NONE] + ask["options"]), next_step="answer")
         elif command == "answer":
             chosen = [c for c in as_list(args[2]) if c != NONE]
-            state, nxt = editor_answer(load_state(args[1]), chosen, args[3])
+            typed = "" if args[3].strip() == NONE else args[3]
+            state, nxt = editor_answer(load_state(args[1]), chosen, typed)
             out.update(state=json.dumps(state), next_step=nxt, error=state.get("error", ""))
         elif command == "review":
             review = editor_review(load_state(args[1]), args[2].strip(), args[3].strip() or "on-merge",

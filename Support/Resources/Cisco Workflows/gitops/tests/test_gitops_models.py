@@ -441,8 +441,18 @@ class WorkflowStepTests(unittest.TestCase):
         self.assertEqual((out["next_step"], out["editing"]), ("ask", "true"))
         ask = self.step("ask", out["state"])
         self.assertEqual(json.loads(ask["options"]), ["-", "101", "102", "201", "221"])
+        self.assertEqual(ask["input_kind"], "choose")
         out = self.step("answer", out["state"], json.dumps(["102"]), "")
         self.assertEqual(out["next_step"], "loop")
+        # A typed field: "-" keeps the current value.
+        label = json.loads(self.step("view", out["state"])["records"])[1]  # the label now shows vlan 102
+        typed = self.step("choose", out["state"], json.dumps([label]), "update selected", json.dumps(["description"]), "-")
+        ask = self.step("ask", typed["state"])
+        self.assertEqual(ask["input_kind"], "type")
+        self.assertIn("Type `-` to keep the current value", ask["body"])
+        kept = self.step("answer", typed["state"], "", " - ")
+        self.assertEqual(kept["error"], "no new values were given")  # shown as "Not applied", nothing changes
+        self.assertEqual(json.loads(kept["state"])["text"], json.loads(out["state"])["text"])
         out = self.step("choose", out["state"], "[]", "review and submit", "[]", "-")
         self.assertEqual((out["next_step"], out["editing"]), ("review", "false"))
         review = self.step("review", out["state"], "op@example.com", "2027-02-12T22:00:00Z", "Europe/London",
@@ -475,7 +485,6 @@ class WorkflowStepTests(unittest.TestCase):
         out = gm.workflow_step(["branches", "imanassypov/TECOPS-2599", "200", repo, "200", listed])
         self.assertEqual((out["error"], out["value"]), ("", "main"))
         self.assertEqual(json.loads(out["options"]), ["main", "dev", "feature/gitops-pipeline"])
-        self.assertIn("Other Branch", out["body"])
         missing = gm.workflow_step(["branches", "a/b", "404", '{"message": "Not Found"}', "404", "{}"])
         self.assertIn("repository a/b could not be found", missing["error"])
         self.assertEqual(gm.workflow_step(["branch", '["dev"]', ""])["value"], "dev")

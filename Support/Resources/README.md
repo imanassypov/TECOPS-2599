@@ -410,8 +410,9 @@ You move port `GigabitEthernet1/0/3` of `Leaf-01` from VLAN 101 to VLAN 102.
    - **Action:** `update selected`
    - **Records:** `Leaf-01 · GigabitEthernet1/0/3 · vlan 101 · client-red-01 · access · portfast`
    - **Fields:** `vlan`
+   - **Parent:** `-` (every field must be filled in; `-` means it does not apply)
 4. The **Set vlan** prompt shows the current value and lists the VLANs defined in `DEFN-OVERLAY.j2`. In **Choose**, pick `102`.
-5. The Choose Change prompt comes back and lists your pending change. You can make more changes. When you are done, choose **Action:** `review and submit`.
+5. The Choose Change prompt comes back and lists your pending change. You can make more changes. When you are done, choose **Action:** `review and submit`, and `-` in Records, Fields and Parent.
 6. The **Ask When** prompt asks when the change goes live. Choose `as soon as it is merged`.
 7. The **Review Change** prompt shows the difference: one line of `DEFN-CLIENT-PORTS.j2` changes, and the device is `Leaf-01.dcloud.cisco.com`. Choose `create pull request`.
 
@@ -427,7 +428,7 @@ The run ends with the address of the new pull request. Nothing reaches the netwo
 
 1. Within 15 minutes the Dispatcher labels the pull request `gitops-pending`, then `gitops-deploying`, and comments on it. A deployment takes a few minutes. When it ends, the next run labels it `gitops-deployed` (or `gitops-failed`, with the end of the log).
 2. Log in to `Leaf-01` (address and credentials in [DCLOUD.md](../Labs/DCLOUD.md#access-and-credentials)) and run `show running-config interface GigabitEthernet1/0/3`. It shows `switchport access vlan 102`.
-3. Try a scheduled change: run the editor again, move the port back to VLAN `101`, and choose `at the date and time below` with a time at least 30 minutes from now (times come in 15-minute steps). Merge before that time. The pull request stays `gitops-pending` until the time, and the port changes within 15 minutes after it.
+3. Try a scheduled change: run the editor again, move the port back to VLAN `101`, and in **Ask When** choose `at a date and time I choose`. The **Ask Date and Time** prompt follows: pick a time at least 30 minutes from now (times come in 15-minute steps). Merge before that time. The pull request stays `gitops-pending` until the time, and the port changes within 15 minutes after it.
 
 ### If something goes wrong
 

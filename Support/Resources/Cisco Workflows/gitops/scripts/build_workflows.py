@@ -34,6 +34,7 @@ FOLDER = HERE.parent
 TEMPLATES = FOLDER / "workflow-templates"
 sys.path.insert(0, str(HERE))
 from gitops_dispatch import PR_QUERY  # noqa: E402
+from gitops_schedule import WHEN_SCHEDULED  # noqa: E402
 EDITOR_FILE = "GitOps-ModelEditor.json"
 DISPATCHER_FILE = "GitOps-Dispatcher.json"
 
@@ -482,27 +483,37 @@ def schedule_flow():
     queries = [(n, "array" if n in arrays else "string") for n in outputs]
     view = python(flow, "Build Schedule Prompt", "Lists the dates, times and time zones, and the last error.",
                   script, ["view", flow.ref("Default Time Zone"), flow.ref("Error"), flow.ref("Context")], queries)
+    # Every field of a prompt must be filled in, so the date and time are asked in a second
+    # prompt, only for a scheduled change.
     ask = prompt(flow, "Ask When", "Asks when the change goes live.", view.query("title"), view.query("body"),
-                 [("When", "select", flow.ref("When Options"), False), ("Date", "select", flow.ref("Dates"), False),
-                  ("Time", "select", flow.ref("Times"), False),
-                  ("Timezone", "select", flow.ref("Time Zones"), False)], flow.ref("Assignee"))
+                 [("When", "select", flow.ref("When Options"), False)], flow.ref("Assignee"))
+    route = python(flow, "Read When", "As soon as it is merged: done. Otherwise the date and time are asked.",
+                   script, ["when", ask.answer("When")], queries)
+    ask_date = prompt(flow, "Ask Date and Time", "Asks the date, time and time zone.", view.query("title"),
+                      view.query("date_body"),
+                      [("Date", "select", flow.ref("Dates"), False), ("Time", "select", flow.ref("Times"), False),
+                       ("Timezone", "select", flow.ref("Time Zones"), False)], flow.ref("Assignee"))
     check = python(flow, "Check Schedule", "Turns the answers into a UTC time, or explains what is wrong.", script,
-                   ["resolve", ask.answer("When"), ask.answer("Date"), ask.answer("Time"), ask.answer("Timezone")],
-                   queries)
-    loop = while_loop(flow, "Ask Until Valid", "Repeats the prompt until the answer is valid.",
+                   ["resolve", WHEN_SCHEDULED, ask_date.answer("Date"), ask_date.answer("Time"),
+                    ask_date.answer("Timezone")], queries)
+
+    def keep(title, step):
+        return set_vars(flow, title, "Keeps the result, or the error for the next prompt.", [
+            (flow.ref("Next Step"), step.query("next_step")), (flow.ref("Error"), step.query("error")),
+            (flow.ref("Implement At"), step.query("implement_at")), (flow.ref("Time Zone"), step.query("timezone")),
+            (flow.ref("Display"), step.query("display"))])
+
+    loop = while_loop(flow, "Ask Until Valid", "Repeats the prompts until the answer is valid.",
                       flow.ref("Next Step"), "ne", "done", [
                           view,
                           set_vars(flow, "Set Schedule Options", "Fills the dropdowns.", [
                               (flow.ref("When Options"), view.query("when_options")),
                               (flow.ref("Dates"), view.query("dates")), (flow.ref("Times"), view.query("times")),
                               (flow.ref("Time Zones"), view.query("timezones"))]),
-                          ask, check,
-                          set_vars(flow, "Store Schedule", "Keeps the result, or the error for the next prompt.", [
-                              (flow.ref("Next Step"), check.query("next_step")),
-                              (flow.ref("Error"), check.query("error")),
-                              (flow.ref("Implement At"), check.query("implement_at")),
-                              (flow.ref("Time Zone"), check.query("timezone")),
-                              (flow.ref("Display"), check.query("display"))])])
+                          ask, route, keep("Store When", route),
+                          if_then(flow, "If A Time Is Needed", "Asks the date and time of a scheduled change.",
+                                  flow.ref("Next Step"), "eq", "date",
+                                  [ask_date, check, keep("Store Schedule", check)])])
     flow.actions = [loop]
     return flow
 
@@ -608,18 +619,14 @@ EDITOR_HELP = """
 ---
 **How to use this form**
 
+Every field must be filled in; choose `-` where a field does not apply.
+
 - **Action**: what to do next. *review and submit* ends the editing and shows the difference.
-- **Records**: the records to update or remove. Leave it on `-` to add a record.
-- **Fields**: the fields to change when you update records.
-- **Parent**: where a new record goes, for example the leaf of a new port. Used only when you add.
+- **Records**: the records to update or remove. Choose `-` when you add a record.
+- **Fields**: the fields to change when you update records. Choose `-` when you add or remove.
+- **Parent**: where a new record goes, for example the leaf of a new port. Choose `-` unless you add.
 
 Each change is checked at once. Nothing is written to GitHub until you confirm the pull request."""
-
-FIELD_HELP = """
-
----
-- **Choose**: pick from the list (`-` means no choice).
-- **Type**: or type the value. For an update, leave both empty to keep the current value."""
 
 
 def editor_flow(step, schedule, get, branch, update, pull):
@@ -668,10 +675,8 @@ def editor_flow(step, schedule, get, branch, update, pull):
                   branch_list.out("status_code"), branch_list.out("response_body"))
     pick = prompt(flow, "Choose Branch", "Asks which branch to edit.", branches.get("title"),
                   flow.ref("Branch Note") + "\n\n" + branches.get("body"),
-                  [("Branch", "select", flow.ref("Branches"), False), ("Other Branch", "text", None, False)],
-                  flow.started_by)
-    picked = ms("Check Branch", "Takes the typed branch, or else the chosen one.", "branch",
-                pick.answer("Branch"), pick.answer("Other Branch"))
+                  [("Branch", "select", flow.ref("Branches"), False)], flow.started_by)
+    picked = ms("Check Branch", "Checks the chosen branch.", "branch", pick.answer("Branch"))
     branch_loop = while_loop(flow, "Branch Loop", "Asks until a valid branch is chosen.", flow.ref("Branch Step"),
                              "ne", "done", [
                                  pick, picked,
@@ -703,19 +708,30 @@ def editor_flow(step, schedule, get, branch, update, pull):
                 "choose", flow.ref("State"), choose.answer("Records"), choose.answer("Action"),
                 choose.answer("Fields"), choose.answer("Parent"))
     ask = ms("Show Field", "Explains the next field and lists its allowed values.", "ask", flow.ref("State"))
-    field = prompt(flow, "Set Field", "Asks for the value of one field.", ask.get("title"),
-                   ask.get("body") + FIELD_HELP,
-                   [("Choose", "select", flow.ref("Options"), True), ("Type", "text", None, False)],
-                   flow.started_by)
-    answer = ms("Apply Field", "Checks the value; applies the change after the last field.", "answer",
-                flow.ref("State"), field.answer("Choose"), field.answer("Type"))
+    # Every field of a prompt must be filled in, so a field is asked with a list or with a
+    # text box, never both: input_kind says which.
+    from_list = prompt(flow, "Set Field From List", "Asks for the value of a field that has a list.",
+                       ask.get("title"), ask.get("body"), [("Choose", "select", flow.ref("Options"), True)],
+                       flow.started_by)
+    chosen_value = ms("Apply Chosen Value", "Checks the value; applies the change after the last field.", "answer",
+                      flow.ref("State"), from_list.answer("Choose"), "")
+    by_typing = prompt(flow, "Set Field By Typing", "Asks for the value of a field that is typed.",
+                       ask.get("title"), ask.get("body"), [("Value", "text", None, False)], flow.started_by)
+    typed_value = ms("Apply Typed Value", "Checks the value; applies the change after the last field.", "answer",
+                     flow.ref("State"), "", by_typing.answer("Value"))
+
+    def keep_field(title, step):
+        return set_vars(flow, title, "Keeps the new state.", [
+            (flow.ref("State"), step.get("state")), (flow.ref("Next Step"), step.get("next_step")),
+            (flow.ref("Editing"), step.get("editing")), (flow.ref("Last Error"), step.get("error"))])
+
     field_loop = while_loop(flow, "Field Loop", "Asks one field at a time.", flow.ref("Next Step"), "eq", "ask", [
         ask, stop_on_error(flow, "Stop On Field Error", ask, "Showing the field"),
         set_vars(flow, "Set Field Options", "Fills the dropdown.", [(flow.ref("Options"), ask.get("options"))]),
-        field, answer,
-        set_vars(flow, "Store Field", "Keeps the new state.", [
-            (flow.ref("State"), answer.get("state")), (flow.ref("Next Step"), answer.get("next_step")),
-            (flow.ref("Editing"), answer.get("editing")), (flow.ref("Last Error"), answer.get("error"))])])
+        if_then(flow, "If The Field Has A List", "Asks with a list.", ask.get("input_kind"), "eq", "choose",
+                [from_list, chosen_value, keep_field("Store Chosen Value", chosen_value)]),
+        if_then(flow, "If The Field Is Typed", "Asks with a text box.", ask.get("input_kind"), "eq", "type",
+                [by_typing, typed_value, keep_field("Store Typed Value", typed_value)])])
     edit_loop = while_loop(flow, "Edit Loop", "Repeats until the operator reviews or cancels.",
                            flow.ref("Editing"), "eq", "true", [
                                view, stop_on_error(flow, "Stop On View Error", view, "Showing the model"),

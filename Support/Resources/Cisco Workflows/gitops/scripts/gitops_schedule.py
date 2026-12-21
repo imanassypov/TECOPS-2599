@@ -20,7 +20,7 @@ except ImportError:  # pragma: no cover - Python < 3.9
     ZoneInfoNotFoundError = KeyError
 
 WHEN_ON_MERGE = "as soon as it is merged"
-WHEN_SCHEDULED = "at the date and time below"
+WHEN_SCHEDULED = "at a date and time I choose"
 TIMEZONES = ["Europe/London", "UTC", "Europe/Paris", "Europe/Berlin", "America/New_York",
              "America/Chicago", "America/Los_Angeles", "Asia/Singapore", "Asia/Tokyo", "Australia/Sydney"]
 SLOT_MINUTES = 15
@@ -66,7 +66,11 @@ def _now(now):
 
 
 def schedule_view(now=None, default_tz="Europe/London", days=HORIZON_DAYS, slot=SLOT_MINUTES, error="", context=""):
-    """Options and text for the schedule prompt. error is the reason the last answer was refused."""
+    """Options and text for the two schedule prompts. error is the reason the last answer was refused.
+
+    Every field of a Cisco Workflows prompt must be filled in, so "Ask When" has only the
+    When choice, and "Ask Date and Time" (shown only for a scheduled change) the rest.
+    """
     zones = available_timezones()
     if default_tz not in zones:
         default_tz = "UTC"
@@ -77,15 +81,19 @@ def schedule_view(now=None, default_tz="Europe/London", days=HORIZON_DAYS, slot=
     body = ([context, ""] if context else []) + ([f"**Not accepted:** {error}", ""] if error else []) + [
         "**When should this change go live?**",
         "",
-        f"- Choose **{WHEN_ON_MERGE}** to deploy right after the pull request is merged.",
-        f"- Choose **{WHEN_SCHEDULED}** and pick a date, time and time zone. The time must be",
-        f"  at least {LEAD_MINUTES} minutes from now and at most {days} days ahead.",
+        f"- **{WHEN_ON_MERGE}**: it deploys right after the pull request is merged.",
+        f"- **{WHEN_SCHEDULED}**: the next form asks for the date, time and time zone.",
+    ]
+    date_body = ([context, ""] if context else []) + [
+        "**Choose the date and time the change goes live.**",
         "",
-        "The pull request must be merged before the chosen time. The GitOps Dispatcher checks every",
+        f"The time must be at least {LEAD_MINUTES} minutes from now and at most {days} days ahead.",
+        "The pull request must be merged before that time. The GitOps Dispatcher checks every "
         f"{SLOT_MINUTES} minutes, so the change starts within {SLOT_MINUTES} minutes of the time you pick.",
     ]
     return {"title": "Schedule the change", "when": [WHEN_ON_MERGE, WHEN_SCHEDULED],
-            "dates": dates, "times": times, "timezones": zones, "body": "\n".join(body)}
+            "dates": dates, "times": times, "timezones": zones, "body": "\n".join(body),
+            "date_body": "\n".join(date_body)}
 
 
 def schedule_resolve(when, date_label, time_label, tz_name, now=None,
@@ -132,15 +140,16 @@ def schedule_resolve(when, date_label, time_label, tz_name, now=None,
 # The "GitOps-ScheduleChange" sub-workflow runs this file in a Python activity
 # and calls schedule_step() with the script arguments (the answers). The
 # outputs are read back as these Python variables (arrays as JSON text):
-SCHEDULE_OUTPUTS = ("when_options", "dates", "times", "timezones", "title", "body",
+SCHEDULE_OUTPUTS = ("when_options", "dates", "times", "timezones", "title", "body", "date_body",
                     "implement_at", "timezone", "display", "error", "next_step")
 
 
 def schedule_step(argv):
-    """view [default time zone] [last error] [context] | resolve <when> <date> <time> <time zone>
+    """view [default time zone] [last error] [context] | when <when> | resolve <when> <date> <time> <time zone>
 
-    next_step is "ask" after view, "done" after a valid answer and "error" after
-    an answer that must be asked again (error says why).
+    next_step is "ask" after view; "date" after when, if a date and time must be asked;
+    "done" after a valid answer; and "error" after an answer that must be asked again
+    (error says why).
     """
     import json
     out = {name: "" for name in SCHEDULE_OUTPUTS}
@@ -153,7 +162,15 @@ def schedule_step(argv):
                                  context=args[3].strip())
             out.update(when_options=json.dumps(view["when"]), dates=json.dumps(view["dates"]),
                        times=json.dumps(view["times"]), timezones=json.dumps(view["timezones"]),
-                       title=view["title"], body=view["body"], next_step="ask")
+                       title=view["title"], body=view["body"], date_body=view["date_body"], next_step="ask")
+        elif args[0] == "when":
+            first = lambda v: (json.loads(v)[0] if v.strip().startswith("[") and json.loads(v) else v).strip()  # noqa: E731
+            if first(args[1]) == WHEN_SCHEDULED:
+                out["next_step"] = "date"
+            else:
+                result = schedule_resolve(first(args[1]), "", "", "")
+                out.update(implement_at=result["implement_at"], timezone=result["timezone"],
+                           display=result["display"], next_step="done")
         elif args[0] == "resolve":
             first = lambda v: (json.loads(v)[0] if v.strip().startswith("[") and json.loads(v) else v).strip()  # noqa: E731
             result = schedule_resolve(first(args[1]), first(args[2]), first(args[3]), first(args[4]))
