@@ -145,10 +145,11 @@ def diagnose(client, output, templates=(EDITOR_FILE, DISPATCHER_FILE)):
         lines.append(f"workflow {flow_name}: state {status.get('state')!r}, valid {flow.get('valid')}"
                      + (f", {text}" if text else "") + (f", invalid properties {invalid}" if invalid else ""))
         for act in _walk(flow.get("actions")):
-            if act.get("valid") is False or act.get("subworkflow_valid") is False or act.get("invalid_properties"):
+            # subworkflow_valid is false on every activity that is not a sub-workflow call.
+            if act.get("valid") is False or act.get("invalid_properties"):
                 reasons = json.dumps(act.get("invalid_properties") or {})[:600]
-                lines.append(f"  invalid activity {act.get('title')!r} ({act.get('type')}): valid {act.get('valid')}, "
-                             f"subworkflow_valid {act.get('subworkflow_valid')}, {reasons}")
+                empty = "" if act.get("properties") else ", stored with no properties"
+                lines.append(f"  invalid activity {act.get('title')!r} ({act.get('type')}){empty}: {reasons}")
                 report.setdefault("invalid_activities", []).append(
                     {"workflow": flow_name, "title": act.get("title"), "type": act.get("type"),
                      "valid": act.get("valid"), "subworkflow_valid": act.get("subworkflow_valid"),

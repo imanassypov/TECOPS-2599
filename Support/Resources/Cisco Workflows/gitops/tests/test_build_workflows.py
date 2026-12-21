@@ -66,6 +66,7 @@ class BuildTests(unittest.TestCase):
                 self.assertRegex(uid, ID_RE, name)
                 # The pattern of every real ID, and a time before a real ID made on 2026-12-18.
                 self.assertRegex(uid[-35:], bw.ID_PATTERN, uid)
+                self.assertTrue(bw.valid_id(uid[-35:]), uid)
                 self.assertLess(int(uid[-35:-22], 36), int("030R3DLJ2C0PJ", 36), uid)
             found = set(re.findall(r"REPLACE_WITH_[A-Z_]+", text))
             expected = GITHUB_PLACEHOLDERS | (SERVER_PLACEHOLDERS if name == bw.DISPATCHER_FILE else set())
@@ -126,6 +127,17 @@ class BuildTests(unittest.TestCase):
             self.assertIn(parts[1], outputs, where)
         else:
             self.fail(f"{where}: cannot read the output of a {kind}")
+
+    def test_id_structure_matches_real_ids(self):
+        # Real IDs: a 64-bit number in base 36 and a 128-bit number in base 62.
+        for uid in ("030R3DLJ2C0PJ2pCLiAHW08AXpggTdvsraW", "02Q477VSB3QH92CqojOF0EoRKChX0gV9Uny"):
+            self.assertTrue(bw.valid_id(uid), uid)
+        self.assertTrue(bw.valid_id("030R3DLJ2C0PJ" + bw._base62(2**128 - 1, 22)))
+        self.assertFalse(bw.valid_id("030R3DLJ2C0PJ" + bw._base62(2**128, 22)))
+        # One of the IDs the tenant replaced on import: its tail is above 2^128.
+        self.assertFalse(bw.valid_id("030QWLFH9WA1O7oJ0IwYm55a6x6SIgiwM2X"))
+        # IDs that were valid before keep their value.
+        self.assertTrue(bw.make_id("model-editor").startswith("030QWLTRNCJUC3FkZDmeDwsX"))
 
     def test_no_categories(self):
         # An import creates or updates the categories it lists; tenants refuse that.
@@ -320,8 +332,8 @@ class PrepareImportTests(unittest.TestCase):
             self.assertIn("workflow GitOps-ModelStep: not in the tenant", text)
             self.assertEqual(json.loads((Path(tmp) / "tenant-GitOps-ModelEditor.json").read_text())["name"],
                              "GitOps-ModelEditor")
-            self.assertIn("invalid activity 'Schedule Change' (workflow.sub_workflow): valid False, "
-                          'subworkflow_valid False, {"input": "bad"}', text)
+            self.assertIn("invalid activity 'Schedule Change' (workflow.sub_workflow), stored with no properties: "
+                          '{"input": "bad"}', text)
             self.assertEqual(json.loads((Path(tmp) / "tenant-export-sample.json").read_text()), export)
             self.assertIn("workflows", json.loads((Path(tmp) / "tenant-report.json").read_text()))
 

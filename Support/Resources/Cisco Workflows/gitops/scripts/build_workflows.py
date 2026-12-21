@@ -66,12 +66,14 @@ _UPPER = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _ALNUM = _UPPER + "abcdefghijklmnopqrstuvwxyz"
 
 
-# A Cisco Workflows ID is 35 characters. In 4,203 real IDs (tenant 443964, the 1.0-7.0
-# suite and the SWIM exports) the first 13 are base 36 and grow with the creation time,
-# the 14th is always a digit 0-7, and the last 21 are base 62. The import refuses an ID
-# that breaks this ("invalid workflow_unique_name", "not valid definition"). These IDs
-# use a time one day before an account key made on 2026-12-18 (030R3DLJ2C0PJ...), plus
-# a small offset per object, so a rebuild gives the same IDs.
+# A Cisco Workflows ID is 35 characters: a 64-bit number in base 36 (13 characters; it
+# grows with the creation time) and a 128-bit number in base 62 (22 characters). All
+# 7,390 real IDs checked (tenant 443964, the 1.0-7.0 suite, SWIM) fit that; the largest
+# 128-bit number is 7n42DGM5Tflk9n8mt7Fhc7, which is why the 14th character is 0-7.
+# The import refuses or replaces an ID that does not fit ("invalid workflow_unique_name",
+# "not valid definition", or a new ID, which empties the activities that use the old one).
+# These IDs use a time one day before an account key made on 2026-12-18
+# (030R3DLJ2C0PJ...), plus a small offset per object, so a rebuild gives the same IDs.
 ID_PATTERN = re.compile(r"0[0-3][0-9A-Z]{11}[0-7][0-9A-Za-z]{21}")
 _ID_TIME = int("030R3DLJ2C0PJ", 36) - 8 * 86_400 * 10**9 // 36
 _ID_SPREAD = 8 * 10**12 // 36
@@ -85,13 +87,36 @@ def _base36(number, width):
     return digits.rjust(width, "0")
 
 
+def _base62(number, width):
+    digits = ""
+    while number:
+        number, rest = divmod(number, 62)
+        digits = _ALNUM[rest] + digits
+    return digits.rjust(width, "0")
+
+
+def valid_id(uid):
+    """True if uid (the 35 characters after the prefix) has the structure of a real ID."""
+    if not ID_PATTERN.fullmatch(uid):
+        return False
+    tail = 0
+    for char in uid[13:]:
+        tail = tail * 62 + _ALNUM.index(char)
+    return int(uid[:13], 36) < 2**64 and tail < 2**128
+
+
 def make_id(key):
     """A 35-character object ID in the Cisco Workflows format, derived from key."""
     seed = hashlib.sha256(f"tecops-2599/gitops/{key}".encode()).digest()
     seed += hashlib.sha256(seed).digest()
     when = _ID_TIME + int.from_bytes(seed[:8], "big") % _ID_SPREAD
-    uid = _base36(when, 13) + str(seed[8] % 8) + "".join(_ALNUM[b % 62] for b in seed[9:30])
-    assert ID_PATTERN.fullmatch(uid), uid
+    # The tail is reduced to 128 bits. IDs that already fitted keep their value, so a
+    # tenant that imported them before keeps matching them.
+    tail = 0
+    for char in str(seed[8] % 8) + "".join(_ALNUM[b % 62] for b in seed[9:30]):
+        tail = tail * 62 + _ALNUM.index(char)
+    uid = _base36(when, 13) + _base62(tail % 2**128, 22)
+    assert valid_id(uid), uid
     return uid
 
 
