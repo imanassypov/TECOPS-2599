@@ -358,7 +358,7 @@ class EditorFlowTests(unittest.TestCase):
         state, nxt = gm.editor_choose(state, json.dumps([label]), "update selected", json.dumps(["vlan", "description"]), "")
         self.assertEqual(nxt, "ask")
         ask = gm.editor_ask(state)
-        self.assertEqual((ask["field"], ask["options"]), ("vlan", ["101", "102", "201", "221"]))
+        self.assertEqual((ask["field"], ask["options"]), ("vlan", ["101", "102", "201", "221", "add 102", "add 201", "add 221", "remove 101"]))
         state, nxt = gm.editor_answer(state, json.dumps(["102"]), "")
         self.assertEqual((nxt, gm.editor_ask(state)["field"]), ("ask", "description"))
         state, nxt = gm.editor_answer(state, "[]", "moved-port")
@@ -440,9 +440,12 @@ class WorkflowStepTests(unittest.TestCase):
         out = self.step("choose", state, repr(["-", label]), "update selected", json.dumps(["vlan"]), "-")
         self.assertEqual((out["next_step"], out["editing"]), ("ask", "true"))
         ask = self.step("ask", out["state"])
-        self.assertEqual(json.loads(ask["options"]), ["-", "101", "102", "201", "221"])
+        self.assertEqual(json.loads(ask["options"]), ["-"] + ["101", "102", "201", "221", "add 102", "add 201", "add 221", "remove 101"])
         self.assertEqual(ask["input_kind"], "choose")
         out = self.step("answer", out["state"], json.dumps(["102"]), "")
+        mode = self.step("choose", out["state"], json.dumps([json.loads(self.step("view", out["state"])["records"])[1]]),
+                         "update selected", json.dumps(["mode"]), "-")
+        self.assertEqual(self.step("ask", mode["state"])["input_kind"], "choose_one")
         self.assertEqual(out["next_step"], "loop")
         # A typed field: "-" keeps the current value.
         label = json.loads(self.step("view", out["state"])["records"])[1]  # the label now shows vlan 102
@@ -478,6 +481,29 @@ class WorkflowStepTests(unittest.TestCase):
         out = gm.workflow_step(["needed", literal, REGISTRY_PATH, PORTS, "200"])
         self.assertEqual(out["error"], "")
         self.assertEqual(json.loads(out["paths"])[0], PORTS)
+
+    def test_vlan_list_add_and_remove(self):
+        model = ports_model()
+        recs = model.records()
+        a, b = recs[0], recs[1]  # Leaf-01 Gi1/0/3 (vlan 101) and Gi1/0/4 (vlan 102)
+        state = gm.editor_start(READ(REGISTRY_PATH), REGISTRY_PATH, PORTS,
+                                {p: READ(p) for p in gm.editor_needed_files(READ(REGISTRY_PATH), REGISTRY_PATH, PORTS)},
+                                "c" * 40)
+        state, _ = gm.editor_choose(state, [a.label, b.label], "update selected", ["mode", "vlan"], None)
+        state, _ = gm.editor_answer(state, ["trunk"], "")
+        ask = gm.editor_ask(state)
+        self.assertIn("add 201", ask["options"])
+        self.assertIn("remove 101", ask["options"])  # on one of the two ports
+        state, nxt = gm.editor_answer(state, ["add 201", "remove 102"], "")
+        self.assertEqual((nxt, state["error"]), ("loop", ""))
+        _, model = gm._model_from_state(state)
+        got = {r.key: r.values["vlan"] for r in model.records() if r.parent == a.parent and r.key in (a.key, b.key)}
+        self.assertEqual(got, {a.key: "101,201", b.key: "201"})  # each port's own list changed
+        # Mixing a new list with add/remove entries is refused, and so is an empty trunk.
+        for answer, message in ((["101", "add 201"], "not both"), (["remove 101", "remove 201"], "at least one VLAN")):
+            st, _ = gm.editor_choose(state, [model.records()[0].label], "update selected", ["vlan"], None)
+            st, _ = gm.editor_answer(st, answer, "")
+            self.assertIn(message, st["error"])
 
     def test_missing_files_are_explained(self):
         out = gm.workflow_step(["needed", "", REGISTRY_PATH, PORTS, "404"])

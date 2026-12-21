@@ -685,10 +685,16 @@ def editor_flow(step, schedule, get, branch, update, pull):
                 choose.answer("Fields"), choose.answer("Parent"))
     ask = ms("Show Field", "Explains the next field and lists its allowed values.", "ask", flow.ref("State"))
     # Every field of a prompt must be filled in, so a field is asked with a list or with a
-    # text box, never both: input_kind says which.
-    from_list = prompt(flow, "Set Field From List", "Asks for the value of a field that has a list.",
+    # text box, never both. input_kind says which: choose (several values, for example
+    # VLANs), choose_one (one value, for example mode) or type.
+    from_list = prompt(flow, "Set Field From List", "Asks for the values of a field that takes several.",
                        ask.get("title"), ask.get("body"), [("Choose", "select", flow.ref("Options"), True)],
                        flow.started_by)
+    one_choice = prompt(flow, "Set Field From One Choice", "Asks for the value of a field that takes one.",
+                        ask.get("title"), ask.get("body"), [("Choose", "select", flow.ref("Options"), False)],
+                        flow.started_by)
+    one_value = ms("Apply Single Choice", "Checks the value; applies the change after the last field.", "answer",
+                   flow.ref("State"), one_choice.answer("Choose"), "")
     chosen_value = ms("Apply Chosen Value", "Checks the value; applies the change after the last field.", "answer",
                       flow.ref("State"), from_list.answer("Choose"), "")
     by_typing = prompt(flow, "Set Field By Typing", "Asks for the value of a field that is typed.",
@@ -706,6 +712,8 @@ def editor_flow(step, schedule, get, branch, update, pull):
         set_vars(flow, "Set Field Options", "Fills the dropdown.", [(flow.ref("Options"), ask.get("options"))]),
         if_then(flow, "If The Field Has A List", "Asks with a list.", ask.get("input_kind"), "eq", "choose",
                 [from_list, chosen_value, keep_field("Store Chosen Value", chosen_value)]),
+        if_then(flow, "If The Field Has One Choice", "Asks with a single-choice list.", ask.get("input_kind"), "eq",
+                "choose_one", [one_choice, one_value, keep_field("Store Single Choice", one_value)]),
         if_then(flow, "If The Field Is Typed", "Asks with a text box.", ask.get("input_kind"), "eq", "type",
                 [by_typing, typed_value, keep_field("Store Typed Value", typed_value)])])
     edit_loop = while_loop(flow, "Edit Loop", "Repeats until the operator reviews or cancels.",

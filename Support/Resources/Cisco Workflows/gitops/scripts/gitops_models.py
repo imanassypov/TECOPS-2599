@@ -771,6 +771,24 @@ class Model:
             return [str(v) for v in _unique(select(self._source_doc(src["file"]), src["select"]))]
         return []
 
+    def list_items(self, field, value):
+        """The values of a multiple-choice field as a list."""
+        if value in (None, ""):
+            return []
+        if isinstance(value, list):
+            return [str(v) for v in value]
+        join = self.fields[field].get("join")
+        return [v for v in str(value).split(join)] if join else [str(value)]
+
+    def change_list(self, field, value, adds, removes):
+        """A multiple-choice value with adds added and removes removed, in the order of the field's options."""
+        options = self.options(field)
+        items = self.list_items(field, value)
+        keep = [v for v in options if (v in items or v in adds) and v not in removes]
+        keep += [v for v in items if v not in options and v not in removes]
+        join = self.fields[field].get("join")
+        return join.join(keep) if join else keep
+
     def find(self, rid):
         parent, key = rid
         for rec in self.records():
@@ -1248,9 +1266,16 @@ def editor_ask(state):
     pending = state["pending"]
     field = pending["queue"][0]
     spec = model.fields[field]
-    options = model.options(field)
-    kind = "choose" if options else "type"
-    verb = "Choose" if options else "Type"
+    values = model.options(field)
+    many = spec["type"] == "choice" and bool(spec.get("multiple"))
+    kind = ("choose" if many else "choose_one") if values else "type"
+    verb = "Choose" if values else "Type"
+    options = list(values)
+    if many and values and pending["action"] == "update":
+        # "add v" and "remove v" change each record's own list instead of replacing it.
+        lists = [set(model.list_items(field, model.find(tuple(rid)).values.get(field))) for rid in pending["records"]]
+        on_all, on_any = set.intersection(*lists), set.union(*lists)
+        options += [ADD + v for v in values if v not in on_all] + [REMOVE + v for v in values if v in on_any]
     lines = [f"**Field:** {field}", ""]
     if spec.get("help"):
         lines += [spec["help"], ""]
@@ -1260,13 +1285,16 @@ def editor_ask(state):
             rec = model.find(tuple(rid))
             lines.append(f"- {rec.label}: {model.display(field, rec.values.get(field))}")
         lines += ["", f"{verb} `{NONE}` to keep the current value."]
+        if len(options) > len(values):
+            lines += ["", f"Tick values to make them the whole new list, or tick `{ADD.strip()} …` and "
+                          f"`{REMOVE.strip()} …` entries to change each record's own list. Do not mix the two."]
     else:
         where = f" on {pending['parent']}" if pending.get("parent") else ""
         lines.append(f"Adding a new record{where}.")
         if not spec.get("required"):
             lines.append(f"This field is optional: {verb.lower()} `{NONE}` to leave it empty.")
-    if options:
-        more = " You can choose more than one." if spec.get("multiple") else ""
+    if values:
+        more = " You can choose more than one." if many else ""
         lines += ["", "Choose from the list." + more]
     else:
         lines += ["", "Type the value."]
@@ -1281,14 +1309,28 @@ def editor_answer(state, chosen, typed):
     pending = state["pending"]
     field = pending["queue"].pop(0)
     try:
-        value = model.coerce(field, as_list(chosen), typed)
+        chosen = as_list(chosen)
+        values = model.options(field)
+        changes = [c for c in chosen if c not in values and c.startswith((ADD, REMOVE))]
+        if changes:
+            _need(len(changes) == len(chosen), f"{field}: tick values for a new list, or {ADD.strip()}/"
+                                               f"{REMOVE.strip()} entries, not both")
+            _need(pending["action"] == "update" and model.fields[field].get("multiple"),
+                  f"{field}: {ADD.strip()} and {REMOVE.strip()} work only when you update a list")
+            adds = [c[len(ADD):] for c in changes if c.startswith(ADD)]
+            removes = [c[len(REMOVE):] for c in changes if c.startswith(REMOVE)]
+            for item in adds + removes:
+                _need(item in values, f"{field}: {item} is not one of the allowed values")
+            value = {"add": adds, "remove": removes}
+        else:
+            value = model.coerce(field, chosen, typed)
         if pending["action"] == "add" and value is None and model.fields[field].get("required"):
             raise ModelError(f"{field} is required")
         pending["values"][field] = value
         if pending["queue"]:
             return state, "ask"
         if pending["action"] == "update":
-            model.update(pending["records"], pending["values"])
+            _update(model, pending["records"], pending["values"])
         else:
             model.add(pending.get("parent"), pending["values"])
         state["pending"] = None
@@ -1297,6 +1339,24 @@ def editor_answer(state, chosen, typed):
         state["error"] = str(exc)
         state["pending"] = None
         return state, "loop"
+
+
+def _update(model, rids, values):
+    """Apply an update. A list change ({"add": [...], "remove": [...]}) is worked out for each
+    record from its own list; records it would leave as they are are skipped."""
+    if not any(isinstance(v, dict) for v in values.values()):
+        model.update(rids, values)
+        return
+    changed = 0
+    for rid in rids:
+        rec = model.find(tuple(rid))
+        new = {f: (model.change_list(f, rec.values.get(f), v["add"], v["remove"]) if isinstance(v, dict) else v)
+               for f, v in values.items()}
+        if all(v is None or v == rec.values.get(f) for f, v in new.items()):
+            continue
+        model.update([rid], new)
+        changed += 1
+    _need(changed > 0, "these changes leave every chosen record as it is")
 
 
 def _json_inner(text):
@@ -1369,6 +1429,9 @@ _ARRAY_OUTPUTS = ("records", "fields", "parents", "actions", "options", "paths")
 DECISIONS = ("create pull request", "cancel")
 # The "nothing" entry of the optional dropdowns.
 NONE = "-"
+# Entries that change a list field record by record instead of replacing it.
+ADD = "add "
+REMOVE = "remove "
 
 
 def _clean_b64(data):

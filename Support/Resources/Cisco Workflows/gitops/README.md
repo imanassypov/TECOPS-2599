@@ -112,10 +112,24 @@ What a run does:
    | Parent | Where a new record goes, for example `Leaf-01.dcloud.cisco.com`. Choose `-` unless you add. |
 
    Then one prompt per field, titled **Set** and the field name, for example **Set vlan**.
-   It explains the field and shows the current values. A field with a list of allowed values
-   (VLANs from `DEFN-OVERLAY.j2`, `access` or `trunk`, `true` or `false`) is asked with a
-   **Choose** list; any other field, for example a description, with a **Value** text box.
+   It explains the field and shows the current values, and asks in one of three ways:
+
+   | Field | Asked with | Example |
+   |-------|------------|---------|
+   | Takes one value from a list | A single-choice **Choose** list | `mode` (`access`, `trunk`, …), `portfast` (`true`, `false`) |
+   | Takes several values from a list | A multi-choice **Choose** list | `vlan` (VLANs from `DEFN-OVERLAY.j2`) |
+   | Anything else | A **Value** text box | `description`, `port` |
+
    `-` keeps the current value on an update, and leaves an optional field empty when you add.
+
+   On an update, a multi-choice list also offers `add <value>` and `remove <value>` entries,
+   for example `add 201` and `remove 101` for the VLANs of a trunk:
+   - tick plain values (`101`, `201`) to make them the whole new list of every chosen record;
+   - tick `add …` and `remove …` entries to change each chosen record's own list. With two
+     trunks chosen, `add 201` adds VLAN 201 to both and keeps their other VLANs.
+
+   Mixing the two kinds is refused. A list change that leaves a trunk without VLANs, or an
+   access port without exactly one, is refused too.
 
    Each change is checked at once: for example the interface name, the description
    characters, a VLAN that exists, and no two records for the same port. A change that
